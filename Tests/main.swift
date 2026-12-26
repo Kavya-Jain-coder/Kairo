@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 var checks = 0
 func check(_ condition: Bool, _ label: String, line: Int = #line) {
@@ -10,6 +13,10 @@ func check(_ condition: Bool, _ label: String, line: Int = #line) {
 }
 
 check(Speech.afterWake("Jarvis, Chrome kholo") == "Chrome kholo", "wake and strip")
+check(Speech.quick("What time is it?") == .tell("time"), "first-run time check works without AI")
+check(Speech.quick("Time kya hai?") == .tell("time"), "first-run Hinglish time check")
+check(Speech.quick("Open Notes") == .open("Notes"), "first-run app command")
+check(Speech.quick("Jarvis, Notes kholo.") == .open("Notes"), "first-run voice command")
 check(Speech.afterWake("Please open Notes") == nil, "wake word required")
 check(Speech.quick("ek kaam karo Chrome kholo") == .open("Chrome"), "Hinglish app")
 check(Speech.quick("naya tab") == .keys("newtab"), "new tab")
