@@ -1,7 +1,7 @@
 import AppKit
 
 /* The floating icon. It stays above every app, full-screen ones included, and never takes the keyboard away
-   from the app underneath unless the person asks to type to it. The orb says what Jarvis is doing, the bubble says the rest. */
+   from the app underneath unless the person asks to type to it. The orb says what Kairo is doing, the bubble says the rest. */
 
 enum Tint {
     static let ice = NSColor(red: 0.886, green: 0.953, blue: 0.992, alpha: 1), beam = NSColor(red: 0.561, green: 0.831, blue: 1, alpha: 1), amber = NSColor(red: 1, green: 0.718, blue: 0.396, alpha: 1), alert = NSColor(red: 1, green: 0.49, blue: 0.408, alpha: 1)
@@ -26,7 +26,7 @@ final class Orb: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame); wantsLayer = true; layerContentsRedrawPolicy = .onSetNeedsDisplay
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-        setAccessibilityElement(true); setAccessibilityRole(.button); setAccessibilityLabel("Jarvis"); setAccessibilityHelp("Talk to Jarvis")
+        setAccessibilityElement(true); setAccessibilityRole(.button); setAccessibilityLabel("Kairo"); setAccessibilityHelp("Talk to Kairo")
     }
     required init?(coder: NSCoder) { nil }
     override var isOpaque: Bool { false }
@@ -80,15 +80,27 @@ final class Orb: NSView {
             var k = SIMD4<Double>(0, 0, 0, 0); if let only { k[only] = 1 } else { for j in 0..<4 { k[j] = pow(w[j] + 1e-4, 0.65 + 2.05 * s.z) } }; let sum = k.sum()
             if w[0] > 0.004 { // sphere
                 let dx = rr * cos(a), dz = rr * sin(a), wave = sin(dx * 2.1 + T * 0.7) * sin(y * 2.7 - T * 0.5) , v = bands[min(31, Int(abs(y) * 22))], q = 0.92 + wave * 0.07 + v * 0.30 * (0.6 + 0.4 * s.x)
-                x += SIMD3(dx * cs - dz * sn, y, dx * sn + dz * cs) * q * (k[0] / sum); h += (0.42 + wave * 0.25 + v * 0.8) * k[0] / sum; al += k[0] / sum
+                let point = SIMD3<Double>(dx * cs - dz * sn, y, dx * sn + dz * cs)
+                let weight: Double = k[0] / sum
+                x += (point * q) * weight
+                h += (0.42 + wave * 0.25 + v * 0.8) * weight
+                al += weight
             }
             if w[1] > 0.004 { // iris
                 let inflow = s.w > 0.82, f = (s.z - T * 0.26) - floor(s.z - T * 0.26), kk = abs((s.x + 0.25).truncatingRemainder(dividingBy: 1) * 2 - 1), v = bands[Int(kk * 31)], e = s.y - 0.5, q = inflow ? 0.10 + 1.05 * f : 0.90 + e * e * e * 0.9 + v * 0.42 * s.y * s.y, th = s.x * 2 * .pi + (inflow ? (1 - f) * 0.9 : 0)
-                x += SIMD3(cos(th) * q, sin(th) * q, (s.z - 0.5) * 0.1) * (k[1] / sum); h += (inflow ? 0.36 + 0.5 * (1 - f) : 0.45 + v * 0.8 + s.y * 0.2) * k[1] / sum; al += (inflow ? min(1, (1 - f) * 4) * min(1, f * 3.3) * (0.3 + level * 1.4) : 1) * k[1] / sum
+                let point = SIMD3<Double>(cos(th) * q, sin(th) * q, (s.z - 0.5) * 0.1)
+                x += point * (k[1] / sum)
+                h += (inflow ? 0.36 + 0.5 * (1 - f) : 0.45 + v * 0.8 + s.y * 0.2) * k[1] / sum; al += (inflow ? min(1, (1 - f) * 4) * min(1, f * 3.3) * (0.3 + level * 1.4) : 1) * k[1] / sum
             }
             if w[2] > 0.004 { // disk
                 let f = (s.x - T * 0.11) - floor(s.x - T * 0.11), q = 0.16 + 0.98 * f, z = s.z - 0.5, arm = floor(s.y * 3) * 2.0944 + z * abs(z) * 4.6 * (1.25 - q * 0.7), th = arm + 2.5 * log(q) - T * 2.3, px = cos(th) * q, pz = sin(th) * q, py = (s.w - 0.5) * 0.1
-                let ty = py * 0.52 + pz * 0.85, tz = -py * 0.85 + pz * 0.52; x += SIMD3(px * 0.975 - ty * 0.22, px * 0.22 + ty * 0.975, tz) * (k[2] / sum); h += (1.05 - q * 0.7) * k[2] / sum; al += min(1, f * 12) * min(1, (1 - f) * 3.5) * k[2] / sum
+                let ty: Double = py * 0.52 + pz * 0.85
+                let tz: Double = -py * 0.85 + pz * 0.52
+                let point = SIMD3<Double>(px * 0.975 - ty * 0.22, px * 0.22 + ty * 0.975, tz)
+                let weight: Double = k[2] / sum
+                x += point * weight
+                h += (1.05 - q * 0.7) * weight
+                al += min(1, f * 12) * min(1, (1 - f) * 3.5) * weight
             }
             if w[3] > 0.004 { // globe
                 var lat = 0.0, lon = 0.0; if s.y < 0.42 { lat = ((floor(s.x * 7) + 0.5) / 7 - 0.5) * .pi; lon = s.z * 2 * .pi } else { lon = floor(s.x * 12) / 12 * 2 * .pi; lat = asin(s.z * 2 - 1) }
@@ -148,7 +160,7 @@ final class Pane: NSPanel {
     convenience init(_ size: NSSize) {
         self.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false; backgroundColor = .clear; hasShadow = false; level = .statusBar; isFloatingPanel = true; hidesOnDeactivate = false; isReleasedWhenClosed = false; animationBehavior = .none; becomesKeyOnlyIfNeeded = true; isMovable = false
-        level = .statusBar; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]; appearance = NSAppearance(named: .darkAqua); title = "Jarvis"
+        level = .statusBar; collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]; appearance = NSAppearance(named: .darkAqua); title = "Kairo"
     }
 }
 
@@ -177,7 +189,7 @@ final class Pane: NSPanel {
         NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: v.leadingAnchor), stack.topAnchor.constraint(equalTo: v.topAnchor)])
         body.isSelectable = false; body.maximumNumberOfLines = 9; body.lineBreakMode = .byWordWrapping; body.cell?.truncatesLastVisibleLine = true; note.isSelectable = false; note.maximumNumberOfLines = 8; note.cell?.truncatesLastVisibleLine = true; row.spacing = 7; row.orientation = .horizontal
         entry.isBordered = false; entry.drawsBackground = false; entry.focusRingType = .none; entry.font = .systemFont(ofSize: 15); entry.textColor = Tint.ice; entry.delegate = self; entry.widthAnchor.constraint(equalToConstant: 268).isActive = true; entry.cell?.isScrollable = true; entry.cell?.usesSingleLineMode = true
-        entry.placeholderAttributedString = NSAttributedString(string: "Type a command", attributes: [.foregroundColor: Tint.mid.withAlphaComponent(0.55), .font: NSFont.systemFont(ofSize: 15)]); entry.setAccessibilityLabel("Command for Jarvis")
+        entry.placeholderAttributedString = NSAttributedString(string: "Type a command", attributes: [.foregroundColor: Tint.mid.withAlphaComponent(0.55), .font: NSFont.systemFont(ofSize: 15)]); entry.setAccessibilityLabel("Command for Kairo")
         for x in [tag, body, note, entry, row] { stack.addArrangedSubview(x) }
         stack.setCustomSpacing(10, after: note); stack.setCustomSpacing(10, after: body)
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.toSpot() } }
@@ -242,7 +254,7 @@ final class Pane: NSPanel {
     }
     private func tapped() { if writing { endWriting() }; tray = false; if card != nil || state == "idle" || state == "listening" { act(.talk) } else { act(.stop) } }
 
-    // MARK: What Jarvis reports
+    // MARK: What Kairo reports
 
     func on(_ e: [String: Any]) {
         func s(_ k: String) -> String { e[k] as? String ?? "" }
@@ -263,7 +275,7 @@ final class Pane: NSPanel {
         case "approveGone": if card?.id == s("id") { card = nil }
         case "settings": settings(e["settings"] as? [String: Any] ?? [:]); if !tray { return }
         case "init": settings(e["settings"] as? [String: Any] ?? [:]); var g = s("greet"); guard !g.isEmpty else { return }
-            if isOn, !covered, !UserDefaults.standard.bool(forKey: "metIcon") { UserDefaults.standard.set(true, forKey: "metIcon"); g = "I stay on top of every app now. Say “Jarvis, WhatsApp kholo”, or click me and talk. Drag me anywhere." }
+            if isOn, !covered, !UserDefaults.standard.bool(forKey: "metIcon") { UserDefaults.standard.set(true, forKey: "metIcon"); g = "I stay on top of every app now. Say “Kairo, WhatsApp kholo”, or click me and talk. Drag me anywhere." }
             aloud = false; said = g; words = g.split(separator: " ").map(String.init); lit = e["speaking"] as? Bool == true ? 0 : words.count
         case "cleared": said = ""; words = []; asked = ""; hearing = ""; more = false; card = nil; failing = false; return fold()
         default: return
@@ -311,11 +323,11 @@ final class Pane: NSPanel {
             top = "Listening"; tint = Tint.amber
             if !hearing.isEmpty { text = line(hearing, 15, Tint.amber) } else if !said.isEmpty { text = line(said, 15, Tint.ice.withAlphaComponent(0.6)) } else { text = line("Say a command", 15, Tint.mid.withAlphaComponent(0.6)) }
         } else if tray {
-            top = "Jarvis"; text = line(!mic ? "The microphone is off, so I cannot hear you." : wake ? "Say “Jarvis”, or click me and talk." : "Click me and talk.", 15, Tint.ice); if mic, !hands { under = line("Typing in other apps is off.", 13, Tint.mid) }
+            top = "Kairo"; text = line(!mic ? "The microphone is off, so I cannot hear you." : wake ? "Say “Kairo”, or click me and talk." : "Click me and talk.", 15, Tint.ice); if mic, !hands { under = line("Typing in other apps is off.", 13, Tint.mid) }
             if !mic { chips.append(Chip("Turn on microphone", strong: true) { [weak self] in self?.act(.permit("mic")) }) } else if !hands { chips.append(Chip("Turn on typing", strong: true) { [weak self] in self?.act(.permit("hands")) }) }
             chips += [Chip("Type") { [weak self] in self?.write() }, Chip("Open") { [weak self] in self?.act(.open) }]
         } else {
-            let now = running.values.first; if state == "thinking" { top = now?.0 ?? "Thinking" } else if failing { top = "Problem"; tint = Tint.alert } else { top = "Jarvis" }
+            let now = running.values.first; if state == "thinking" { top = now?.0 ?? "Thinking" } else if failing { top = "Problem"; tint = Tint.alert } else { top = "Kairo" }
             if !said.isEmpty { text = caption } else if !hearing.isEmpty || !asked.isEmpty { text = line(asked.isEmpty ? hearing : asked, 15, Tint.amber) }
             if state == "thinking", let d = now?.1, !d.isEmpty { under = line(d.clipped(120), 13, Tint.mid) }
             if state == "idle", inside || more { chips = [Chip(more ? "Details" : "Open", strong: false) { [weak self] in self?.act(.open) }]; if inside { chips.insert(Chip("Type") { [weak self] in self?.write() }, at: 0) } }
@@ -327,7 +339,7 @@ final class Pane: NSPanel {
         place()
     }
 
-    // MARK: Typing to Jarvis
+    // MARK: Typing to Kairo
 
     func write() {
         guard isOn, !covered else { return }; tray = false; writing = true; bubble.typing = true; entry.stringValue = ""; unfold(); fill()

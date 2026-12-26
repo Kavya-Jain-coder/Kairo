@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// Where the thinking is done. Jarvis can think with the Claude plan of whoever is signed in to Claude Code on this Mac,
+/// Where the thinking is done. Kairo can think with the Claude plan of whoever is signed in to Claude Code on this Mac,
 /// or with any service the person has a key for: Anthropic's own API, or anything that speaks the widely copied
 /// "chat completions" format (OpenAI, Google Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Together, Ollama on this Mac).
 struct Service: Codable, Equatable {

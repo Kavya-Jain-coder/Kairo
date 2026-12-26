@@ -1,4 +1,4 @@
-name: Jarvis checks
+name: Kairo checks
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read

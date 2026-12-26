@@ -11,7 +11,7 @@ import AppKit
 
     private init(_ s: Service) {
         was = s; super.init()
-        alert.messageText = "Who should Jarvis think with?"; alert.informativeText = "Your Claude plan, or any AI service you have a key for."
+        alert.messageText = "Who should Kairo think with?"; alert.informativeText = "Your Claude plan, or any AI service you have a key for."
         alert.addButton(withTitle: "Use This"); alert.addButton(withTitle: "Cancel")
         for p in Service.presets { pick.addItem(withTitle: p.name) }
         pick.selectItem(at: Service.presets.firstIndex { $0.id == s.id } ?? 0); pick.target = self; pick.action = #selector(chosen)
@@ -41,7 +41,7 @@ import AppKit
         model.removeAllItems(); model.stringValue = mine ? was.model : ""
         say(p.wire == "cli" ? "Uses whoever is signed in to Claude Code on this Mac. There is nothing to enter."
             : p.id == "ollama" ? "Local model only. Web searches and weather still use the internet."
-            : (p.keys.isEmpty ? "" : "Keys: \(p.keys). ") + "Saved in your login Keychain. What you ask, and what Jarvis reads to answer, goes to this service and is charged to that key." + (p.id == "anthropic" ? " Claude Opus 5.6 needs an account that keeps data for 30 days." : ""), bad: false)
+            : (p.keys.isEmpty ? "" : "Keys: \(p.keys). ") + "Saved in your login Keychain. What you ask, and what Kairo reads to answer, goes to this service and is charged to that key." + (p.id == "anthropic" ? " Claude Opus 5.6 needs an account that keeps data for 30 days." : ""), bad: false)
     }
     private func say(_ s: String, bad: Bool) { note.stringValue = s; note.textColor = bad ? .systemOrange : .secondaryLabelColor }
     func controlTextDidChange(_ notification: Notification) {

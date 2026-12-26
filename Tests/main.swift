@@ -12,11 +12,27 @@ func check(_ condition: Bool, _ label: String, line: Int = #line) {
     checks += 1
 }
 
-check(Speech.afterWake("Jarvis, Chrome kholo") == "Chrome kholo", "wake and strip")
+for name in ["Kairo", "KAIRO", "Kai ro", "Kai-ro", "Kyro", "काइरो", "काईरो", "कैरो"] {
+    check(Speech.afterWake("Hey \(name), open Notes") == "Open Notes", "wake variant \(name)")
+    check(Speech.isNamed("Hello \(name)"), "echo detection \(name)")
+    check(Speech.isHush("\(name), stop"), "interrupt \(name)")
+}
+check(Speech.afterWake("Kairo") == "", "wake without a command")
+check(Speech.afterWake("Kairo, Kairo, open Notes") == "Open Notes", "repeated wake")
+check(Speech.afterWake("काइरो, समय बताओ") == "समय बताओ", "Hindi wake and request")
+check(Speech.isHush("काइरो, रुको"), "Hindi stop")
+check(Speech.afterWake("We spoke about Kairo today") == nil, "mid-sentence mention")
+check(Speech.afterWake("Kairon open Notes") == nil, "longer name")
+check(Speech.afterWake("Cairo is in Egypt") == nil, "avoid city as wake word")
+check(Speech.afterWake("Hello. Kairo, open Notes") == "Open Notes", "new sentence wake")
+check(Speech.afterWake("Hello. Kairo, open Notes", first: true) == nil, "opening wake only")
+check(Roman.from("काइरो") == "Kairo", "Hindi name in captions")
+check(Prompt.system.hasPrefix("You are Kairo,") && Prompt.lean(for: "test").hasPrefix("You are Kairo,"), "AI identity")
+check(Speech.afterWake("Kairo, Chrome kholo") == "Chrome kholo", "wake and strip")
 check(Speech.quick("What time is it?") == .tell("time"), "first-run time check works without AI")
 check(Speech.quick("Time kya hai?") == .tell("time"), "first-run Hinglish time check")
 check(Speech.quick("Open Notes") == .open("Notes"), "first-run app command")
-check(Speech.quick("Jarvis, Notes kholo.") == .open("Notes"), "first-run voice command")
+check(Speech.quick("Kairo, Notes kholo.") == .open("Notes"), "first-run voice command")
 check(Speech.afterWake("Please open Notes") == nil, "wake word required")
 check(Speech.quick("ek kaam karo Chrome kholo") == .open("Chrome"), "Hinglish app")
 check(Speech.quick("naya tab") == .keys("newtab"), "new tab")
@@ -48,7 +64,7 @@ let routine = Routine(name: "Study time", lines: ["Open Notes", "Volume 25%", "T
 settings.routines = [routine]
 let restored = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(settings))
 check(restored.routines == [routine], "persist routines in settings")
-check(Routine.invocation("Jarvis, run routine Study time") == "study time", "typed wake word")
+check(Routine.invocation("Kairo, run routine Study time") == "study time", "typed wake word")
 check(try routine.plan() == [.open("Notes"), .volume(25), .timer(25), .mute(true), .mute(false)], "typed plan")
 check(try JSONDecoder().decode(Routine.self, from: JSONEncoder().encode(routine)) == routine, "persist")
 check(Routine.invocation("Run routine Study time!") == "study time", "English invocation")
@@ -58,7 +74,7 @@ check(Routine.invocation("tell me about my morning routine") == nil, "no acciden
 for lines in [[], ["Run routine study"], ["Timer 0 min"], ["timer 181 min"], ["volume 101"], ["volume -2"], ["Open"], ["Open /bin/sh"], ["Open Notes", "Send now"], Array(repeating: "mute", count: 9)] {
     check((try? Routine(name: "Study", lines: lines).plan()) == nil, "reject unsafe or invalid steps")
 }
-check((try? Routine(name: "Jarvis", lines: ["mute"]).plan()) == nil, "reject wake word")
+check((try? Routine(name: "Kairo", lines: ["mute"]).plan()) == nil, "reject wake word")
 
 let first = ActionScope(), next = ActionScope()
 ActionScope.$current.withValue(first) {
@@ -118,7 +134,7 @@ check(plan("Chrome kholo").tryInstant && plan("volume up", deep: true).tryInstan
 check(!plan("Chrome kholo aur search karo").tryInstant, "do not partially run a compound command")
 check(plan("Explain this", files: true).destination == .groq && !plan("Open Notes", files:true).tryInstant, "attachments")
 check(plan("hello", deep:true).destination == .groq, "Deep switch")
-let privateText = plan("Jarvis, ask locally, send a message", deep: true)
+let privateText = plan("Kairo, ask locally, send a message", deep: true)
 check(privateText.destination == .local && !privateText.tryInstant && privateText.text == "send a message", "private override")
 check(plan("Ask locally Study routine chalao").explicit, "explicit chat bypasses routines")
 check(plan("Local: open Safari").destination == .local && !plan("Local: open Safari").tryInstant, "local chat has no actions")

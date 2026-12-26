@@ -49,7 +49,7 @@ final class Mic {
 
     // MARK: Which one
 
-    static let changed = Notification.Name("jarvis.mics")
+    static let changed = Notification.Name("kairo.mics")
     /// Say so when a microphone comes, goes or becomes the default. Once, for as long as the app runs.
     static let watch: Void = {
         for s in [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices] { var a = at(s); AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &a, { _, _, _, _ in NotificationCenter.default.post(name: Mic.changed, object: nil); return noErr }, nil) }

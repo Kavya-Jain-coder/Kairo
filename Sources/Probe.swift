@@ -10,7 +10,7 @@ import WebKit
     nonisolated static func did(_ tool: String, _ a: [String: Any]) { let s = a.map { "\($0.key)=\("\($0.value)".prefix(160))" }.sorted().joined(separator: " "); onMain { say("DID \(tool) \(s)") } }
     static func say(_ s: String) { print(String(format: "%7.2f  ", Date().timeIntervalSince(t0)) + s); fflush(stdout) }
     static func run(_ a: AppDelegate) {
-        app = a; guard let p = ProcessInfo.processInfo.environment["JARVIS_PROBE"], let d = FileManager.default.contents(atPath: p), let steps = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return }
+        app = a; guard let p = ProcessInfo.processInfo.environment["KAIRO_PROBE"], let d = FileManager.default.contents(atPath: p), let steps = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return }
         a.bridge.tap = { e in let t = e["t"] as? String ?? ""; if !["level", "tele", "settings", "say", "show"].contains(t) { say("ui \(t) " + e.filter { $0.key != "t" && $0.key != "settings" }.map { "\($0.key)=\("\($0.value)".prefix(150))" }.sorted().joined(separator: " ")) }; log.append(e) }
         Task { @MainActor in for s in steps { await step(s) }; say("END"); NSApp.terminate(nil) }
     }
@@ -18,7 +18,7 @@ import WebKit
     static func until(_ max: Double, _ ok: () -> Bool) async -> Bool { let e = Date().addingTimeInterval(max); while Date() < e { if ok() { return true }; try? await Task.sleep(nanoseconds: 40_000_000) }; return false }
     static func seen(_ t: String, since n: Int) -> Bool { log[min(n, log.count)...].contains { $0["t"] as? String == t } }
     static func step(_ s: [String: Any]) async {
-        let j = app.jarvis
+        let j = app.kairo
         for (k, v) in s.sorted(by: { $0.key < $1.key }) { switch k {
         case "bg": let l = v as! [[String: Any]]; Task { @MainActor in for x in l { await step(x) } }
         case "until": let w = v as! String, ok = await until(s["max"] as? Double ?? 20) { (log.last { $0["t"] as? String == "state" }?["s"] as? String) == w }; if !ok { say("never \(w)") }
@@ -44,7 +44,7 @@ import WebKit
         case "own": j.ears.speaking(v as? String)
         case "say": j.voice.say(v as! String)
         case "focus": app.window.makeKeyAndOrderFront(nil); app.window.makeFirstResponder(app.bridge.web); try? await Task.sleep(nanoseconds: 250_000_000)
-            say("key=\(app.window.isKeyWindow) jarvis active=\(NSApp.isActive) front app=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+            say("key=\(app.window.isKeyWindow) kairo active=\(NSApp.isActive) front app=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
         case "type": for c in v as! String { for k in [NSEvent.EventType.keyDown, .keyUp] { if let e = NSEvent.keyEvent(with: k, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: app.window.windowNumber, context: nil, characters: String(c), charactersIgnoringModifiers: String(c), isARepeat: false, keyCode: c == "\r" ? 36 : c == "\u{1b}" ? 53 : 0) { NSApp.sendEvent(e) } }; try? await Task.sleep(nanoseconds: 25_000_000) }
         case "cmd": let c = v as! String; if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: app.window.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: [",": 43, ".": 47, "l": 37, "n": 45][c] ?? 0) { NSApp.sendEvent(e) }
         case "hotkey": var e: EventRef?; CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed), 0, EventAttributes(kEventAttributeUserEvent), &e); if let e { say("hotkey ready=\(app.hotKeyReady) sent=\(SendEventToEventTarget(e, GetApplicationEventTarget()))") }
@@ -79,7 +79,7 @@ import WebKit
             guard await until(25, { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 10 }) else { say("someone is typing, skipped"); break }
             let b = app.widget.bubble, n = log.count, front = { NSWorkspace.shared.frontmostApplication?.localizedName ?? "?" }
             func press(_ c: String, _ code: UInt16) { for k in [NSEvent.EventType.keyDown, .keyUp] { if let e = NSEvent.keyEvent(with: k, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: b.windowNumber, context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: code) { b.sendEvent(e) } } }
-            app.widget.write(); try? await Task.sleep(nanoseconds: 150_000_000); say("writing key=\(b.isKeyWindow) jarvis active=\(NSApp.isActive) front=\(front())")
+            app.widget.write(); try? await Task.sleep(nanoseconds: 150_000_000); say("writing key=\(b.isKeyWindow) kairo active=\(NSApp.isActive) front=\(front())")
             for c in v as! String { press(String(c), 0) }
             press(s["escape"] == nil ? "\r" : "\u{1b}", s["escape"] == nil ? 36 : 53); try? await Task.sleep(nanoseconds: 300_000_000)
             say("after key=\(b.isKeyWindow) front=\(front()) asked=\(log[min(n, log.count)...].last { $0["t"] as? String == "ask" }?["text"] ?? "nothing")")
@@ -87,7 +87,7 @@ import WebKit
         case "cost": Pictures.cost()
         case "bubble": await Pictures.bubble(app.widget, v as! String); say("[bubble picture]")
         case "place": let a = v as! [Double]; UserDefaults.standard.set(a, forKey: "widgetSpot"); app.widget.hide(); app.widget.show(); say("orb \(app.widget.orbPane.frame) bubble \(app.widget.bubble.frame)")
-        case "widget": let w = app.widget; say("widget on=\(w.isOn) shown=\(w.orbPane.isVisible) seen=\(w.orbPane.occlusionState.contains(.visible)) bubble=\(w.bubble.isVisible) key=\(w.bubble.isKeyWindow) level=\(w.orbPane.level.rawValue) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?") jarvis active=\(NSApp.isActive) hud=\(app.window.isVisible)")
+        case "widget": let w = app.widget; say("widget on=\(w.isOn) shown=\(w.orbPane.isVisible) seen=\(w.orbPane.occlusionState.contains(.visible)) bubble=\(w.bubble.isVisible) key=\(w.bubble.isKeyWindow) level=\(w.orbPane.level.rawValue) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?") kairo active=\(NSApp.isActive) hud=\(app.window.isVisible)")
         case "mem": var i = rusage_info_current(); _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_CURRENT, $0) } }; say("memory \(i.ri_phys_footprint / 1_048_576) MB, cpu \(Double(i.ri_user_time + i.ri_system_time) / 1e9 * 125 / 3) s")
         default: break } }
     }

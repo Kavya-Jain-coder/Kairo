@@ -9,21 +9,21 @@ extension MacTools {
         func one(_ o: [String], _ d: String) -> Args { ["type": "string", "enum": o, "description": d] }
         return [
             ("read_window", "Read the window in front: its text and a numbered list of the buttons, links, rows and fields in it. Only needed when you do not know what is there: click and type_text find things by name themselves, and every action returns the window as it is afterwards.", [:], []),
-            ("click", "Click something in the window in front. Best is `name`: the words on it, or part of them (\"Compose\", \"Rahul Sharma\", \"Subscribe\"); Jarvis looks at the window itself, so no read_window is needed first. Or `item`, a number from the latest list. Only if the window cannot be read: x and y as fractions (0 to 1) of the screenshot from look_at_screen, together with `label`. The window as it is afterwards comes back.", ["name": s("The words on the thing, or part of them"), "item": n("Number from the latest list"), "x": n("0 is the left edge of the screenshot, 1 the right"), "y": n("0 is the top, 1 the bottom"), "label": s("With x and y: the words on or beside the thing, as you see them in the screenshot"), "kind": one(["click", "double", "right"], "Default: click")], []),
+            ("click", "Click something in the window in front. Best is `name`: the words on it, or part of them (\"Compose\", \"Rahul Sharma\", \"Subscribe\"); Kairo looks at the window itself, so no read_window is needed first. Or `item`, a number from the latest list. Only if the window cannot be read: x and y as fractions (0 to 1) of the screenshot from look_at_screen, together with `label`. The window as it is afterwards comes back.", ["name": s("The words on the thing, or part of them"), "item": n("Number from the latest list"), "x": n("0 is the left edge of the screenshot, 1 the right"), "y": n("0 is the top, 1 the bottom"), "label": s("With x and y: the words on or beside the thing, as you see them in the screenshot"), "kind": one(["click", "double", "right"], "Default: click")], []),
             ("type_text", "Type text into the app in front, exactly as given. `into` chooses the field by name: \"search\", \"message\", \"address\" or part of its label; without it the text goes where the keyboard already is. Nothing is sent. `enter` presses Return afterwards, for search fields and address bars.", ["text": s("The exact text"), "into": s("\"search\", \"message\", \"address\", or part of the field's label"), "item": n("Or the number of the field in the latest list"), "replace": b("true replaces what is in the field"), "enter": b("true presses Return after typing")], ["text"]),
             ("press_keys", "Press a key or shortcut in the app in front: return, tab, escape, space, delete, up, down, left, right, pageup, pagedown, home, end, cmd+t, cmd+shift+n and so on. Not for sending a message: use message or send.", ["keys": s("One key or shortcut"), "times": n("How often, default 1")], ["keys"]),
             ("scroll", "Scroll the window in front.", ["direction": one(["up", "down", "top", "bottom"], ""), "pages": n("How far, default 0.8 of a page")], ["direction"]),
             ("message", "Send someone a message in a chat app, in one step: it opens the app when `app` is given, finds the person through the app's search, opens their chat, types the text, shows the person what will be sent and to whom, and sends it when they say yes. Leave `to` out to write into the chat that is already open (\"isko bhejo\", \"reply\").", ["text": s("The message, in the person's own words and language, in first person"), "to": s("The person or group, as the person said it"), "app": s("WhatsApp, Messages, Telegram, Slack and so on. Leave out to use the app in front")], ["text"]),
-            ("send", "Send what is already typed in the open chat or mail. Jarvis first shows the person who it goes to and what it says, and they confirm.", ["to": s("The person or group, if they named one. Leave out for \"isko bhej do\": Jarvis reads the name from the open chat itself")], [])
+            ("send", "Send what is already typed in the open chat or mail. Kairo first shows the person who it goes to and what it says, and they confirm.", ["to": s("The person or group, if they named one. Leave out for \"isko bhej do\": Kairo reads the name from the open chat itself")], [])
         ]
     }()
     func use(_ name: String) -> (Args) async throws -> [Out] {
         switch name { case "read_window": return readWindow; case "click": return click; case "type_text": return typeText; case "press_keys": return pressKeys; case "scroll": return scroll; case "message": return message; default: return send }
     }
 
-    /// Everything that must be true before Jarvis touches an app.
+    /// Everything that must be true before Kairo touches an app.
     @MainActor private func enter() async throws -> NSRunningApplication {
-        guard Hands.allowed else { host?.wantHands(); throw Fail("macOS has not allowed Jarvis to use the keyboard and mouse yet. The person must turn on Jarvis under System Settings > Privacy & Security > Accessibility, which is opening now, and then ask again. Tell them this in one short sentence and stop there.") }
+        guard Hands.allowed else { host?.wantHands(); throw Fail("macOS has not allowed Kairo to use the keyboard and mouse yet. The person must turn on Kairo under System Settings > Privacy & Security > Accessibility, which is opening now, and then ask again. Tell them this in one short sentence and stop there.") }
         let a = try await hands.app()
         return a
     }
@@ -82,12 +82,12 @@ extension MacTools {
 
     @MainActor private func pressKeys(_ a: Args) async throws -> [Out] {
         let app = try await enter(), k = str(a, "keys"), id = app.bundleIdentifier ?? "", name = Hands.name(app) ?? "the app", f = try? await hands.focus(app)
-        if f?.terminal == true { throw Fail("The keyboard is in a terminal. Jarvis never types there.") }
+        if f?.terminal == true { throw Fail("The keyboard is in a terminal. Kairo never types there.") }
         if let parsed = Hands.parse(k), ["return", "enter"].contains(parsed.key), ActionScope.current?.sendStarted == true {
             throw Fail("A send was already attempted. Leave the chat for the person to check.")
         }
         switch Hands.gate(keys: k) {
-        case .never(let what): throw Fail("Jarvis never presses \(k): it means \(what).")
+        case .never(let what): throw Fail("Kairo never presses \(k): it means \(what).")
         case .ask(let what): try await confirm("Press \(k) in \(name)?", "This could \(what).", "Shall I press \(k.replacingOccurrences(of: "+", with: " ")) in \(name)? It could \(what).", "\(name) में \(k.replacingOccurrences(of: "+", with: " ")) दबा दूँ?")
         case .go:
             if let p = Hands.parse(k), ["return", "enter"].contains(p.key), !p.flags.contains(.maskShift), let f, f.editable, !f.search, !f.value.isEmpty {

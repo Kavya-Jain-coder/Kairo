@@ -179,9 +179,10 @@ enum Speech {
         return t.swap("\\s+", " ").swap("\\s+([,.!?;:])", "$1").trimmed
     }
 
-    // "Jarvis" counts only when it opens a sentence, so talking *about* Jarvis does not wake it.
-    private static let names = "(?:jaa?rv(?:is|es|ees|ish|us|iz|iss|ice)|jervis|javis|janvis|jarbis|jarwis|zarvis|charvis|jyarbesh|jaa?r[\\s-](?:vis|bis|wis|vish|besh|beshi|ves|revis|vi[bvw]esh|bishwer|bishwar))(?:'s)?\\b[\\s,.!?:;-]*"
-    private static let call = try! NSRegularExpression(pattern: "(?:^|[.!?…]\\s+)\\s*(?:(?:hey|he|hay|ey|ay|eh|hi|hello|r|re|ar|oh|yes|yeah|no|nahin?|thanks|thank you|ok|okay|yo|so|and|um|uh|please|good\\s+(?:morning|afternoon|evening|night)|are|arre|arey|oye|sun|suno|achh?a|accha|haan|bhai|aur|toh?|namaste)[\\s,]+)*" + names, options: [.caseInsensitive])
+    // "Kairo" counts only when it opens a sentence, so talking *about* Kairo does not wake it.
+    // Speech recognition can split Kai-ro or transcribe it in Devanagari.
+    private static let names = #"(?:kai[\s-]?ro|kyro|काइरो|काईरो|कैरो)(?:['’]s)?\b[\s,.!?:;।-]*"#
+    private static let call = try! NSRegularExpression(pattern: "(?:^|[.!?…।]\\s+)\\s*(?:(?:hey|he|hay|ey|ay|eh|hi|hello|r|re|ar|oh|yes|yeah|no|nahin?|thanks|thank you|ok|okay|yo|so|and|um|uh|please|good\\s+(?:morning|afternoon|evening|night)|are|arre|arey|oye|sun|suno|achh?a|accha|haan|bhai|aur|toh?|namaste)[\\s,]+)*" + names, options: [.caseInsensitive])
     private static let anywhere = try! NSRegularExpression(pattern: "\\b" + names, options: [.caseInsensitive])
 
     /// Everything said after the wake word, or nil if it was not called. `first`: only if the call opens the whole text.
@@ -198,7 +199,7 @@ enum Speech {
     }
     /// Handled here, with no round trip: "stop", "be quiet", "never mind".
     static func isHush(_ s: String) -> Bool {
-        s.has("^\\W*(?:(?:hey|ok|okay|arr?e|achh?a)\\W+)?(?:jarvis\\W+)?(?:please\\W+)?(?:stop(?: it| talking| that)?|quiet|be quiet|silence|shut up|cancel(?: that| karo| kar do)?|never ?mind|enough|that's enough|forget it|bas(?: karo| kar| ho gaya)?|chup(?: ho ?jao| raho| karo)?|ruko|ruk ja(?:o)?|band karo|re?hne do|chh?od(?:o| do))(?:\\W+(?:please|now|jarvis|thanks|thank you|yaar|bhai|abhi|ab))*\\W*$")
+        (afterWake(s, first: true) ?? s).has("^\\W*(?:(?:hey|ok|okay|arr?e|achh?a)\\W+)?(?:kairo\\W+)?(?:please\\W+)?(?:stop(?: it| talking| that)?|रुको|चुप|quiet|be quiet|silence|shut up|cancel(?: that| karo| kar do)?|never ?mind|enough|that's enough|forget it|bas(?: karo| kar| ho gaya)?|chup(?: ho ?jao| raho| karo)?|ruko|ruk ja(?:o)?|band karo|re?hne do|chh?od(?:o| do))(?:\\W+(?:please|now|kairo|thanks|thank you|yaar|bhai|abhi|ab))*\\W*$")
     }
     /// The speaker probably has not finished: wait a little longer before answering.
     static func trailsOff(_ s: String) -> Bool {
@@ -217,7 +218,7 @@ enum Speech {
         let t = bare(s)
         for p in ["^(?:open(?:s|ed)?|launch)\\s+(?:up\\s+)?(?:the\\s+|my\\s+|mera\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?$", "^(?:mera\\s+|meri\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?(?:\\s+ko)?\\s+(?:k(?:h)?ol(?:o|na|iye|do)?(?:\\s+(?:do|de|dena|dijiye|na))?|open\\s+(?:karo|kar\\s?do|kardo|kar|karna|kijiye|kar\\s+dena|kar\\s+dijiye))$"] {
             if let r = try? NSRegularExpression(pattern: p, options: .caseInsensitive), let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let g = Range(m.range(at: 1), in: t) {
-                let n = String(t[g]).trimmed; if n.lowercased() == "app" { return "WhatsApp" } // "Jarvis, WhatsApp" said fast is heard as "Jarvis app"
+                let n = String(t[g]).trimmed; if n.lowercased() == "app" { return "WhatsApp" } // "Kairo, WhatsApp" said fast is heard as "Kairo app"
                 return n.has("\\b(?:and|aur|then|phir|with|in|mein|me|pe|par)\\b|^(?:(?:the|a|an|new|naya|nayi|koi|ek|this|that|ye|yeh|wo|woh|my|mera|meri)\\s+)*(?:apps?|application|it|this|that|ye|yeh|wo|woh|isko|ise|usko|use|window|tab|file|folder|page|link|menu|chat|door|darwaza|email|mail|message|document|account|up)$") ? nil : n
             }
         }
@@ -275,7 +276,7 @@ enum Speech {
     private static let agree = list("yes yeah yep yup yea sure ok okay okey ahead allow allowed confirm confirmed correct right send haan haa han ha hann hanji haanji ji bhej bhejo bhejdo bhejna kar karo kardo karna theek thik theekh teek sahi bilkul zaroor zarur jaroor jarur chalo हाँ हां हा जी ठीक भेज भेजो भेजना कर करो बिल्कुल ज़रूर सही")
     private static let refuse = list("no nope nah nahi nahin nahiin nai nhi mat dont not cancel stop ruko ruk rehne rahne chhod chhodo chodo later baad never deny नहीं नही ना मत रुको रहने बाद")
     private static let forever = list("always hamesha humesha hamesa har every हमेशा")
-    private static let small = list("please it that this thats its is ye yeh isko ise use usko unko hai he to toh ab now abhi jaldi yaar bhai jarvis go do de dena dijiye dijie doon hi the a message msg one him her them na sir ko i you can may of course from on time baar wala thanks thank thankyou shukriya है को ये यह इसको इसे दो दे अब अभी ना तो")
+    private static let small = list("please it that this thats its is ye yeh isko ise use usko unko hai he to toh ab now abhi jaldi yaar bhai kairo go do de dena dijiye dijie doon hi the a message msg one him her them na sir ko i you can may of course from on time baar wala thanks thank thankyou shukriya है को ये यह इसको इसे दो दे अब अभी ना तो")
     /// The answer to a permission card, said out loud. It is a yes only when every word of it is a word of agreement,
     /// a small word, or a word of the question itself: "haan, mummy ko bhej do". Anything else is nil and goes to Claude as it was said,
     /// so that "neeche scroll karo" is never taken for "karo".
@@ -295,14 +296,14 @@ enum Speech {
     }
     private static let sure = list("yes yeah yep yup haan haa han hann hanji haanji ji ok okay sure bilkul zaroor zarur jaroor theek thik sahi correct हाँ हां जी ठीक")
     private static let other = list("lekin magar but instead jagah badlo badal change likho likh add jodo hatao remove delete pehle first wait ruko scroll kholo khol open search type dikhao padho batao kya kyun kaise kaun kab kahan what why how who which where when aur and then phir tab window volume bhejo bhej bhejdo bhejna send")
-    /// Is this only the end of Jarvis's own question, picked up by the microphone?
+    /// Is this only the end of Kairo's own question, picked up by the microphone?
     static func echoes(_ s: String, _ question: String) -> Bool { let a = words(s), b = words(question); return !a.isEmpty && a.count < b.count && Array(b.suffix(a.count)) == a }
 }
 
 /// Hindi reaches the voice in Devanagari, because that is what it pronounces properly, and reaches the screen
 /// the way people type it: "खोल दिया" becomes "khol diya". One word in, one word out.
 enum Roman {
-    private static let known = ["में": "mein", "नहीं": "nahi", "यह": "yeh", "वह": "woh", "वो": "woh", "क्यों": "kyun", "मम्मी": "mummy", "गाँव": "gaon", "जार्विस": "Jarvis", "ऑफिस": "office", "ऑफ़िस": "office", "फोन": "phone", "फ़ोन": "phone", "मैसेज": "message", "मीटिंग": "meeting", "वीडियो": "video", "विंडो": "window", "स्क्रीन": "screen", "ऐप": "app", "टाइमर": "timer", "मिनट": "minute", "सेकंड": "second", "बैटरी": "battery", "वॉल्यूम": "volume", "म्यूज़िक": "music", "म्यूजिक": "music", "कंप्यूटर": "computer", "डॉक्टर": "doctor", "परसेंट": "percent", "डिग्री": "degree", "सर": "sir", "ओके": "okay", "फ़ाइल": "file", "फाइल": "file", "ईमेल": "email", "नोट": "note", "व्हाट्सएप": "WhatsApp", "व्हाट्सऐप": "WhatsApp"]
+    private static let known = ["में": "mein", "नहीं": "nahi", "यह": "yeh", "वह": "woh", "वो": "woh", "क्यों": "kyun", "मम्मी": "mummy", "गाँव": "gaon", "काइरो": "Kairo", "काईरो": "Kairo", "कैरो": "Kairo", "ऑफिस": "office", "ऑफ़िस": "office", "फोन": "phone", "फ़ोन": "phone", "मैसेज": "message", "मीटिंग": "meeting", "वीडियो": "video", "विंडो": "window", "स्क्रीन": "screen", "ऐप": "app", "टाइमर": "timer", "मिनट": "minute", "सेकंड": "second", "बैटरी": "battery", "वॉल्यूम": "volume", "म्यूज़िक": "music", "म्यूजिक": "music", "कंप्यूटर": "computer", "डॉक्टर": "doctor", "परसेंट": "percent", "डिग्री": "degree", "सर": "sir", "ओके": "okay", "फ़ाइल": "file", "फाइल": "file", "ईमेल": "email", "नोट": "note", "व्हाट्सएप": "WhatsApp", "व्हाट्सऐप": "WhatsApp"]
     private static let sounds = ["c": "ch", "ch": "chh", "ś": "sh", "ṣ": "sh", "ṭ": "t", "ṭh": "th", "ḍ": "d", "ḍh": "dh", "ṛ": "d", "ṛh": "dh", "ṇ": "n", "ñ": "n", "ṅ": "n", "ṁ": "n", "ṃ": "n", "m\u{310}": "n", "ḵẖ": "kh", "ġ": "g", "ḥ": "h", "ḷ": "l"]
     private static let vowels: Set<String> = ["a", "ā", "i", "ī", "u", "ū", "e", "ē", "ĕ", "o", "ō", "ŏ", "ai", "au", "r\u{325}"]
 

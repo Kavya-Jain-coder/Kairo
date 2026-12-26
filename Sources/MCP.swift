@@ -4,7 +4,7 @@ import Network
 /// The door between Claude and this Mac: a tiny MCP server that only listens on this machine
 /// and only answers callers holding a random key made fresh at each launch.
 final class MCPServer {
-    private let q = DispatchQueue(label: "jarvis.mcp"), tools: MacTools
+    private let q = DispatchQueue(label: "kairo.mcp"), tools: MacTools
     private let key = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     private var listener: NWListener?, port: UInt16 = 0
 

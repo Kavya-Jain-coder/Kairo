@@ -4,7 +4,7 @@ import ServiceManagement
 import UserNotifications
 
 /// The conductor: decides whose turn it is and tells the HUD what happened. Main thread only.
-@MainActor final class Jarvis {
+@MainActor final class Kairo {
     var ui: ([String: Any]) -> Void = { _ in }
     var present: () -> Void = {}, onScreen: () -> Bool = { true }
     let store = Store.shared, voice = Voice(), ears = Ears(), tools = MacTools()
@@ -33,8 +33,8 @@ import UserNotifications
 
     private var listening = false, busy = false, spoken = false, clean = true, turn = 0, started = Date(), phase = ""
     private var history: [Exchange] = [], cards: [Card] = [], cardClock: DispatchWorkItem?
-    private var hindi = false, followUp = false, half = ""                              // the language of this exchange; whether it began without "Jarvis"; a word still arriving
-    private var held: Set<String> = [] /* a plain yes to "may I read your clipboard" and the like lasts until Jarvis quits; "always" lasts for good */, recent: [(String, Date)] = [], locked = false, facing = "", did: [String] = [], watch: Timer?
+    private var hindi = false, followUp = false, half = ""                              // the language of this exchange; whether it began without "Kairo"; a word still arriving
+    private var held: Set<String> = [] /* a plain yes to "may I read your clipboard" and the like lasts until Kairo quits; "always" lasts for good */, recent: [(String, Date)] = [], locked = false, facing = "", did: [String] = [], watch: Timer?
     private var files: [URL] = [], told = "", later: String?, clocks: [String: DispatchSourceTimer] = [:]
     private var link: (Bool, String) = (true, "Connecting"), names: [String: Label] = [:]
     var greetAloud = false
@@ -196,7 +196,7 @@ import UserNotifications
         case .toolDone(let id, let failed): if let l = names[id] { ui(["t": "tool", "id": id, "done": true, "text": failed ? l.failed : l.done, "error": failed]) }
         case .done(let stopped, let trouble):
             if store.settings.automatic && localJob == nil && !stopped && trouble == nil { lastCloudReply = Date() }
-            scope.stop(); caption("", last: true); tools.hands.rest(); if history[i].say.trimmed.isEmpty, history[i].show.trimmed.isEmpty { clean = false } // it was not meant for Jarvis
+            scope.stop(); caption("", last: true); tools.hands.rest(); if history[i].say.trimmed.isEmpty, history[i].show.trimmed.isEmpty { clean = false } // it was not meant for Kairo
             busy = false; dismissCards(); history[i].ms = Int(Date().timeIntervalSince(started) * 1000); history[i].stopped = stopped; if stopped || trouble != nil { clean = false }
             Trace.note("done", "model \(history[i].ms)ms\(stopped ? " stopped" : "")\(trouble != nil ? " trouble" : "")")
             if stopped { voice.stop() } else { voice.flush() }
@@ -258,12 +258,12 @@ import UserNotifications
 
     private var hints: [String] {
         let routes = store.settings.automatic ? ["Ask locally", "Ask Groq"] : []
-        return ["Jarvis", store.settings.name].filter { !$0.isEmpty } + routes + store.settings.routines.prefix(20).map(\.name)
+        return ["Kairo", "काइरो", store.settings.name].filter { !$0.isEmpty } + routes + store.settings.routines.prefix(20).map(\.name)
     }
     func talk() {
         if listening { return ears.finishNow() }
         Task {
-            guard await Ears.allowed() else { complain("I cannot hear you yet. Turn on Jarvis under Microphone in System Settings, Privacy and Security."); return pane("Microphone") }
+            guard await Ears.allowed() else { complain("I cannot hear you yet. Turn on Kairo under Microphone in System Settings, Privacy and Security."); return pane("Microphone") }
             if !cards.isEmpty { spoken = true; voice.stop(); return hearAnswer() }
             cutIn(); followUp = false; tools.hands.prepare(); listen(patience: 8, chime: true)
         }
@@ -296,7 +296,7 @@ import UserNotifications
             voice.chime(.heard); return answer(c.id, a == .yes ? "once" : a == .always ? "always" : a == .no ? "deny" : "said", s)
         }
         if s.isEmpty { spoken = false; refresh(); return rest() }
-        // After an answer the microphone stays open for a moment. What it picks up then is often not meant for Jarvis at all.
+        // After an answer the microphone stays open for a moment. What it picks up then is often not meant for Kairo at all.
         let addressedModel = store.settings.automatic && s.has(#"^ask (?:locally|groq)\b"#)
         if followUp, !addressedModel, Routine.invocation(s) == nil, !Speech.addressed(s), history.last?.say.trimmed.hasSuffix("?") != true, Speech.quick(s) == nil { Trace.note("ignored", "words=\(s.split(separator: " ").count)"); spoken = false; refresh(); return rest() }
         voice.chime(.heard); ask(s, spoken: true, loose: followUp)
@@ -378,7 +378,7 @@ import UserNotifications
         let u = Self.pasted.appendingPathComponent("Pasted image \(Int(Date().timeIntervalSince1970) % 100000).jpg"); if (try? j.write(to: u)) != nil { attach([u]) }
     }
     /// Pasted pictures last as long as the conversation they were pasted into.
-    private static let pasted = FileManager.default.temporaryDirectory.appendingPathComponent("Jarvis")
+    private static let pasted = FileManager.default.temporaryDirectory.appendingPathComponent("Kairo")
     private func dropPasted() { try? FileManager.default.removeItem(at: Self.pasted) }
     func detach(_ i: Int) { if files.indices.contains(i) { tools.cleared.remove(files.remove(at: i).path); showFiles() } }
     private func showFiles() { ui(["t": "files", "list": files.map(\.lastPathComponent)]) }
@@ -483,7 +483,7 @@ import UserNotifications
         cancelAlarm(a.id); let late = -a.at.timeIntervalSinceNow > 90, what = a.label.isEmpty ? "timer" : a.label.has("(timer|alarm)$") ? a.label : "\(a.label) timer"
         let text = late ? "Your \(what) ended at \(a.at.formatted(date: .omitted, time: .shortened)), while I was off." : "Your \(what) is done."
         voice.chime(.alarm); ui(["t": "notice", "text": text])
-        if !onScreen() { let c = UNMutableNotificationContent(); c.title = "Jarvis"; c.body = text; UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: a.id, content: c, trigger: nil)) }
+        if !onScreen() { let c = UNMutableNotificationContent(); c.title = "Kairo"; c.body = text; UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: a.id, content: c, trigger: nil)) }
         if busy || voice.active || listening { later = text } else { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in MainActor.assumeIsolated { guard let self else { return }; if self.busy || self.voice.active || self.listening { self.later = text } else { self.announce(text) } } } }
     }
     private func announce(_ s: String) { spoken = false; ui(["t": "line", "text": s, "speaking": store.settings.voiceOn, "alert": true]); if store.settings.voiceOn { voice.say(s) } }
@@ -500,7 +500,7 @@ import UserNotifications
     private func thinker() -> Thinking {
         var s = store.settings.service
         #if PROBE
-        if let j = ProcessInfo.processInfo.environment["JARVIS_SERVICE"], let t = try? JSONDecoder().decode(Service.self, from: Data(j.utf8)) { s = t }
+        if let j = ProcessInfo.processInfo.environment["KAIRO_SERVICE"], let t = try? JSONDecoder().decode(Service.self, from: Data(j.utf8)) { s = t }
         #endif
         if s.wire == "cli" {
             let cli = Brain()
@@ -549,7 +549,7 @@ import UserNotifications
         case "follow": store.settings.follow = on
         case "widget": store.settings.widget = on
         case "wake":
-            if on { Task { if await Ears.allowed() { store.settings.wake = true; if !listening { ears.standby(hints: hints) } } else { complain("Wake on Jarvis needs the microphone. Turn on Jarvis under Microphone in System Settings, Privacy and Security.") }; pushSettings() } }
+            if on { Task { if await Ears.allowed() { store.settings.wake = true; if !listening { ears.standby(hints: hints) } } else { complain("Wake on Kairo needs the microphone. Turn on Kairo under Microphone in System Settings, Privacy and Security.") }; pushSettings() } }
             else { store.settings.wake = false; if !listening { ears.stop() } }
         case "login": do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { ui(["t": "notice", "text": "Open at login could not be changed: \(error.localizedDescription)", "bad": true]) }
         default: break
@@ -558,7 +558,7 @@ import UserNotifications
     }
     private func applyVoice() { let s = store.settings; voice.persona = s.voice; voice.speed = s.speed; voice.name = s.name; voice.sound = s.sound }
     private func sample(_ s: String) { if store.settings.voiceOn, !busy { voice.say(s) } }
-    private func announceFirst() { let t = "Good to meet you, \(store.settings.name). Ask me anything, or say Jarvis and just talk."; ui(["t": "line", "text": t, "speaking": store.settings.voiceOn]); if store.settings.voiceOn { voice.say(t) } }
+    private func announceFirst() { let t = "Good to meet you, \(store.settings.name). Ask me anything, or say Kairo and just talk."; ui(["t": "line", "text": t, "speaking": store.settings.voiceOn]); if store.settings.voiceOn { voice.say(t) } }
 
     private func pushSettings() { ui(["t": "settings", "settings": payload()]) }
     private func payload() -> [String: Any] {
@@ -575,7 +575,7 @@ import UserNotifications
 
     func ready() {
         let h = Calendar.current.component(.hour, from: Date()), name = store.settings.name, hi = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
-        let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). I am Jarvis. What should I call you?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty
+        let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). I am Kairo. What should I call you?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty
         greetAloud = false; phase = ""; ui(["t": "init", "greet": history.isEmpty ? greet : "", "speaking": aloud, "settings": payload()])
         ui(["t": "link", "s": link.1 == "Connecting" ? "" : link.0 ? "online" : "bad", "text": link.1]); showTimers(); showFiles()
         for (i, e) in history.enumerated() where i < history.count - 1 || !busy { ui(["t": "ask", "text": e.q]); ui(["t": "say", "d": e.say]); ui(["t": "show", "d": e.show]); ui(["t": "end", "ms": e.ms, "stopped": e.stopped]); ui(["t": "quiet"]) }
@@ -631,7 +631,7 @@ struct Label {
         case "run_shortcut": t = l("Running", s("name"), "Ran \(s("name"))", "Did not run \(s("name"))")
         case "remember": t = l("Remembering", "", "Remembered: \(s("text"))", "Could not store that")
         case "forget": t = l("Forgetting", "", "Forgot a memory", "Could not forget that")
-        case "jarvis_settings": t = l("Changing my settings", "", "Changed my settings", "Could not change my settings")
+        case "kairo_settings": t = l("Changing my settings", "", "Changed my settings", "Could not change my settings")
         case let other: t = l("Using \(other)", "", "Used \(other)")
         }
         (now, what, done, failed) = t

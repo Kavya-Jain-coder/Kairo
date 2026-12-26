@@ -12,7 +12,7 @@ struct LocalChat {
 
     func request(_ text: String, loose: Bool) throws -> URLRequest {
         var prompt = """
-        You are Jarvis, running locally on a Mac. Reply briefly in the user's language, including Hinglish.
+        You are Kairo, running locally on a Mac. Reply briefly in the user's language, including Hinglish.
         Start with <say>one or two short spoken sentences</say>. Put any extra details or code after it.
         You can only chat. Never claim to see the screen, look up live data, or take actions.
         For a task that requires tools, suggest starting the request with “Ask Groq”.

@@ -6,7 +6,7 @@ import PDFKit
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
-/// What Jarvis can do on this Mac. There is deliberately no shell, no free-form AppleScript and no tool
+/// What Kairo can do on this Mac. There is deliberately no shell, no free-form AppleScript and no tool
 /// that deletes anything. Reads that could expose something private go through the permission card.
 /// Working inside other apps is in AppTools.swift, and its limits are in Hands.swift.
 final class MacTools {
@@ -16,7 +16,7 @@ final class MacTools {
     enum Verdict { case yes, no, silence, said(String) }
     struct Tool { let name, about: String, props: [String: Args], need: [String], run: (Args) async throws -> [Out] }
 
-    @MainActor weak var host: Jarvis?
+    @MainActor weak var host: Kairo?
     @MainActor var cleared: Set<String> = [] // files the person dropped on the window
     var brief = false // the service allows few words a minute: windows are reported in less detail
     @MainActor var shot: ScreenTarget? // the display in the last screenshot, for clicking on something seen in it
@@ -29,7 +29,7 @@ final class MacTools {
     func catalogue(web: Bool) -> [Args] { tools.filter { web || !Self.webNames.contains($0.name) }.map { ["name": $0.name, "description": $0.about, "inputSchema": ["type": "object", "properties": $0.props, "required": $0.need] as Args] } }
 
     #if PROBE
-    static let dry = ProcessInfo.processInfo.environment["JARVIS_DRY"] != nil // tests do not open the person's apps or touch their sound
+    static let dry = ProcessInfo.processInfo.environment["KAIRO_DRY"] != nil // tests do not open the person's apps or touch their sound
     #endif
     func call(_ name: String, _ args: Args) async -> ([Args], Bool) {
         let began = Date(), r = await run(name, args); Trace.note("tool", "\(name) \(Trace.ms(began))\(r.1 ? " failed" : "")"); return r
@@ -69,8 +69,8 @@ final class MacTools {
             Tool(name: "volume", about: "Read or change the Mac's output volume. Call with no arguments to read it.", props: ["level": n("0 to 100"), "mute": b("Mute or unmute")], need: [], run: volume),
             Tool(name: "display", about: "Read or change screen brightness and dark mode, or put the display to sleep. Call with no arguments to read them.", props: ["brightness": n("0 to 100"), "dark_mode": b("Dark or light appearance"), "sleep": b("true turns the display off now")], need: [], run: display),
             Tool(name: "music", about: "Control Spotify or Apple Music.", props: ["action": one(["play", "pause", "next", "previous", "now_playing", "search"], "search opens Spotify's search results for the query"), "link": s("For play: an open.spotify.com link or spotify: URI to a track, album, artist or playlist"), "query": s("For search; or for play in Apple Music, a song in the person's library"), "player": one(["spotify", "music"], "Default: whichever is running, else Spotify")], need: ["action"], run: music),
-            Tool(name: "timer", about: "Set, list or cancel timers and alarms. Jarvis chimes and speaks when one ends.", props: ["action": one(["set", "list", "cancel"], ""), "seconds": n("For set: how long from now"), "label": s("Short name, e.g. Tea"), "id": s("For cancel: the timer's id, or 'all'")], need: ["action"], run: timer),
-            Tool(name: "look_at_screen", about: "Take one screenshot of the display the person is using, without Jarvis's own window, and see it. Use when they ask about something on their screen, or when read_window cannot read the app. To click on something seen in it, give click its x and y and a label.", props: [:], need: [], run: look),
+            Tool(name: "timer", about: "Set, list or cancel timers and alarms. Kairo chimes and speaks when one ends.", props: ["action": one(["set", "list", "cancel"], ""), "seconds": n("For set: how long from now"), "label": s("Short name, e.g. Tea"), "id": s("For cancel: the timer's id, or 'all'")], need: ["action"], run: timer),
+            Tool(name: "look_at_screen", about: "Take one screenshot of the display the person is using, without Kairo's own window, and see it. Use when they ask about something on their screen, or when read_window cannot read the app. To click on something seen in it, give click its x and y and a label.", props: [:], need: [], run: look),
             Tool(name: "read_clipboard", about: "Read the text or image currently on the clipboard.", props: [:], need: [], run: readClipboard),
             Tool(name: "copy_to_clipboard", about: "Put text on the clipboard, replacing what is there. Only when asked to copy something.", props: ["text": s("Text to copy")], need: ["text"], run: copy),
             Tool(name: "find_files", about: "Search the person's files with Spotlight. Returns paths, newest first.", props: ["name": s("Words in the file name"), "contains": s("Words inside the file"), "kind": one(["any", "pdf", "image", "document", "spreadsheet", "presentation", "audio", "video", "folder", "code"], ""), "days": n("Only files changed in the last N days")], need: [], run: findFiles),
@@ -79,14 +79,14 @@ final class MacTools {
             Tool(name: "calendar", about: "Events from the person's calendars between two moments.", props: ["from": s("Local start, e.g. 2026-05-01T00:00"), "to": s("Local end")], need: ["from", "to"], run: calendar),
             Tool(name: "add_event", about: "Add an event to the default calendar.", props: ["title": s("Title"), "start": s("Local start, e.g. 2026-05-01T15:00"), "end": s("Local end; default one hour later"), "all_day": b("All-day event"), "location": s("Where"), "notes": s("Notes")], need: ["title", "start"], run: addEvent),
             Tool(name: "reminders", about: "The person's unfinished reminders.", props: [:], need: [], run: reminders),
-            Tool(name: "add_reminder", about: "Add a reminder to the Reminders app. For something due within hours that Jarvis should announce, use timer.", props: ["title": s("What to be reminded of"), "due": s("Local date and time, optional")], need: ["title"], run: addReminder),
+            Tool(name: "add_reminder", about: "Add a reminder to the Reminders app. For something due within hours that Kairo should announce, use timer.", props: ["title": s("What to be reminded of"), "due": s("Local date and time, optional")], need: ["title"], run: addReminder),
             Tool(name: "create_note", about: "Create a new note in the Notes app.", props: ["title": s("Title"), "body": s("Plain text")], need: ["title", "body"], run: note),
             Tool(name: "draft_email", about: "Open a filled-in draft in the default mail app. The person reviews and sends it themselves.", props: ["to": s("Address, optional"), "subject": s("Subject"), "body": s("Plain text")], need: ["subject", "body"], run: email),
             Tool(name: "list_shortcuts", about: "Names of the Shortcuts the person has made. Useful for smart-home and other actions.", props: [:], need: [], run: listShortcuts),
             Tool(name: "run_shortcut", about: "Run one of the person's Shortcuts by its exact name.", props: ["name": s("Exact name from list_shortcuts"), "input": s("Text to pass in, optional")], need: ["name"], run: runShortcut),
             Tool(name: "remember", about: "Store one short fact or preference about the person for future conversations.", props: ["text": s("One self-contained sentence")], need: ["text"], run: remember),
             Tool(name: "forget", about: "Delete a stored memory.", props: ["id": s("Id of the memory")], need: ["id"], run: forget),
-            Tool(name: "jarvis_settings", about: "Change how Jarvis itself behaves when asked: voice, speaking pace, whether answers are spoken, the person's name and how to pronounce it.", props: ["voice": one(Voice.all.map(\.id), "Voice"), "pace": n("0.8 slow to 1.3 fast, 1 is normal"), "speak_aloud": b("Speak answers"), "name": s("What to call the person"), "name_sounds_like": s("Phonetic spelling, e.g. Shiv-awn")], need: [], run: adjust)
+            Tool(name: "kairo_settings", about: "Change how Kairo itself behaves when asked: voice, speaking pace, whether answers are spoken, the person's name and how to pronounce it.", props: ["voice": one(Voice.all.map(\.id), "Voice"), "pace": n("0.8 slow to 1.3 fast, 1 is normal"), "speak_aloud": b("Speak answers"), "name": s("What to call the person"), "name_sounds_like": s("Phonetic spelling, e.g. Shiv-awn")], need: [], run: adjust)
         ]
     }
 
@@ -94,7 +94,7 @@ final class MacTools {
 
     /// Shows a permission card, unless the person already said "always". `lasts`: one yes holds for the whole request.
     func need(_ id: String, _ title: String, _ detail: String, always: Bool = true, say: String? = nil, hindi: String? = nil, lasts: Bool = false) async throws {
-        switch await host?.approval(Jarvis.Ask(key: id, title: title, detail: detail, always: always, lasts: lasts, en: say ?? title, hi: hindi ?? say ?? title)) ?? .no {
+        switch await host?.approval(Kairo.Ask(key: id, title: title, detail: detail, always: always, lasts: lasts, en: say ?? title, hi: hindi ?? say ?? title)) ?? .no {
         case .yes: try ActionScope.check(); return
         case .said(let s): throw Fail("Not done yet. Asked for permission, the person answered: “\(s)”. Act on that. If it changes what they want, make the change first and then try this step again.")
         case .no: throw Fail("The person declined this. Carry on without it and do not ask again for the same thing.")
@@ -120,7 +120,7 @@ final class MacTools {
     private func script(_ lines: String, _ args: [String] = [], app: String) async throws -> String {
         let r = await Self.run("/usr/bin/osascript", ["-e", lines] + args, timeout: 130)
         if r.code == 0 { return r.out.trimmed }
-        if r.err.contains("-1743") { throw Fail("macOS has not allowed Jarvis to control \(app). The person can turn it on in System Settings > Privacy & Security > Automation > Jarvis.") }
+        if r.err.contains("-1743") { throw Fail("macOS has not allowed Kairo to control \(app). The person can turn it on in System Settings > Privacy & Security > Automation > Kairo.") }
         throw Fail("\(app) refused: \(r.err.clipped(200))")
     }
     func str(_ a: Args, _ k: String) -> String { ((a[k] as? String) ?? "").trimmed }
@@ -177,7 +177,7 @@ final class MacTools {
         let u = Self.findApp(str(a, "name")), q = str(a, "name").lowercased()
         guard let app = NSWorkspace.shared.runningApplications.first(where: { ($0.bundleURL != nil && $0.bundleURL?.standardizedFileURL == u?.standardizedFileURL) || $0.localizedName?.lowercased() == q }) else { throw Fail("\"\(str(a, "name"))\" is not running.") }
         try ActionScope.check()
-        let name = app.localizedName ?? "The app"; if app.processIdentifier == getpid() { throw Fail("Jarvis does not quit itself. The person can press Command Q.") }
+        let name = app.localizedName ?? "The app"; if app.processIdentifier == getpid() { throw Fail("Kairo does not quit itself. The person can press Command Q.") }
         app.terminate(); for _ in 0..<20 where !app.isTerminated { try? await Task.sleep(nanoseconds: 150_000_000) }
         return [.text(app.isTerminated ? "\(name) has quit." : "\(name) was asked to quit but is still open. It may be asking about unsaved work.")]
     }
@@ -202,7 +202,7 @@ final class MacTools {
     private static let net = URLSession(configuration: .ephemeral) // keeps no record of the places asked about
     private func get(_ base: String, _ q: [String: String]) async throws -> Args {
         var c = URLComponents(string: base)!; c.queryItems = q.map { URLQueryItem(name: $0, value: $1) }
-        var r = URLRequest(url: c.url!, timeoutInterval: 12); r.setValue("Jarvis", forHTTPHeaderField: "User-Agent")
+        var r = URLRequest(url: c.url!, timeoutInterval: 12); r.setValue("Kairo", forHTTPHeaderField: "User-Agent")
         let (d, _) = try await Self.net.data(for: r); return try JSONSerialization.jsonObject(with: d) as? Args ?? [:]
     }
     private func weather(_ a: Args) async throws -> [Out] {
@@ -323,7 +323,7 @@ final class MacTools {
         return [.text("\(app) " + (try await script(now, app: app)))]
     }
 
-    // MARK: Timers, memory, Jarvis itself
+    // MARK: Timers, memory, Kairo itself
 
     @MainActor private func timer(_ a: Args) async throws -> [Out] {
         try ActionScope.check()
@@ -358,11 +358,11 @@ final class MacTools {
 
     @MainActor private func look(_ a: Args) async throws -> [Out] {
         #if PROBE
-        if let p = ProcessInfo.processInfo.environment["JARVIS_SCREEN"], let i = NSImage(contentsOfFile: p)?.cgImage(forProposedRect: nil, context: nil, hints: nil), let d = Self.jpeg(i) { return [.image(d)] }
+        if let p = ProcessInfo.processInfo.environment["KAIRO_SCREEN"], let i = NSImage(contentsOfFile: p)?.cgImage(forProposedRect: nil, context: nil, hints: nil), let d = Self.jpeg(i) { return [.image(d)] }
         #endif
         guard CGPreflightScreenCaptureAccess() else {
             host?.wantScreen()
-            throw Fail("macOS has not allowed Jarvis to see the screen yet. The switch is in System Settings > Privacy & Security > Screen & System Audio Recording, which is opening now; after it is turned on, macOS reopens Jarvis. Tell the person this in one short sentence and stop there.")
+            throw Fail("macOS has not allowed Kairo to see the screen yet. The switch is in System Settings > Privacy & Security > Screen & System Audio Recording, which is opening now; after it is turned on, macOS reopens Kairo. Tell the person this in one short sentence and stop there.")
         }
         let target = Hands.target
         if let target, Hands.isClosed(target.bundleIdentifier ?? "") { throw Fail("This app is private. Switch apps first.") }
@@ -378,7 +378,7 @@ final class MacTools {
         return [.image(j)]
     }
     @MainActor private func readClipboard(_ a: Args) async throws -> [Out] {
-        try await need("clipboard", "Let Jarvis read your clipboard?", "Whatever you last copied goes to your chosen AI service to answer this.", say: "May I read your clipboard?", hindi: "क्या मैं आपका clipboard पढ़ लूँ?")
+        try await need("clipboard", "Let Kairo read your clipboard?", "Whatever you last copied goes to your chosen AI service to answer this.", say: "May I read your clipboard?", hindi: "क्या मैं आपका clipboard पढ़ लूँ?")
         let p = NSPasteboard.general
         if let s = p.string(forType: .string), !s.isEmpty { return [.text(s.clipped(60000))] }
         if let i = NSImage(pasteboard: p)?.cgImage(forProposedRect: nil, context: nil, hints: nil), let d = Self.jpeg(i) { return [.image(d)] }
@@ -390,7 +390,7 @@ final class MacTools {
 
     private func findFiles(_ a: Args) async throws -> [Out] {
         let name = str(a, "name"), inside = str(a, "contains"); guard !name.isEmpty || !inside.isEmpty || num(a, "days") != nil else { throw Fail("Give a name, some contents or a number of days.") }
-        try await need("files.find", "Let Jarvis search your files?", "Names and locations of files matching “\([name, inside].filter { !$0.isEmpty }.joined(separator: ", ").clipped(80))” go to your chosen AI service.", say: "May I search your files?", hindi: "क्या मैं आपकी files में search करूँ?")
+        try await need("files.find", "Let Kairo search your files?", "Names and locations of files matching “\([name, inside].filter { !$0.isEmpty }.joined(separator: ", ").clipped(80))” go to your chosen AI service.", say: "May I search your files?", hindi: "क्या मैं आपकी files में search करूँ?")
         func safe(_ s: String) -> String { s.swap("[\\\\\"*?']", " ") }
         var q = name.split(separator: " ").map { "kMDItemFSName == \"*\(safe(String($0)))*\"cd" } + (inside.isEmpty ? [] : ["kMDItemTextContent == \"\(safe(inside))\"cd"])
         let kinds = ["pdf": "com.adobe.pdf", "image": "public.image", "audio": "public.audio", "video": "public.movie", "folder": "public.folder", "code": "public.source-code", "presentation": "public.presentation", "spreadsheet": "public.spreadsheet"]
@@ -411,14 +411,14 @@ final class MacTools {
         return u
     }
     private func fit(_ u: URL) throws {
-        guard u.path.hasPrefix(home + "/") || u.path.hasPrefix("/Volumes/") || u.path.hasPrefix("/Applications/") else { throw Fail("Jarvis only reads files in the person's home folder and on external drives.") }
+        guard u.path.hasPrefix(home + "/") || u.path.hasPrefix("/Volumes/") || u.path.hasPrefix("/Applications/") else { throw Fail("Kairo only reads files in the person's home folder and on external drives.") }
         let rel = u.path.hasPrefix(home + "/") ? u.path.dropFirst(home.count + 1).split(separator: "/") : u.path.split(separator: "/")
         let app = rel.first == "Library" && !(rel.count > 1 && ["Mobile Documents", "CloudStorage"].contains(String(rel[1])))
-        if app || rel.contains(where: { $0.hasPrefix(".") }) || ["pem", "key", "p12", "pfx", "keychain", "keychain-db", "kdbx", "ppk", "env"].contains(u.pathExtension.lowercased()) || u.lastPathComponent.has("^(id_rsa|id_ed25519|credentials)") { throw Fail("Jarvis does not read hidden files, app data or key files.") }
+        if app || rel.contains(where: { $0.hasPrefix(".") }) || ["pem", "key", "p12", "pfx", "keychain", "keychain-db", "kdbx", "ppk", "env"].contains(u.pathExtension.lowercased()) || u.lastPathComponent.has("^(id_rsa|id_ed25519|credentials)") { throw Fail("Kairo does not read hidden files, app data or key files.") }
     }
     private func readFile(_ a: Args) async throws -> [Out] {
         let u = try resolve(str(a, "path")), ok = await MainActor.run { cleared.contains(u.path) }
-        if !ok { try fit(u); try await need("files.read", "Let Jarvis read “\(u.lastPathComponent)”?", "Its contents go to your chosen AI service to answer this. \(u.deletingLastPathComponent().path.replacingOccurrences(of: home, with: "~"))", say: "May I read \(u.deletingPathExtension().lastPathComponent)?", hindi: "क्या मैं ये file पढ़ लूँ?") }
+        if !ok { try fit(u); try await need("files.read", "Let Kairo read “\(u.lastPathComponent)”?", "Its contents go to your chosen AI service to answer this. \(u.deletingLastPathComponent().path.replacingOccurrences(of: home, with: "~"))", say: "May I read \(u.deletingPathExtension().lastPathComponent)?", hindi: "क्या मैं ये file पढ़ लूँ?") }
         let from = Int(max(0, num(a, "from") ?? 0)), type = UTType(filenameExtension: u.pathExtension) ?? .data
         var isDir: ObjCBool = false; if FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue, !type.conforms(to: .package) {
             return [.text(try FileManager.default.contentsOfDirectory(atPath: u.path).filter { !$0.hasPrefix(".") }.sorted().prefix(300).joined(separator: "\n"))] }
@@ -438,7 +438,7 @@ final class MacTools {
             text = try await MainActor.run { try NSAttributedString(url: u, options: [:], documentAttributes: nil).string }
         } else if ["pptx", "xlsx"].contains(u.pathExtension.lowercased()) { text = try await Office.read(u) } else {
             let h = try FileHandle(forReadingFrom: u), d = try h.read(upToCount: 4 << 20) ?? Data(); try? h.close()
-            guard !d.prefix(8000).contains(0), let s = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .isoLatin1) else { throw Fail("\(u.lastPathComponent) is not a kind of file Jarvis can read.") }
+            guard !d.prefix(8000).contains(0), let s = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .isoLatin1) else { throw Fail("\(u.lastPathComponent) is not a kind of file Kairo can read.") }
             text = s
         }
         let cap = 50000, part = String(text.dropFirst(from).prefix(cap)); if part.isEmpty { throw Fail(from > 0 ? "That is past the end of the file." : "The file has no readable text.") }
@@ -450,7 +450,7 @@ final class MacTools {
         if flag(a, "reveal") == true { NSWorkspace.shared.activateFileViewerSelecting([u]); return [.text("Shown in Finder.")] }
         // opening these would run them
         let runs: [UTType] = [.executable, .script, .shellScript, .appleScript, .application, .diskImage, .systemPreferencesPane]
-        if runs.contains(where: { type.conforms(to: $0) }) || ["command", "tool", "terminal", "pkg", "mpkg", "workflow", "action", "jar", "scpt", "webloc", "inetloc", "fileloc", "url", "shortcut", "mobileconfig"].contains(u.pathExtension.lowercased()) || (FileManager.default.isExecutableFile(atPath: u.path) && !type.conforms(to: .directory)) { throw Fail("Jarvis does not open programs or scripts. It can show the file in Finder.") }
+        if runs.contains(where: { type.conforms(to: $0) }) || ["command", "tool", "terminal", "pkg", "mpkg", "workflow", "action", "jar", "scpt", "webloc", "inetloc", "fileloc", "url", "shortcut", "mobileconfig"].contains(u.pathExtension.lowercased()) || (FileManager.default.isExecutableFile(atPath: u.path) && !type.conforms(to: .directory)) { throw Fail("Kairo does not open programs or scripts. It can show the file in Finder.") }
         guard NSWorkspace.shared.open(u) else { throw Fail("No app could open it.") }
         return [.text("Opened \(u.lastPathComponent).")]
     }
@@ -464,7 +464,7 @@ final class MacTools {
     }
     private func calendars(_ what: EKEntityType) async throws {
         let ok = (try? await (what == .event ? events.requestFullAccessToEvents() : events.requestFullAccessToReminders())) ?? false
-        if !ok { throw Fail("macOS has not allowed Jarvis to use \(what == .event ? "Calendars" : "Reminders"). The person can turn it on in System Settings > Privacy & Security.") }
+        if !ok { throw Fail("macOS has not allowed Kairo to use \(what == .event ? "Calendars" : "Reminders"). The person can turn it on in System Settings > Privacy & Security.") }
     }
     private func calendar(_ a: Args) async throws -> [Out] {
         guard let f = Self.date(str(a, "from")), let t = Self.date(str(a, "to")), t > f else { throw Fail("Those dates could not be understood.") }

@@ -2,7 +2,7 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 
-/// Jarvis's hands: it reads, clicks and types in the app in front, through the Accessibility permission.
+/// Kairo's hands: it reads, clicks and types in the app in front, through the Accessibility permission.
 /// What it must never do is decided here, in code, so no web page or message can talk it round.
 final class Hands {
     typealias Fail = MacTools.Fail
@@ -10,13 +10,13 @@ final class Hands {
     /// What stands between a step and doing it.
     enum Gate: Equatable { case go, ask(String), never(String) }
 
-    private let q = DispatchQueue(label: "jarvis.hands", qos: .userInitiated)
+    private let q = DispatchQueue(label: "kairo.hands", qos: .userInitiated)
     private var lastWindow: AXUIElement?
     private weak var lastScope: ActionScope?
     private var items: [Item] = [], words: [(String, CGRect)] = [], pid: pid_t = 0, read = Date.distantPast // from the last look at a window
     private var opened: [pid_t: AXUIElement] = [:], used: [pid_t: Date] = [:], since: [pid_t: Date] = [:], page = 0
     private var halted: Bool { ActionScope.stopped }
-    @MainActor private(set) var typed = "" // what Jarvis last put into a field
+    @MainActor private(set) var typed = "" // what Kairo last put into a field
 
     // MARK: Permission
 
@@ -56,7 +56,7 @@ final class Hands {
         #endif
         return a?.localizedName
     }
-    @MainActor static func follow() { // the last app in front that is not Jarvis
+    @MainActor static func follow() { // the last app in front that is not Kairo
         if let a = NSWorkspace.shared.frontmostApplication, a.processIdentifier != getpid() { target = a }
         #if PROBE
         if selfTest { target = .current; return }
@@ -65,7 +65,7 @@ final class Hands {
             guard let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a.processIdentifier != getpid() else { return }; MainActor.assumeIsolated { target = a }
         }
     }
-    /// The app to act in, brought to the front if Jarvis itself is there.
+    /// The app to act in, brought to the front if Kairo itself is there.
     @MainActor private func front() async throws -> NSRunningApplication {
         #if PROBE
         if Self.selfTest { return .current }
@@ -74,7 +74,7 @@ final class Hands {
         guard Self.allowed else { throw Fail("") }
         guard let t = Self.target, !t.isTerminated else { throw Fail("No app is open to work in. Open one first.") }
         let id = t.bundleIdentifier ?? "", name = Self.name(t) ?? "That app"
-        if Self.isClosed(id) { throw Fail("\(name) is off limits: Jarvis never types, clicks or reads in terminals, system settings, automation tools or password managers. Tell the person this step is theirs.") }
+        if Self.isClosed(id) { throw Fail("\(name) is off limits: Kairo never types, clicks or reads in terminals, system settings, automation tools or password managers. Tell the person this step is theirs.") }
         if NSApp.isActive { NSApp.yieldActivation(to: t); t.activate() }
         for _ in 0..<25 where NSWorkspace.shared.frontmostApplication?.processIdentifier != t.processIdentifier { try? await Task.sleep(nanoseconds: 40_000_000) }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == t.processIdentifier else { throw Fail("\(name) could not be brought to the front.") }
@@ -177,7 +177,7 @@ final class Hands {
     /// The last look in numbers, for the self-test: how many things of which kind, and nothing of what they say.
     var census: String { q.sync { var n: [String: Int] = [:]; for i in items { n[i.role.replacingOccurrences(of: "AX", with: ""), default: 0] += 1 }
         return "\(items.count) things (\(n.sorted { $0.value > $1.value }.prefix(6).map { "\($0.value) \($0.key)" }.joined(separator: ", "))), \(items.filter(\.editable).count) fields, \(items.filter(\.search).count) search, \(words.count) texts, \(page) from a web page" } }
-    /// The person has just called Jarvis. If a browser is in front, ask it now to start describing its page:
+    /// The person has just called Kairo. If a browser is in front, ask it now to start describing its page:
     /// that takes it seconds, and this way it is ready by the time they have finished speaking.
     @MainActor func prepare() {
         guard Self.allowed, let a = Self.target, !a.isTerminated, (a.bundleIdentifier ?? "").has(Self.browsers) else { return }; let p = a.processIdentifier
@@ -320,7 +320,7 @@ final class Hands {
         }
     }
     func press(_ i: Item, _ a: NSRunningApplication, how: String) async throws {
-        if i.secret { throw Fail("That is a password field. Jarvis leaves those to the person.") }
+        if i.secret { throw Fail("That is a password field. Kairo leaves those to the person.") }
         try await work { [self] in
             guard still(a.processIdentifier) else { throw Fail("The person switched to another app, so nothing was clicked.") }
             guard lastScope === ActionScope.current, let lastWindow, let front = window(app(a)), CFEqual(lastWindow, front),
@@ -343,12 +343,12 @@ final class Hands {
     func under(_ p: CGPoint, _ a: NSRunningApplication) async throws -> String {
         try await work {
             #if PROBE // the rehearsal window answers for itself, so a test never reads what the person has on screen behind it
-            if Self.selfTest { let l = DispatchQueue.main.sync { Self.peek?(p) } ?? ""; if l == "\u{1}" { throw Fail("That is a password field. Jarvis leaves those to the person.") }; return l }
+            if Self.selfTest { let l = DispatchQueue.main.sync { Self.peek?(p) } ?? ""; if l == "\u{1}" { throw Fail("That is a password field. Kairo leaves those to the person.") }; return l }
             #endif
             var e: AXUIElement?; guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &e) == .success, let e else { return "" }
-            var o: pid_t = 0; AXUIElementGetPid(e, &o); if o == getpid(), !Self.selfTest { throw Fail("Jarvis's own window is there. It does not click on itself.") }
+            var o: pid_t = 0; AXUIElementGetPid(e, &o); if o == getpid(), !Self.selfTest { throw Fail("Kairo's own window is there. It does not click on itself.") }
             guard o == a.processIdentifier else { throw Fail("That point belongs to a different app. Look again.") }
-            var at: AXUIElement? = e; for _ in 0..<4 { guard let x = at, let n = Self.node(x) else { break }; if n.sub == "AXSecureTextField" { throw Fail("That is a password field. Jarvis leaves those to the person.") }
+            var at: AXUIElement? = e; for _ in 0..<4 { guard let x = at, let n = Self.node(x) else { break }; if n.sub == "AXSecureTextField" { throw Fail("That is a password field. Kairo leaves those to the person.") }
                 if let s = [n.title, n.about, n.role == "AXStaticText" ? n.value : ""].first(where: { !$0.isEmpty }) { return s.flat }; at = Self.element(x, kAXParentAttribute) }
             return ""
         }
@@ -389,8 +389,8 @@ final class Hands {
         let id = a.bundleIdentifier ?? ""
         for i in 0..<40 { let f = try await focus(a); if f?.editable == true || f != nil && i >= 12 || halted { break }; try? await Task.sleep(nanoseconds: 80_000_000) } // a busy app takes a moment to say where its cursor is
         guard let f = try await focus(a) else { throw Fail("It is not clear where the keyboard is in this window, so nothing was typed. Click a text field first.") }
-        if f.secret || (IsSecureEventInputEnabled() && !f.editable) { throw Fail("The keyboard is in a password field. Jarvis never types there.") }
-        if f.terminal { throw Fail("The keyboard is in a terminal. Jarvis never types there.") }
+        if f.secret || (IsSecureEventInputEnabled() && !f.editable) { throw Fail("The keyboard is in a password field. Kairo never types there.") }
+        if f.terminal { throw Fail("The keyboard is in a terminal. Kairo never types there.") }
         guard f.editable else { throw Fail("No text field has the keyboard (it is on \(f.role.isEmpty ? "nothing" : "“\(f.name.isEmpty ? f.role : f.name)”")), so nothing was typed. Click the field first.") }
         if replace, !f.value.isEmpty { try await keys("cmd+a", 1, a) }
         let soft = Self.isChat(id) || Self.isBrowser(id) // there, Return on its own would send
@@ -453,7 +453,7 @@ final class Hands {
         e.post(tap: .cghidEventTap)
     }
     #if PROBE // tests work on a window of the test app itself, which needs no permission and touches nobody else's
-    static let selfTest = ProcessInfo.processInfo.environment["JARVIS_HANDS"] != nil
+    static let selfTest = ProcessInfo.processInfo.environment["KAIRO_HANDS"] != nil
     static var sink: ((NSEvent) -> Void)?, cursor: (() -> CGPoint?)?, peek: ((CGPoint) -> String)?
     #else
     static let selfTest = false

@@ -23,7 +23,7 @@ final class Brain {
     var onSend: (Int) -> Void = { _ in }
     var on: @MainActor (Event, Int) -> Void = { _, _ in }
 
-    private let q = DispatchQueue(label: "jarvis.brain", qos: .userInitiated)
+    private let q = DispatchQueue(label: "kairo.brain", qos: .userInitiated)
     private var config: URL?, deep = false
     private var proc: Process?, input: FileHandle?, session: String?, generation = 0
     private var busy = false, stopping = false, stale = false, retried = false
@@ -57,7 +57,7 @@ final class Brain {
     static func find() -> String? {
         let home = NSHomeDirectory()
         #if PROBE
-        if let p = ProcessInfo.processInfo.environment["JARVIS_CLI"] { return FileManager.default.isExecutableFile(atPath: p) ? p : nil }
+        if let p = ProcessInfo.processInfo.environment["KAIRO_CLI"] { return FileManager.default.isExecutableFile(atPath: p) ? p : nil }
         #endif
         return ["\(home)/.local/bin/claude", "/opt/homebrew/bin/claude", "/usr/local/bin/claude", "\(home)/.claude/local/claude"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
@@ -69,14 +69,14 @@ final class Brain {
         let p = Process(), i = Pipe(), o = Pipe(), e = Pipe(), home = NSHomeDirectory()
         p.executableURL = URL(fileURLWithPath: path); p.currentDirectoryURL = dir
         p.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
-                       "--model", Self.pick("JARVIS_MODEL", Self.model), "--effort", deep ? "xhigh" : Self.pick("JARVIS_EFFORT", Self.effort), "--system-prompt", Prompt.system,
+                       "--model", Self.pick("KAIRO_MODEL", Self.model), "--effort", deep ? "xhigh" : Self.pick("KAIRO_EFFORT", Self.effort), "--system-prompt", Prompt.system,
                        "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch,mcp__mac", "--strict-mcp-config", "--mcp-config", config.path,
                        "--restricted", "--setting-sources", "", "--disable-slash-commands", "--permission-prompts", "none"] + (session.map { ["--resume", $0] } ?? [])
         // a clean environment: nothing from the shell or another app leaks into the assistant
         p.environment = ["HOME": home, "USER": NSUserName(), "LANG": "en_US.UTF-8", "TMPDIR": NSTemporaryDirectory(), "PATH": "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
                          "MCP_TOOL_TIMEOUT": "180000", "MAX_MCP_OUTPUT_TOKENS": "60000", "ENABLE_TOOL_SEARCH": "false", "CLAUDE_CODE_MAX_RETRIES": "3"]
         #if PROBE
-        for kv in ProcessInfo.processInfo.environment["JARVIS_ENV"]?.split(separator: ",") ?? [] { let f = kv.split(separator: "=", maxSplits: 1); p.environment?[String(f[0])] = String(f[1]) }
+        for kv in ProcessInfo.processInfo.environment["KAIRO_ENV"]?.split(separator: ",") ?? [] { let f = kv.split(separator: "=", maxSplits: 1); p.environment?[String(f[0])] = String(f[1]) }
         #endif
         p.standardInput = i; p.standardOutput = o; p.standardError = e
         generation += 1; let g = generation; var pending = Data(); errors = ""
@@ -136,7 +136,7 @@ final class Brain {
     private func line(_ d: Data) {
         guard let m = try? JSONSerialization.jsonObject(with: d) as? [String: Any], let type = m["type"] as? String else { return }
         #if PROBE
-        if ProcessInfo.processInfo.environment["JARVIS_RAW"] != nil, type != "stream_event" { print("RAW", String(decoding: d.prefix(700), as: UTF8.self)) }
+        if ProcessInfo.processInfo.environment["KAIRO_RAW"] != nil, type != "stream_event" { print("RAW", String(decoding: d.prefix(700), as: UTF8.self)) }
         #endif
         if let p = m["parent_tool_use_id"], !(p is NSNull) { return }
         switch type {
@@ -190,7 +190,7 @@ final class Brain {
     private func emit(_ e: Event) { let t = turn; onMain { self.on(e, t) } }
 }
 
-/// What Jarvis needs from whatever does the thinking.
+/// What Kairo needs from whatever does the thinking.
 protocol Thinking: AnyObject {
     var on: @MainActor (Brain.Event, Int) -> Void { get set }
     func connect(_ mcp: URL)

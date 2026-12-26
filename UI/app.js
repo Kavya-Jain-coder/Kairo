@@ -1,8 +1,8 @@
 'use strict';
-/* HUD behaviour. Swift owns the truth and pushes events into J.on(); this file only draws them. */
+/* HUD behaviour. Swift owns the truth and pushes events into KairoUI.on(); this file only draws them. */
 const $ = s => document.querySelector(s), body = document.body;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const send = m => { try { webkit.messageHandlers.jarvis.postMessage(m); } catch { console.log('→', JSON.stringify(m)); } };
+const send = m => { try { webkit.messageHandlers.kairo.postMessage(m); } catch { console.log('→', JSON.stringify(m)); } };
 
 let S = { name: '', voiceOn: true }, state = 'idle', busy = false, ex = null, naming = false, approval = null, timers = [], tools = new Map(), view = 'core', pinned = false;
 
@@ -159,7 +159,7 @@ const H = {
   end(e) { busy = false; tools.clear(); for (const li of $('#feed').querySelectorAll('.run')) li.className = ''; if (!ex) return; if (!cap.text && !ex.show.trim() && e.stopped) capPlain(''); paint(); finish(); if (e.stopped) lightAll();
     ex.meta.replaceChildren(el('span', '', e.stopped ? 'Stopped' : `${(e.ms / 1000).toFixed(1)} s`)); if (ex.show.trim()) { const src = ex, b = el('button', '', 'Copy answer'); b.onclick = () => { send({ t: 'copy', text: src.show.trim() }); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy answer', 1400); }; ex.meta.append(b); } ex.meta.classList.add('in'); setMode(state); },
   spoken(e) { spoken(e.text, e.dur); }, quiet() { lightAll(); },
-  // a line Jarvis says on its own (greeting, timer), outside any exchange
+  // a line Kairo says on its own (greeting, timer), outside any exchange
   line(e) { capPlain(''); const keep = ex; ex = null; cap.text = ''; capAdd(e.text); ex = keep; if (!e.speaking) lightAll(); cap.text = ''; if (e.text && view === 'dossier' && e.alert) show('core'); },
   level(e) { Core.audio(e.l, e.b); },
   tele(e) { Core.gauges(e); $('#tele').replaceChildren(...e.rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)])); },
@@ -172,16 +172,16 @@ const H = {
   files(e) { $('#files').replaceChildren(...e.list.map((n, i) => { const li = el('li'), x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + n); x.onclick = () => send({ t: 'detach', i }); li.append(el('span', '', n), x); return li; })); if (!busy && !naming) input.placeholder = e.list.length ? 'Ask about ' + (e.list.length > 1 ? 'these files' : 'this file') : 'Ask anything'; },
   visible(e) { Core.pause(!e.on); }, away(e) { Core.rest(e.on); }
 };
-window.J = { on(e) { const f = H[e.t]; if (!f) return; try { f(e); } catch (x) { console.error(e.t, x); send({ t: 'log', text: `${e.t}: ${x.message}` }); } } };
+window.KairoUI = { on(e) { const f = H[e.t]; if (!f) return; try { f(e); } catch (x) { console.error(e.t, x); send({ t: 'log', text: `${e.t}: ${x.message}` }); } } };
 
 /* ---------- input ---------- */
 const input = $('#input');
 function fit() { input.style.height = '38px'; input.style.height = Math.min(148, input.scrollHeight) + 'px'; }
 // The reply to "What should I call you?". Only a clear name is taken here; anything else goes to Claude, who
 // knows what was asked. "Priya", "I'm Priya", "call me boss" are clear; "latest news" and "i'm tired" are not.
-const NOTNAME = /^(?:hi|hello|hey|yo|jarvis|yes|yeah|no|nope|ok|okay|sure|thanks|thank|please|test|testing|skip|later|nothing|none|there|what|who|why|how|when|where|which|can|could|do|does|is|are|will|would|should|tell|show|open|play|pause|set|start|stop|search|find|give|write|explain|help|good|not|weather|news|time|date|today|tomorrow|calendar|reminders?|timer|alarm|music|spotify|safari|chrome|youtube|google|gmail|email|notes?|battery|volume|settings|summari[sz]e|translate|define|calculate|convert|compare|draft|brief|joke|quit|exit|cancel|mute|screen|clipboard|maths?|code)$/i;
+const NOTNAME = /^(?:hi|hello|hey|yo|kairo|yes|yeah|no|nope|ok|okay|sure|thanks|thank|please|test|testing|skip|later|nothing|none|there|what|who|why|how|when|where|which|can|could|do|does|is|are|will|would|should|tell|show|open|play|pause|set|start|stop|search|find|give|write|explain|help|good|not|weather|news|time|date|today|tomorrow|calendar|reminders?|timer|alarm|music|spotify|safari|chrome|youtube|google|gmail|email|notes?|battery|volume|settings|summari[sz]e|translate|define|calculate|convert|compare|draft|brief|joke|quit|exit|cancel|mute|screen|clipboard|maths?|code)$/i;
 function nameIn(t) {
-  const m = /^(?:(?:hi|hello|hey)\b[\s,!.]*(?:jarvis\b[\s,!.]*)?)?(?:((?:you can |please |just )*call me|my name(?:['’]?s| is)|the name['’]?s)\s+|(it['’]?s|i['’]?m|i am|this is)\s+)?(\p{L}[\p{L}\p{M}'’.-]*(?:\s+\p{L}[\p{L}\p{M}'’.-]*){0,2})[\s.!]*$/iu.exec(t);
+  const m = /^(?:(?:hi|hello|hey)\b[\s,!.]*(?:kairo\b[\s,!.]*)?)?(?:((?:you can |please |just )*call me|my name(?:['’]?s| is)|the name['’]?s)\s+|(it['’]?s|i['’]?m|i am|this is)\s+)?(\p{L}[\p{L}\p{M}'’.-]*(?:\s+\p{L}[\p{L}\p{M}'’.-]*){0,2})[\s.!]*$/iu.exec(t);
   if (!m) return ''; const words = m[3].replace(/\.+$/, '').split(/\s+/), low = words.some(w => /^\p{Ll}/u.test(w));
   if (NOTNAME.test(words[0]) || low && !m[1] && (m[2] || words.length > 1)) return '';
   return words.map(w => m[3] === m[3].toLowerCase() ? w[0].toUpperCase() + w.slice(1) : w).join(' ');

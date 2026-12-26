@@ -37,37 +37,37 @@ final class Hearing {
 }
 
 /// Microphone, voice detection and turn-taking. Audio never leaves this Mac and is never stored;
-/// only the finished sentence is passed on. The microphone is off unless Jarvis is listening or the wake word is on.
+/// only the finished sentence is passed on. The microphone is off unless Kairo is listening or the wake word is on.
 final class Ears {
     var onPartial: @MainActor (String) -> Void = { _ in }, onFinal: @MainActor (String) -> Void = { _ in }, onWake: @MainActor (_ alone: Bool) -> Void = { _ in }
     var onLevel: @MainActor (Float, [Float]) -> Void = { _, _ in }, onTrouble: @MainActor (String) -> Void = { _ in }
 
     private enum Mode { case off, wake, command, closing }
-    private let q = DispatchQueue(label: "jarvis.ears", qos: .userInteractive), bands = Bands(rate: 16000)
+    private let q = DispatchQueue(label: "kairo.ears", qos: .userInteractive), bands = Bands(rate: 16000)
     private var mode = Mode.off, mic: Mic?, arrived = Date.distantPast, misses = 0, told = false, again: DispatchWorkItem?, guardian: DispatchSourceTimer?, seer: NSObjectProtocol?, vad: OpaquePointer?, session: Hearing?, epoch = 0
     private var ring: [Float] = [], queue: [Float] = [], clock = 0.0, lastVoice = 0.0, began = 0.0, patience = 8.0
-    private var deaf = 0.0, loose = false, speech = false, voiced = false, heard = false, woke = false, text = "", hints: [String] = ["Jarvis"]
+    private var deaf = 0.0, loose = false, speech = false, voiced = false, heard = false, woke = false, text = "", hints: [String] = ["Kairo"]
     private var kit: (Locale, AVAudioFormat)?, preparing = false, judged = ("", 1.0)
-    private var mine: [String] = [], mineUntil = 0.0 // what Jarvis is saying, so its own voice is not taken for the person's
+    private var mine: [String] = [], mineUntil = 0.0 // what Kairo is saying, so its own voice is not taken for the person's
 
     // MARK: Called from the main thread
 
     static func allowed() async -> Bool {
         #if PROBE
-        if ProcessInfo.processInfo.environment["JARVIS_FAKE_MIC"] != nil { return true }
+        if ProcessInfo.processInfo.environment["KAIRO_FAKE_MIC"] != nil { return true }
         #endif
         return await AVCaptureDevice.requestAccess(for: .audio)
     }
     /// Listen for one question. `patience` is how long to wait for the first word.
-    /// `deaf`: seconds to ignore first, so that the last sound of Jarvis's own question is not taken for an answer.
+    /// `deaf`: seconds to ignore first, so that the last sound of Kairo's own question is not taken for an answer.
     /// `loose`: nobody asked for it to listen just now, so it takes more than a quiet murmur to count as a question.
     func listen(patience p: Double, hints h: [String], loose l: Bool = false, deaf: Double = 0) { q.async { self.hints = h; self.command(p, woke: false); self.loose = l; self.deaf = self.clock + deaf } }
-    /// Wait for "Jarvis".
+    /// Wait for "Kairo".
     func standby(hints h: [String]) { q.async { guard self.mode != .wake else { return }; self.hints = h; self.drop(); self.mode = .wake; self.openMic() } }
     func stop() { q.async { self.drop(); self.mode = .off; self.closeMic() } }
     /// The person pressed the button again: take what was said so far.
     func finishNow() { q.async { if self.mode == .command { self.conclude() } } }
-    /// Jarvis is saying this out loud now; nil when it has finished.
+    /// Kairo is saying this out loud now; nil when it has finished.
     func speaking(_ s: String?) { q.async { if let s { self.mine = self.mine.suffix(1) + [s]; self.mineUntil = .infinity } else if self.mineUntil == .infinity { self.mineUntil = self.clock + 1.5 } } }
     /// Look for the recogniser early, so a missing one is fetched before it is needed.
     func warm() { q.async { if self.kit == nil { self.prepare() } } }
@@ -107,13 +107,13 @@ final class Ears {
     private func fail(_ why: String) { drop(); mode = .off; closeMic(); onMain { self.onTrouble(why) } }
 
     private enum Call { case none, clear, over }
-    /// Was Jarvis called? While it is talking, its own voice is in the microphone too, so more care is needed.
+    /// Was Kairo called? While it is talking, its own voice is in the microphone too, so more care is needed.
     private func call(in t: String) -> Call {
         guard clock < mineUntil else { return Speech.afterWake(t) == nil ? .none : .clear }
         if Speech.isNamed(mine.joined(separator: " ")) { return .none } // it is saying its own name
         return Speech.afterWake(t, first: true) != nil ? .clear : Speech.isNamed(t) ? .over : .none
     }
-    /// Called over its own voice. Only the name can be trusted then, so Jarvis falls silent and listens afresh.
+    /// Called over its own voice. Only the name can be trusted then, so Kairo falls silent and listens afresh.
     private func interrupted() { mineUntil = 0; command(7, woke: false); onMain { self.onWake(false); self.onWake(true) } }
 
     private func got(_ t: String) {
@@ -157,7 +157,7 @@ final class Ears {
         Task { let t = await s.finish(); self.q.async {
             guard self.epoch == e, self.mode == .closing else { return }
             #if PROBE
-            if ProcessInfo.processInfo.environment["JARVIS_FAKE_MIC"] != nil { onMain { Probe.say("[test clip read as “\(t)”]") } }
+            if ProcessInfo.processInfo.environment["KAIRO_FAKE_MIC"] != nil { onMain { Probe.say("[test clip read as “\(t)”]") } }
             #endif
             switch self.call(in: t) {
             case .clear: self.woke = true; onMain { self.onWake(false) }; self.deliver(t)
@@ -175,7 +175,7 @@ final class Ears {
     }
     private func deliver(_ t: String) {
         let s = Speech.afterWake(t) ?? Speech.tidy(t)
-        if woke, s.isEmpty { command(7, woke: false); onMain { self.onWake(true) }; return } // only "Jarvis": now the question
+        if woke, s.isEmpty { command(7, woke: false); onMain { self.onWake(true) }; return } // only "Kairo": now the question
         drop(); mode = .off; closeMic(); onMain { self.onFinal(s) }
     }
 
@@ -189,7 +189,7 @@ final class Ears {
 
     private func openMic() {
         #if PROBE
-        if ProcessInfo.processInfo.environment["JARVIS_FAKE_MIC"] != nil { return fakeMic() }
+        if ProcessInfo.processInfo.environment["KAIRO_FAKE_MIC"] != nil { return fakeMic() }
         #endif
         guard mic == nil else { return }; again?.cancel(); again = nil; follow()
         do {
@@ -197,7 +197,7 @@ final class Ears {
             arrived = Date(); attend()
         } catch { missed((error as? Mic.Trouble)?.why ?? "The microphone could not be started.") }
     }
-    /// It did not open, or it went silent. A person who is waiting to speak hears about it soon; while it only waits for "Jarvis", it keeps trying.
+    /// It did not open, or it went silent. A person who is waiting to speak hears about it soon; while it only waits for "Kairo", it keeps trying.
     private func missed(_ why: String) {
         closeMic(); misses += 1
         if mode == .command || mode == .closing, misses > 3 { misses = 0; told = true; return fail(why) }

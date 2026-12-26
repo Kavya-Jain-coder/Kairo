@@ -19,7 +19,7 @@ final class Bands {
     }
 }
 
-/// Jarvis's voice: Kokoro, a neural voice that runs on this Mac. Text streams in, sentences are
+/// Kairo's voice: Kokoro, a neural voice that runs on this Mac. Text streams in, sentences are
 /// synthesised one ahead of the other, and each is announced as it starts to sound.
 /// All state lives on the main thread; only synthesis runs on `work`.
 final class Voice {
@@ -32,7 +32,7 @@ final class Voice {
 
     private struct Clip { let text: String, samples: [Float] }
     private static let rate = 24000.0
-    private let work = DispatchQueue(label: "jarvis.voice", qos: .userInitiated), format = AVAudioFormat(standardFormatWithSampleRate: Voice.rate, channels: 1)!
+    private let work = DispatchQueue(label: "kairo.voice", qos: .userInitiated), format = AVAudioFormat(standardFormatWithSampleRate: Voice.rate, channels: 1)!
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode(), fx = AVAudioPlayerNode(), bands = Bands(rate: Voice.rate)
     private var tts: OpaquePointer?, tried = false                       // on `work`
     private var chunker = Chunker(), open = false, making = 0, letters = 0, take = 0  // a new `take` cancels everything before it
@@ -99,7 +99,7 @@ final class Voice {
         if !wired {
             wired = true; engine.attach(player); engine.attach(fx); engine.connect(player, to: engine.mainMixerNode, format: format); engine.connect(fx, to: engine.mainMixerNode, format: format)
             #if PROBE
-            if ProcessInfo.processInfo.environment["JARVIS_LOUD"] == nil { engine.mainMixerNode.outputVolume = 0 }
+            if ProcessInfo.processInfo.environment["KAIRO_LOUD"] == nil { engine.mainMixerNode.outputVolume = 0 }
             #endif
             NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in // headphones came or went
                 guard let self, self.sounding else { return }; self.take += 1; self.player.stop(); let left = self.clips; self.clips = []; if self.wake() { for c in left { self.play(c) } } }

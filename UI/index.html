@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>Jarvis</title>
+<title>Kairo</title>
 <link rel="stylesheet" href="vendor/katex.min.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -13,7 +13,7 @@
 <canvas id="bezel" aria-hidden="true"></canvas>
 
 <header id="top">
-  <h1 id="mark">Jarvis</h1>
+  <h1 id="mark">Kairo</h1>
   <p id="link"><i></i><span>Starting</span></p>
   <ul id="timers" aria-label="Timers"></ul>
   <p id="when"><span id="date"></span><time id="clock"></time></p>
@@ -41,7 +41,7 @@
   <div id="tips"></div>
   <ul id="files" aria-label="Attached files"></ul>
   <form id="cmd">
-    <button type="button" id="mic" aria-label="Talk" title="Talk (⌃⌥J)">
+    <button type="button" id="mic" aria-label="Talk" title="Talk (⌃⌥K)">
       <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
     </button>
     <textarea id="input" rows="1" placeholder="Ask anything" aria-label="Message" spellcheck="true"></textarea>
@@ -66,11 +66,11 @@
     <label class="row"><span>Pace</span><input id="s-speed" type="range" min="0.8" max="1.3" step="0.05"></label>
     <h3>Hands-free</h3>
     <label class="row sw"><span>Floating icon<small>Stays above every app. Click it to talk, drag it anywhere, right-click it for more.</small></span><input type="checkbox" id="s-widget"></label>
-    <label class="row sw"><span>Wake on “Jarvis”<small>The microphone stays on while this is enabled. Audio is matched on this Mac and never leaves it.</small></span><input type="checkbox" id="s-wake"></label>
-    <label class="row sw"><span>Keep listening after each answer<small>For eight seconds, so the next command needs no “Jarvis”.</small></span><input type="checkbox" id="s-follow"></label>
+    <label class="row sw"><span>Wake on “Kairo”<small>The microphone stays on while this is enabled. Audio is matched on this Mac and never leaves it.</small></span><input type="checkbox" id="s-wake"></label>
+    <label class="row sw"><span>Keep listening after each answer<small>For eight seconds, so the next command needs no “Kairo”.</small></span><input type="checkbox" id="s-follow"></label>
     <section id="routines" aria-labelledby="routine-title">
       <h3 id="routine-title">Voice routines</h3>
-      <p>Say “Jarvis, run routine Study time” to run your steps on this Mac. Press ⌃⌥. to stop.</p>
+      <p>Say “Kairo, run routine Study time” to run your steps on this Mac. Press ⌃⌥. to stop.</p>
       <ul id="routine-list"></ul>
       <button id="routine-add" type="button">+ New routine</button>
       <form id="routine-form" hidden>
@@ -90,10 +90,10 @@
     <label class="row sw"><span>Automatic AI switching<small id="auto-help">Choose Groq above to use Ollama for chats and Groq for tasks.</small></span><input type="checkbox" id="s-automatic" disabled></label>
     <div class="row perm" id="p-mic"><span>Microphone</span><button type="button">Turn on</button></div>
     <div class="row perm" id="p-hands"><span>Typing and clicking in other apps<small>Works in the app in front when you ask. What it reads there goes to your chosen AI service. It asks before anything is sent or deleted.</small></span><button type="button">Turn on</button></div>
-    <div class="row perm" id="p-screen"><span>Seeing the screen<small>For apps and pages it cannot read any other way: one picture of the screen goes to your chosen AI service. After you turn it on, macOS reopens Jarvis.</small></span><button type="button">Turn on</button></div>
+    <div class="row perm" id="p-screen"><span>Seeing the screen<small>For apps and pages it cannot read any other way: one picture of the screen goes to your chosen AI service. After you turn it on, macOS reopens Kairo.</small></span><button type="button">Turn on</button></div>
     <label class="row sw"><span>Open at login</span><input type="checkbox" id="s-login"></label>
     <div id="s-allow"></div>
-    <h3>What Jarvis remembers</h3>
+    <h3>What Kairo remembers</h3>
     <ul id="s-memory"></ul>
     <p class="fine" id="s-about"></p>
   </div>

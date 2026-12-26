@@ -4,7 +4,7 @@ struct Settings: Codable {
     var name = "", sound = "", voice = "george", speed = 1.0
     var voiceOn = true, deep = false, wake = true, follow = true, widget = true
     var routines: [Routine] = []
-    var allowed: [String: String] = [:] // permission id -> what it lets Jarvis do
+    var allowed: [String: String] = [:] // permission id -> what it lets Kairo do
     var service = Service() // who does the thinking
     var automatic = false
     var canSwitch: Bool { service.id == "groq" && service.validEndpoint && !service.model.isEmpty }
@@ -22,13 +22,13 @@ struct Settings: Codable {
 struct Memory: Codable { var id: String, text: String, at: Date }
 struct Alarm: Codable { var id: String, label: String, at: Date }
 
-/// Everything Jarvis keeps, as plain JSON that only this user account can read.
+/// Everything Kairo keeps, as plain JSON that only this user account can read.
 final class Store {
     static let shared = Store()
     static let dir: URL = {
-        var base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Jarvis")
+        var base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Kairo")
         #if PROBE
-        if let p = ProcessInfo.processInfo.environment["JARVIS_HOME"] { base = URL(fileURLWithPath: p) }
+        if let p = ProcessInfo.processInfo.environment["KAIRO_HOME"] { base = URL(fileURLWithPath: p) }
         #endif
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return base

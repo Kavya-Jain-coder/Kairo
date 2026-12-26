@@ -7,7 +7,7 @@ import Security
     private static let legacy = Store.dir.appendingPathComponent("keys.json")
     private static func query(_ s: Service) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "local.jarvis.assistant.api",
+         kSecAttrService as String: "local.kairo.assistant.api",
          kSecAttrAccount as String: Endpoint.account(s.id, s.base),
          kSecAttrSynchronizable as String: false]
     }
@@ -23,7 +23,7 @@ import Security
 
     static func get(_ s: Service) -> String {
         #if PROBE
-        return ProcessInfo.processInfo.environment["JARVIS_KEY"] ?? ""
+        return ProcessInfo.processInfo.environment["KAIRO_KEY"] ?? ""
         #else
         guard s.validEndpoint, s.preset.key else { return "" }
         let (status, saved) = read(s)
@@ -58,7 +58,7 @@ import Security
                     try JSONEncoder().encode(old).write(to: legacy, options: .atomic)
                     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: legacy.path)
                 }
-            } catch { NSLog("Jarvis could not retire a legacy key from keys.json.") }
+            } catch { NSLog("Kairo could not retire a legacy key from keys.json.") }
         }
         return true
         #endif

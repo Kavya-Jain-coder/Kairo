@@ -11,7 +11,7 @@ extension MacTools {
     func surf(_ name: String) -> (Args) async throws -> [Out] { name == "web_search" ? search : page }
 
     private static let agent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
-    /// An address that points back into this Mac or the network it is on. A page must never be able to send Jarvis there.
+    /// An address that points back into this Mac or the network it is on. A page must never be able to send Kairo there.
     static func inward(_ u: URL?) -> Bool {
         guard let u, ["http", "https"].contains(u.scheme?.lowercased() ?? ""), let h = u.host?.lowercased(), !h.isEmpty else { return true }
         return h == "localhost" || !h.contains(".") || h.contains(":") || h.has("\\.(?:local|internal|lan|home|localdomain)$|^(?:127|10|0)\\.|^192\\.168\\.|^169\\.254\\.|^172\\.(?:1[6-9]|2\\d|3[01])\\.|^\\d+$")

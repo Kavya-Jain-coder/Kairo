@@ -6,11 +6,11 @@ import Foundation
 extension Speech {
     /// A request without its politeness: "ab ek kaam karo, Chrome kholo na" is "Chrome kholo".
     static func bare(_ s: String) -> String {
-        let lead: String = "^(?:(?:please|jarvis|now|just|ab|abhi|achh?a|accha|ok|okay|haan|han|na|bhai|yaar|suno|sun|arr?e|arey|oye|zara|jara|jaldi(?: se)?|ek baar|toh?|and|aur|so|um+|uh+|hmm+|hey|hello|well|actually|mere liye)[\\s,]+)+"
+        let lead: String = "^(?:(?:please|kairo|now|just|ab|abhi|achh?a|accha|ok|okay|haan|han|na|bhai|yaar|suno|sun|arr?e|arey|oye|zara|jara|jaldi(?: se)?|ek baar|toh?|and|aur|so|um+|uh+|hmm+|hey|hello|well|actually|mere liye)[\\s,]+)+"
         let task: String = "^(?:(?:ek|ye|yeh|yah|is|iss|mera|meri|mera ek|ek chh?ota sa)\\s+)?ka+m\\s+kar(?:o|do|iye|na| do| dijiye| dena)?(?:\\s+na)?[\\s,]+"
         let you: String = "^(?:(?:can|could|will|would)\\s+you\\s+(?:please\\s+|just\\s+)?|i\\s+want\\s+(?:you\\s+)?to\\s+|(?:go ahead and|just)\\s+|(?:kya\\s+)?(?:tum|aap|tu)\\s+)"
-        let tail: String = "(?:[\\s,]+(?:please|plz|now|na|yaar|bhai|for me|ab|abhi|jaldi(?: se)?|zara|ok|okay|kya|jarvis|mere liye))+$"
-        var t = s.trimmed.swap("[.!?।…]+$", ""), was = ""
+        let tail: String = "(?:[\\s,]+(?:please|plz|now|na|yaar|bhai|for me|ab|abhi|jaldi(?: se)?|zara|ok|okay|kya|kairo|mere liye))+$"
+        var t = (afterWake(s, first: true) ?? s).trimmed.swap("[.!?।…]+$", ""), was = ""
         repeat { was = t; t = t.swap(lead, "", [.caseInsensitive]).swap(task, "", [.caseInsensitive]).swap(you, "", [.caseInsensitive]).swap(tail, "", [.caseInsensitive]).trimmed.swap("[.!?।…,]+$", "") } while t != was
         // "khol sakte ho", "khol doge": the same wish as "khol do"
         return t.swap("\\b(khol|kar|chala|laga|baja|suna|bata|dikha|likh|bhej)\\s+(?:sakte|sakta|sakti|paoge|doge|dogi)(?:\\s+(?:ho|hai|hain))?$", "$1 do", [.caseInsensitive]).trimmed
@@ -108,14 +108,14 @@ extension Speech {
         for p in ["^(.{2,30}?)(?:\\s+(?:ko|app))?\\s+(?:band|bandh|bund|quit|exit)\\s*(?:karo|kar ?do|kar|kijiye|kar dena)$", "^(?:quit|exit|close)\\s+(?:the\\s+)?(.{2,30}?)(?:\\s+app(?:lication)?)?$"] {
             guard let r = try? NSRegularExpression(pattern: p, options: .caseInsensitive), let m = r.firstMatch(in: b, range: NSRange(b.startIndex..., in: b)), let g = Range(m.range(at: 1), in: b) else { continue }
             let n = String(b[g]).trimmed
-            return n.has("\\b(?:and|aur|then|phir|sab|all|everything|music|gaan[aeo]|song|volume|awaaz|sound|video|light|screen|mic|microphone|wifi|bluetooth|jarvis|it|this|that|ye|yeh|isko|ise|tab|window|page|file|chat)\\b") ? nil : n
+            return n.has("\\b(?:and|aur|then|phir|sab|all|everything|music|gaan[aeo]|song|volume|awaaz|sound|video|light|screen|mic|microphone|wifi|bluetooth|kairo|it|this|that|ye|yeh|isko|ise|tab|window|page|file|chat)\\b") ? nil : n
         }
         return nil
     }
 
     // MARK: Small talk that needs no answer, and the clock
 
-    private static let acks: String = "(?:(?:ok|okay|okey|k|theek|thik|theek hai|thik hai|achh?a|accha|hmm+|hm|ji|haan|han|yes|yeah|right|sahi|sahi hai|great|nice|good|very good|badhiya|bahut badhiya|bahut accha|shabash|perfect|wow|wah|cool|thanks|thank you|thank you so much|thanks a lot|shukriya|dhanyavaa?d|dhanyawad|no|nahi|nahin|kuch nahi|nothing|done|ho gaya|bas itna hi|that's all|that's it|good job|well done)(?:\\s+(?:jarvis|bhai|yaar|ji|hai))*)"
+    private static let acks: String = "(?:(?:ok|okay|okey|k|theek|thik|theek hai|thik hai|achh?a|accha|hmm+|hm|ji|haan|han|yes|yeah|right|sahi|sahi hai|great|nice|good|very good|badhiya|bahut badhiya|bahut accha|shabash|perfect|wow|wah|cool|thanks|thank you|thank you so much|thanks a lot|shukriya|dhanyavaa?d|dhanyawad|no|nahi|nahin|kuch nahi|nothing|done|ho gaya|bas itna hi|that's all|that's it|good job|well done)(?:\\s+(?:kairo|bhai|yaar|ji|hai))*)"
     private static let clock: String = "(?:abhi\\s+)?(?:time|samay|waqt|taim|tame)\\s+(?:kya|kitna)\\s+(?:hua|ho raha|ho gaya|hai)(?:\\s+hai)?|(?:abhi\\s+)?kitne\\s+baj(?:e|ey)\\s+(?:hain|hai|hue|ho gaye)(?:\\s+hain)?|what(?:'s| is)\\s+the\\s+time(?:\\s+(?:now|right now))?|what\\s+time\\s+is\\s+it(?:\\s+(?:now|right now))?|time\\s+(?:batao|bata ?do|kya hai)|tell\\s+me\\s+the\\s+time"
     private static let day: String = "aaj\\s+(?:ki\\s+)?(?:kya\\s+)?(?:date|tareekh|tarikh|taareekh)(?:\\s+kya)?(?:\\s+hai)?|aaj\\s+(?:kaun\\s*sa|konsa|kya)\\s+din\\s+hai|what(?:'s| is)\\s+(?:the\\s+|today's\\s+)?(?:date|day)(?:\\s+today)?|what\\s+day\\s+is\\s+it(?:\\s+today)?|(?:aaj\\s+ki\\s+)?(?:date|tareekh)\\s+(?:batao|bata ?do)"
 
@@ -146,7 +146,7 @@ extension Speech {
     static func complete(_ s: String) -> Bool {
         switch quick(afterWake(s) ?? s) { case .none, .find: return false; default: return true }
     }
-    /// Could this be meant for Jarvis at all? Used for what the microphone picks up after an answer, when nobody said its name.
+    /// Could this be meant for Kairo at all? Used for what the microphone picks up after an answer, when nobody said its name.
     static func addressed(_ s: String) -> Bool {
         if isNamed(s) { return true }; let t = plain(s), n = t.split(separator: " ").count; guard n >= 1, n <= 30 else { return false }
         let hindi: String = "khol\\w*|kar(?:o|do|na|iye|ke|dena|en)?|kijiye|band|bandh|chal(?:a|o|ao|u|na)\\w*|laga\\w*|baja\\w*|suna\\w*|sunn\\w*|dikha\\w*|dekh\\w*|bata\\w*|likh\\w*|bhej\\w*|padh\\w*|hata\\w*|mita\\w*|daba\\w*|rok\\w*|ruk\\w*|jao|jana|aao|lelo|dedo|dena|dijiye|bana\\w*|dhoo?ndh?\\w*|khoj\\w*|badha\\w*|ghata\\w*|badl\\w*|jod\\w*|nikal\\w*|bula\\w*|chahiye|upar|neeche|niche|peeche|aage|wapas|agl[aei]|pichh?l[aei]"

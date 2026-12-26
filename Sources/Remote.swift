@@ -57,7 +57,7 @@ final class Remote: Thinking {
                     try Task.checkCancellation()
                     if c.name == "more_tools" { let kind = c.input["kind"] as? String ?? ""; let known = Self.extra[kind] != nil; if known { loaded.insert(kind) }; results.append((c, [["type": "text", "text": known ? "Loaded. Call the tool you need now." : "There is no such kind. Kinds: files, planner, system."]], !known)); continue }
                     emit(.tool(id: c.id, name: c.name, input: c.input), turn)
-                    let (out, bad) = await tools?.call(c.name, c.input) ?? ([["type": "text", "text": "Jarvis is closing."]], true)
+                    let (out, bad) = await tools?.call(c.name, c.input) ?? ([["type": "text", "text": "Kairo is closing."]], true)
                     emit(.toolDone(id: c.id, failed: bad), turn); results.append((c, out, bad))
                 }
                 round.append(reply.message); round += wrap(results)
@@ -103,11 +103,11 @@ final class Remote: Thinking {
 
     /// Tools that are only offered when a request needs them, while words are scarce.
     private static let extra: [String: Set<String>] = ["files": ["find_files", "read_file", "open_file"], "planner": ["calendar", "add_event", "reminders", "add_reminder", "create_note", "draft_email"],
-                                                      "system": ["system_status", "display", "read_clipboard", "copy_to_clipboard", "list_shortcuts", "run_shortcut", "jarvis_settings", "forget", "quit_app"]]
+                                                      "system": ["system_status", "display", "read_clipboard", "copy_to_clipboard", "list_shortcuts", "run_shortcut", "kairo_settings", "forget", "quit_app"]]
     private static let cues: [String: String] = ["files": "\\b(?:files?|folders?|documents?|pdfs?|downloads?|desktop|photos?|images?|pictures?|फ़ाइल)\\b",
                                                  "planner": "\\b(?:calendar|meetings?|events?|appointments?|schedule\\w*|remind\\w*|yaad|notes?|mails?|emails?|draft|tomorrow|kal|parso)\\b",
                                                  "system": "\\b(?:battery|storage|disk|brightness|dark mode|light mode|clipboard|copied|shortcuts?|settings?|voice|forget|bhool\\w*|quit)\\b"]
-    private static let loader: [String: Any] = ["name": "more_tools", "description": "Load further tools: files (find, read, open), planner (calendar, reminders, notes, mail drafts), system (battery, display, clipboard, shortcuts, quitting apps, Jarvis's own settings).",
+    private static let loader: [String: Any] = ["name": "more_tools", "description": "Load further tools: files (find, read, open), planner (calendar, reminders, notes, mail drafts), system (battery, display, clipboard, shortcuts, quitting apps, Kairo's own settings).",
                                                 "inputSchema": ["type": "object", "properties": ["kind": ["type": "string", "enum": ["files", "planner", "system"]]], "required": ["kind"]] as [String: Any]]
     /// The first sentence of a description says what a tool is for; the rest is advice that the short instructions already give.
     private static func shorter(_ t: [String: Any]) -> [String: Any] {

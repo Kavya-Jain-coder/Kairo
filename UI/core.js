@@ -1,6 +1,6 @@
 'use strict';
 /* The core: ~15k particles that morph between four shapes, plus an instrument bezel.
-   Shape says what Jarvis is doing, colour says who has the floor (amber = you, ice = Jarvis).
+   Shape says what Kairo is doing, colour says who has the floor (amber = you, ice = Kairo).
    Every gauge on the bezel shows a real reading. */
 const Core = (() => {
   const COUNT = 15000, HALO = 1500, BANDS = 32;
@@ -255,7 +255,7 @@ const Core = (() => {
       seg(A, A + (Z - A) * sweep, 1, live(.18)); seg(A, mid, small ? 1.5 : 2.5, hot ? 'rgba(255,150,92,.95)' : live(.82));
       if (!small && b > .7) curved(`${name} ${Math.round(gauge[k] * 100)}`, gr + 13, (A + Z) / 2, flip, hot ? 'rgba(255,170,115,.95)' : live(.68 * (b - .7) / .3));
     }
-    // two counter-rotating brackets: the busier Jarvis is, the faster they turn
+    // two counter-rotating brackets: the busier Kairo is, the faster they turn
     const t = cur.turn;
     arc(R * 1.235, t, t + rad(64) * sweep, 1, live(.44)); arc(R * 1.235, t + Math.PI, t + Math.PI + rad(64) * sweep, 1, live(.44));
     arc(R * 1.19, -t * .7, -t * .7 + rad(22) * sweep, 2.2, live(.56)); arc(R * 1.19, -t * .7 + TAU / 3, -t * .7 + TAU / 3 + rad(22) * sweep, 2.2, live(.30)); arc(R * 1.19, -t * .7 + TAU / 1.5, -t * .7 + TAU / 1.5 + rad(22) * sweep, 2.2, live(.30));

@@ -10,26 +10,30 @@ with sync_playwright() as pw:
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.add_init_script("""window.events = [];
-            window.webkit = {messageHandlers:{jarvis:{postMessage:m=>events.push(m)}}}""")
+            window.webkit = {messageHandlers:{kairo:{postMessage:m=>events.push(m)}}}""")
         ui = Path(__file__).resolve().parents[1] / "UI"
-        page.route("https://jarvis.test/**", lambda route: route.fulfill(path=ui / route.request.url.split("jarvis.test/")[1]))
-        page.goto("https://jarvis.test/index.html")
+        page.route("https://kairo.test/**", lambda route: route.fulfill(path=ui / route.request.url.split("kairo.test/")[1]))
+        page.goto("https://kairo.test/index.html")
+        assert page.title() == "Kairo" and page.locator("#mark").text_content() == "Kairo"
+        assert "⌃⌥K" in page.locator("#mic").get_attribute("title")
+        assert page.evaluate("typeof window.KairoUI.on") == "function"
+        assert page.evaluate("events.some(e => e.t === 'ready')")
         page.evaluate("""() => {
-            J.on({t:'init',settings:{name:'Test',routines:[],voiceOn:false}});
-            J.on({t:'view',v:'settings'});
+            KairoUI.on({t:'init',settings:{name:'Test',routines:[],voiceOn:false}});
+            KairoUI.on({t:'view',v:'settings'});
         }""")
         page.set_default_timeout(5000)
         switch = page.locator("#s-automatic")
         assert switch.is_disabled() and not switch.is_checked()
-        page.evaluate("J.on({t:'settings',settings:{canSwitch:true,automatic:false}})")
+        page.evaluate("KairoUI.on({t:'settings',settings:{canSwitch:true,automatic:false}})")
         assert "ollama pull qwen3:1.7b" in page.locator("#auto-help").inner_text()
         switch.click()
         assert page.evaluate("events.at(-1)") == {"t":"set","k":"automatic","v":True}
-        page.evaluate("J.on({t:'settings',settings:{canSwitch:true,automatic:true}})")
+        page.evaluate("KairoUI.on({t:'settings',settings:{canSwitch:true,automatic:true}})")
         assert switch.is_checked() and "Groq" in page.locator("#deep").get_attribute("title")
         switch.click()
         assert page.evaluate("events.at(-1)") == {"t":"set","k":"automatic","v":False}
-        page.evaluate("J.on({t:'settings',settings:{canSwitch:false,automatic:false}})")
+        page.evaluate("KairoUI.on({t:'settings',settings:{canSwitch:false,automatic:false}})")
         assert switch.is_disabled() and not switch.is_checked()
         page.locator("#routine-add").click()
         page.locator("#routine-name").fill("Study time")
@@ -37,12 +41,12 @@ with sync_playwright() as pw:
         page.locator("#routine-form .primary").click()
         saved = page.evaluate("events.at(-1)")
         assert saved == {"t": "saveRoutine", "id": "", "name": "Study time", "steps": "Open Notes\nVolume 25\nTimer 25 min"}
-        page.evaluate("J.on({t:'routineResult',error:'Check your steps.'})")
+        page.evaluate("KairoUI.on({t:'routineResult',error:'Check your steps.'})")
         assert page.locator("#routine-status").inner_text() == "Check your steps."
         assert page.locator("#routine-name").input_value() == "Study time"
         page.evaluate("""() => {
-            J.on({t:'settings',settings:{routines:[events.at(-1)]}});
-            J.on({t:'routineResult', saved:'Study time'});
+            KairoUI.on({t:'settings',settings:{routines:[events.at(-1)]}});
+            KairoUI.on({t:'routineResult', saved:'Study time'});
         }""")
         assert not page.locator("#routine-form").is_visible()
         page.get_by_role("button", name="Edit Study time").click()
@@ -51,7 +55,7 @@ with sync_playwright() as pw:
         page.locator("#routine-cancel").click()
         page.get_by_role("button", name="Run Study time").click()
         assert page.evaluate("events.at(-1)") == {"t": "runRoutine", "id": "Study time"}
-        page.evaluate("J.on({t:'view',v:'settings'})")
+        page.evaluate("KairoUI.on({t:'view',v:'settings'})")
         page.get_by_role("button", name="Edit Study time").click()
         page.locator("#routine-delete").click()
         assert page.evaluate("events.at(-1).t") != "removeRoutine"

@@ -1,14 +1,14 @@
 import AppKit
 import AVFoundation
 
-/// `Jarvis --check <file>`: can this copy of Jarvis hear, see and read the apps that are open, and how long does reading take?
+/// `Kairo --check <file>`: can this copy of Kairo hear, see and read the apps that are open, and how long does reading take?
 /// It writes counts and times only: never a name, a word or a number that an app shows.
 enum Check {
     static func run(to path: String?) -> Never {
-        let out = URL(fileURLWithPath: path ?? NSTemporaryDirectory() + "jarvis-check.txt"); var lines: [String] = []
+        let out = URL(fileURLWithPath: path ?? NSTemporaryDirectory() + "kairo-check.txt"); var lines: [String] = []
         func say(_ s: String) { lines.append(s); try? (lines.joined(separator: "\n") + "\n").write(to: out, atomically: true, encoding: .utf8) }
         let v = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
-        say("Jarvis check, build \(v)")
+        say("Kairo check, build \(v)")
         say("accessibility \(AXIsProcessTrusted() ? "on" : "OFF"), microphone \(["not asked", "restricted", "DENIED", "allowed"][AVCaptureDevice.authorizationStatus(for: .audio).rawValue]), screen recording \(CGPreflightScreenCaptureAccess() ? "on" : "off")")
         guard AXIsProcessTrusted() else { say("cannot read apps without accessibility"); exit(2) }
         Task {
