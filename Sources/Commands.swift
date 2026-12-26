@@ -1,0 +1,175 @@
+import Foundation
+
+/// What people say all day to a helper, understood on the spot so that it needs no round trip to Claude:
+/// "ab ek kaam karo, Chrome kholo", "naya tab", "peeche jao", "YouTube par … chalao". Typing what was said is not here:
+/// the recogniser garbles a word now and then, and Claude puts that right before it is typed.
+extension Speech {
+    /// A request without its politeness: "ab ek kaam karo, Chrome kholo na" is "Chrome kholo".
+    static func bare(_ s: String) -> String {
+        let lead: String = "^(?:(?:please|jarvis|now|just|ab|abhi|achh?a|accha|ok|okay|haan|han|na|bhai|yaar|suno|sun|arr?e|arey|oye|zara|jara|jaldi(?: se)?|ek baar|toh?|and|aur|so|um+|uh+|hmm+|hey|hello|well|actually|mere liye)[\\s,]+)+"
+        let task: String = "^(?:(?:ek|ye|yeh|yah|is|iss|mera|meri|mera ek|ek chh?ota sa)\\s+)?ka+m\\s+kar(?:o|do|iye|na| do| dijiye| dena)?(?:\\s+na)?[\\s,]+"
+        let you: String = "^(?:(?:can|could|will|would)\\s+you\\s+(?:please\\s+|just\\s+)?|i\\s+want\\s+(?:you\\s+)?to\\s+|(?:go ahead and|just)\\s+|(?:kya\\s+)?(?:tum|aap|tu)\\s+)"
+        let tail: String = "(?:[\\s,]+(?:please|plz|now|na|yaar|bhai|for me|ab|abhi|jaldi(?: se)?|zara|ok|okay|kya|jarvis|mere liye))+$"
+        var t = s.trimmed.swap("[.!?।…]+$", ""), was = ""
+        repeat { was = t; t = t.swap(lead, "", [.caseInsensitive]).swap(task, "", [.caseInsensitive]).swap(you, "", [.caseInsensitive]).swap(tail, "", [.caseInsensitive]).trimmed.swap("[.!?।…,]+$", "") } while t != was
+        // "khol sakte ho", "khol doge": the same wish as "khol do"
+        return t.swap("\\b(khol|kar|chala|laga|baja|suna|bata|dikha|likh|bhej)\\s+(?:sakte|sakta|sakti|paoge|doge|dogi)(?:\\s+(?:ho|hai|hain))?$", "$1 do", [.caseInsensitive]).trimmed
+    }
+    /// The same, in small letters and without punctuation, as the patterns expect it.
+    static func plain(_ s: String) -> String {
+        bare(s).lowercased().swap("[^\\p{L}\\p{N}' ]+", " ").swap("\\s+", " ").trimmed
+            .swap("\\bscroll(?:s|ed|ing)\\b", "scroll").swap("\\ba+[wv]+a+[sz]\\b", "awaaz").swap("\\byou tube\\b", "youtube").swap("\\bwhat'?s app\\b", "whatsapp") // as the recogniser likes to write them
+    }
+
+    // MARK: Keys
+
+    struct Shortcut { let keys, en, hi: String }
+    static let shortcuts: [String: Shortcut] = [
+        "newtab": Shortcut(keys: "cmd+t", en: "New tab.", hi: "नया tab खोल दिया।"), "closetab": Shortcut(keys: "cmd+w", en: "Closed it.", hi: "बंद कर दिया।"),
+        "nexttab": Shortcut(keys: "ctrl+tab", en: "Next tab.", hi: "अगला tab।"), "prevtab": Shortcut(keys: "ctrl+shift+tab", en: "Previous tab.", hi: "पिछला tab।"),
+        "reopentab": Shortcut(keys: "cmd+shift+t", en: "It is back.", hi: "वापस खोल दिया।"), "back": Shortcut(keys: "cmd+[", en: "Went back.", hi: "पीछे कर दिया।"),
+        "forward": Shortcut(keys: "cmd+]", en: "Went forward.", hi: "आगे कर दिया।"), "reload": Shortcut(keys: "cmd+r", en: "Reloaded.", hi: "Refresh कर दिया।"),
+        "newwindow": Shortcut(keys: "cmd+n", en: "New window.", hi: "नई window खोल दी।"), "minimize": Shortcut(keys: "cmd+m", en: "Minimised.", hi: "Window नीचे कर दी।"),
+        "fullscreen": Shortcut(keys: "ctrl+cmd+f", en: "Full screen.", hi: "Full screen कर दिया।"), "zoomin": Shortcut(keys: "cmd+=", en: "Bigger.", hi: "बड़ा कर दिया।"),
+        "zoomout": Shortcut(keys: "cmd+-", en: "Smaller.", hi: "छोटा कर दिया।"), "copy": Shortcut(keys: "cmd+c", en: "Copied.", hi: "Copy कर लिया।"),
+        "paste": Shortcut(keys: "cmd+v", en: "Pasted.", hi: "Paste कर दिया।"), "cut": Shortcut(keys: "cmd+x", en: "Cut.", hi: "Cut कर दिया।"),
+        "selectall": Shortcut(keys: "cmd+a", en: "Selected everything.", hi: "सब select कर लिया।"), "undo": Shortcut(keys: "cmd+z", en: "Undone.", hi: "Undo कर दिया।"),
+        "redo": Shortcut(keys: "cmd+shift+z", en: "Redone.", hi: "Redo कर दिया।"), "save": Shortcut(keys: "cmd+s", en: "Saved.", hi: "Save कर दिया।"),
+        "enter": Shortcut(keys: "return", en: "Pressed Return.", hi: "Enter दबा दिया।"), "escape": Shortcut(keys: "escape", en: "Pressed Escape.", hi: "Escape दबा दिया।")
+    ]
+    private static let keyed: [(String, String)] = {
+        let kar: String = "(?:\\s+(?:karo|kar ?do|kar|kijiye|karna|kar dena|do|de|dijiye|lo|kar lo))?"
+        let khol: String = "(?:\\s+(?:kholo|khol ?do|khol|open(?: karo| kar ?do)?|banao|bana ?do|chahiye))?"
+        let band: String = "(?:band|bandh|bund|close|closed|hata)"
+        let this: String = "(?:(?:ye|yeh|is|iss|this|the|current|isko|ise|yah)\\s+)?"
+        let go: String = "(?:\\s+(?:par|pe|mein|me))?(?:\\s+(?:jao|chalo|kholo|dikhao|karo|chale jao|le chalo))?"
+        let dabao: String = "(?:\\s+(?:dabao|daba ?do|press(?: karo)?|maro|mar ?do|karo|kar ?do|key|button))*"
+        let parts: [String: String] = ["kar": kar, "khol": khol, "band": band, "this": this, "go": go, "dabao": dabao]
+        var all: [(String, String)] = []
+        func add(_ id: String, _ p: String) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((id, t)) }
+        add("newtab", "(?:ek\\s+)?(?:naya|nayi|naye|new)\\s+tab<khol>|open\\s+(?:a\\s+)?new\\s+tab|new\\s+tab\\s+open<kar>")
+        add("reopentab", "<band>\\s+(?:kiya hua\\s+|hua\\s+)?tab\\s+(?:wapas|vapas|dobara|phir se)(?:\\s+(?:kholo|khol ?do|lao|le aao))?|reopen\\s+(?:the\\s+)?(?:closed\\s+|last\\s+)?tab|tab\\s+wapas\\s+(?:kholo|lao)")
+        add("closetab", "<this>(?:tab|window)(?:\\s+ko)?\\s+<band><kar>|close\\s+<this>(?:tab|window)|<this>(?:tab|window)\\s+hata(?:o| ?do)")
+        add("nexttab", "(?:agl[aei]|next|dusr[aei]|doosr[aei])\\s+tab<go>|go to (?:the )?next tab|switch tabs?|tab\\s+(?:change|badlo|badal ?do|switch)<kar>")
+        add("prevtab", "(?:pichh?l[aei]|previous|pehle wal[aei])\\s+tab<go>|go to (?:the )?previous tab")
+        add("back", "(?:peeche|piche|pichhe|peechhe|back|wapas|vapas)\\s+(?:jao|chalo|karo|kar ?do|le chalo|chale jao|ja)|go\\s+back|back|pichh?l[aei]\\s+page<go>|previous\\s+page")
+        add("forward", "(?:aage|forward)\\s+(?:jao|chalo|karo|kar ?do|badho)|go\\s+forward|forward|agl[aei]\\s+page<go>|next\\s+page")
+        add("reload", "(?:<this>page\\s+(?:ko\\s+)?)?(?:refresh|reload)<kar>|(?:refresh|reload)\\s+<this>page")
+        add("newwindow", "(?:ek\\s+)?(?:naya|nayi|naye|new)\\s+window<khol>|open\\s+(?:a\\s+)?new\\s+window")
+        add("minimize", "(?:<this>window\\s+(?:ko\\s+)?)?minimi[sz]e<kar>|<this>window\\s+(?:ko\\s+)?(?:chh?ot[ai]|neeche)<kar>")
+        add("fullscreen", "(?:<this>(?:window|video|screen)\\s+(?:ko\\s+)?)?full\\s*screen(?:\\s+(?:mein|me|par|pe))?<kar>|<this>window\\s+(?:ko\\s+)?(?:bad[ai]|maximi[sz]e)<kar>|full\\s*screen\\s+(?:se\\s+)?(?:bahar|hatao|exit|band)<kar>|exit\\s+full\\s*screen")
+        add("zoomin", "zoom\\s+in<kar>|zoom<kar>|(?:<this>(?:page|text|font)\\s+(?:ko\\s+)?)?(?:thoda\\s+)?bad[ai]<kar>")
+        add("zoomout", "zoom\\s+out<kar>|(?:<this>(?:page|text|font)\\s+(?:ko\\s+)?)?(?:thoda\\s+)?chh?ot[ai]<kar>")
+        add("copy", "<this>copy<kar>|copy\\s+(?:this|it|that)")
+        add("paste", "(?:(?:yahan|yaha|here|isko|ise)\\s+)?paste<kar>|paste\\s+(?:it|here|this)")
+        add("cut", "<this>cut<kar>|cut\\s+(?:this|it|that)")
+        add("selectall", "select\\s+(?:all|everything)<kar>|sab(?:\\s+kuch)?\\s+select<kar>|(?:sara|saara|pura|poora)(?:\\s+text)?\\s+select<kar>")
+        add("undo", "undo<kar>|<this>wapas\\s+(?:lo|le lo)")
+        add("redo", "redo<kar>")
+        add("save", "<this>(?:file\\s+|document\\s+)?save<kar>|save\\s+(?:this|it|the file)")
+        add("enter", "(?:enter|return)<dabao>|press\\s+(?:the\\s+)?(?:enter|return)(?:\\s+key)?")
+        add("escape", "(?:escape|esc)<dabao>|press\\s+(?:the\\s+)?escape(?:\\s+key)?")
+        return all
+    }()
+
+    // MARK: Searching and playing
+
+    private static let hunts: [(String, String)] = {
+        let on: String = "(?:par|pe|per|mein|me|on|in)"
+        let play: String = "(?:chala(?:o| ?do| dijiye)|play(?:\\s+(?:karo|kar ?do|kar))?|laga(?:o| ?do)|baja(?:o| ?do)|suna(?:o| ?do)|dikha(?:o| ?do)|dekhn[ai] hai|sunn[ai] hai|chalu(?:\\s+(?:karo|kar ?do)))"
+        let seek: String = "(?:(?:search|sarch|serch)(?:\\s+(?:karo|kar ?do|kar|kijiye|maro))?|dhoo?ndh?(?:o| ?do)|khoj(?:o| ?do))"
+        let media: String = "(?:gaan[aeo]|gana|gane|song|songs|video|videos|bhajan|ghazal|trailer|qawwali|podcast)"
+        let parts: [String: String] = ["on": on, "play": play, "seek": seek, "media": media]
+        var all: [(String, String)] = []
+        func add(_ kind: String, _ p: String) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((kind, t)) }
+        add("play", "youtube\\s+<on>\\s+(.+?)\\s+<play>"); add("play", "(.+?)\\s+youtube\\s+<on>\\s+<play>"); add("play", "play\\s+(.+?)\\s+on\\s+youtube")
+        add("youtube", "youtube\\s+<on>\\s+(.+?)\\s+<seek>"); add("youtube", "(.+?)\\s+youtube\\s+<on>\\s+<seek>"); add("youtube", "search\\s+(?:for\\s+)?(.+?)\\s+on\\s+youtube"); add("youtube", "(?:open\\s+)?youtube\\s+(?:and\\s+|aur\\s+)?search\\s+(?:for\\s+)?(.+)")
+        add("google", "google\\s+<on>\\s+(.+?)\\s+<seek>"); add("google", "(.+?)\\s+google\\s+<on>\\s+<seek>"); add("google", "(?:search|google)\\s+(?:for\\s+|karo\\s+)?(.+?)(?:\\s+on\\s+google)?"); add("google", "(.+?)\\s+(?:google|search|sarch)\\s+(?:karo|kar ?do|kar|kijiye|maro)")
+        add("play", "(.+?\\s+<media>)\\s+<play>"); add("play", "(?:mujhe\\s+)?(.+?)\\s+baja(?:o| ?do)"); add("play", "play\\s+(?:the\\s+)?(?:song\\s+|video\\s+)?(.+)")
+        return all
+    }()
+    private static func hunt(_ t: String) -> Quick? {
+        for (kind, p) in hunts {
+            guard let r = try? NSRegularExpression(pattern: "^(?:\(p))$"), let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let g = Range(m.range(at: 1), in: t) else { continue }
+            let q = String(t[g]).swap("^(?:the|a|an|ek|koi|mujhe|for)\\s+", "").trimmed, n = q.split(separator: " ").count
+            guard q.count > 1, q.count <= 80, n <= 12 else { return nil }
+            if q.has("^(?:it|this|that|ye|yeh|isko|ise|usko|woh|video|the video|song|gaana|music|kuch|something|anything|koi|next|previous|agla|pichla|pause|stop|again|youtube|google|whatsapp|chrome)$|^(?:it|this|that|the same|ye|yeh|isko)\\s|\\sko$") { return nil } // "isko search karo", "Rahul ko search karo": not for the web
+            if kind != "play", q.has("\\b(?:box|bar|field)\\b|(?:^|\\s)(?:likho|likh ?do|type karo|kholo|dabao|karo|kar ?do)$") { return nil } // a place to type in, or only a verb: not a search
+            if kind == "google", q.has("\\b(?:files?|folders?|photos?|documents?|mails?|emails?|messages?|chats?|contacts?|settings?|notes?|reminders?|calendar)\\b") { return nil } // those are on the Mac, not on the web
+            if kind == "play", q.has("\\b(?:alarm|timer|reminder|presentation|slideshow|code|program|script|game|test|app)\\b") { return nil }
+            return .find(kind, q)
+        }
+        return nil
+    }
+
+    // MARK: Closing an app
+
+    private static func closes(_ b: String) -> String? {
+        for p in ["^(.{2,30}?)(?:\\s+(?:ko|app))?\\s+(?:band|bandh|bund|quit|exit)\\s*(?:karo|kar ?do|kar|kijiye|kar dena)$", "^(?:quit|exit|close)\\s+(?:the\\s+)?(.{2,30}?)(?:\\s+app(?:lication)?)?$"] {
+            guard let r = try? NSRegularExpression(pattern: p, options: .caseInsensitive), let m = r.firstMatch(in: b, range: NSRange(b.startIndex..., in: b)), let g = Range(m.range(at: 1), in: b) else { continue }
+            let n = String(b[g]).trimmed
+            return n.has("\\b(?:and|aur|then|phir|sab|all|everything|music|gaan[aeo]|song|volume|awaaz|sound|video|light|screen|mic|microphone|wifi|bluetooth|jarvis|it|this|that|ye|yeh|isko|ise|tab|window|page|file|chat)\\b") ? nil : n
+        }
+        return nil
+    }
+
+    // MARK: Small talk that needs no answer, and the clock
+
+    private static let acks: String = "(?:(?:ok|okay|okey|k|theek|thik|theek hai|thik hai|achh?a|accha|hmm+|hm|ji|haan|han|yes|yeah|right|sahi|sahi hai|great|nice|good|very good|badhiya|bahut badhiya|bahut accha|shabash|perfect|wow|wah|cool|thanks|thank you|thank you so much|thanks a lot|shukriya|dhanyavaa?d|dhanyawad|no|nahi|nahin|kuch nahi|nothing|done|ho gaya|bas itna hi|that's all|that's it|good job|well done)(?:\\s+(?:jarvis|bhai|yaar|ji|hai))*)"
+    private static let clock: String = "(?:abhi\\s+)?(?:time|samay|waqt|taim|tame)\\s+(?:kya|kitna)\\s+(?:hua|ho raha|ho gaya|hai)(?:\\s+hai)?|(?:abhi\\s+)?kitne\\s+baj(?:e|ey)\\s+(?:hain|hai|hue|ho gaye)(?:\\s+hain)?|what(?:'s| is)\\s+the\\s+time(?:\\s+(?:now|right now))?|what\\s+time\\s+is\\s+it(?:\\s+(?:now|right now))?|time\\s+(?:batao|bata ?do|kya hai)|tell\\s+me\\s+the\\s+time"
+    private static let day: String = "aaj\\s+(?:ki\\s+)?(?:kya\\s+)?(?:date|tareekh|tarikh|taareekh)(?:\\s+kya)?(?:\\s+hai)?|aaj\\s+(?:kaun\\s*sa|konsa|kya)\\s+din\\s+hai|what(?:'s| is)\\s+(?:the\\s+|today's\\s+)?(?:date|day)(?:\\s+today)?|what\\s+day\\s+is\\s+it(?:\\s+today)?|(?:aaj\\s+ki\\s+)?(?:date|tareekh)\\s+(?:batao|bata ?do)"
+
+    /// Small commands that are done on the spot. nil: this needs thinking.
+    static func quick(_ s: String) -> Quick? {
+        let b = bare(s), t = plain(s); guard !t.isEmpty, t.count <= 140 else { return nil }
+        if t.has("^\(acks)$") { return .nothing }
+        if t.count < 60 {
+            if let q = quicks.first(where: { t.has("^(?:\($0.0))$") })?.1 { return q }
+            if let k = keyed.first(where: { t.has("^(?:\($0.1))$") })?.0 { return .keys(k) }
+            if t.has("^(?:\(clock))$") { return .tell("time") }; if t.has("^(?:\(day))$") { return .tell("date") }
+        }
+        if let n = opens(b) { return .open(n) }
+        if let f = hunt(t) { return f }
+        if let n = closes(b) { return .close(n) }
+        return nil
+    }
+    /// "… WhatsApp kholo" after words that were not understood: the names that may have been meant, longest first.
+    static func openTail(_ s: String) -> [String] {
+        let w = plain(s).split(separator: " ").map(String.init); guard w.count >= 2, w.count <= 9 else { return [] }
+        let heavy: Set<String> = ["aur", "and", "phir", "then", "likho", "likh", "type", "bhejo", "bhej", "send", "message", "msg", "search", "mein", "me", "par", "pe", "in", "on", "ki", "ka", "ke", "chat", "tab", "window", "file", "folder", "link", "page", "video", "gaana", "song", "profile", "account"]
+        var names: [[String]] = []
+        if let v = w.lastIndex(where: { $0.has("^(?:kholo|khol|kholna|kholiye)$") }), v >= 1, v >= w.count - 2 { var end = v; if end > 1, w[end - 1] == "ko" { end -= 1 }; for n in [3, 2, 1] where end - n >= 0 { names.append(Array(w[(end - n)..<end])) } }
+        else if let v = w.lastIndex(of: "open"), v < w.count - 1, w.count - 1 - v <= 3 { names.append(Array(w[(v + 1)...])) }
+        return names.filter { n in !n.contains(where: heavy.contains) }.map { $0.joined(separator: " ") }
+    }
+    /// The sentence is a whole command already, so there is no need to wait and see whether more is coming.
+    static func complete(_ s: String) -> Bool {
+        switch quick(afterWake(s) ?? s) { case .none, .find: return false; default: return true }
+    }
+    /// Could this be meant for Jarvis at all? Used for what the microphone picks up after an answer, when nobody said its name.
+    static func addressed(_ s: String) -> Bool {
+        if isNamed(s) { return true }; let t = plain(s), n = t.split(separator: " ").count; guard n >= 1, n <= 30 else { return false }
+        let hindi: String = "khol\\w*|kar(?:o|do|na|iye|ke|dena|en)?|kijiye|band|bandh|chal(?:a|o|ao|u|na)\\w*|laga\\w*|baja\\w*|suna\\w*|sunn\\w*|dikha\\w*|dekh\\w*|bata\\w*|likh\\w*|bhej\\w*|padh\\w*|hata\\w*|mita\\w*|daba\\w*|rok\\w*|ruk\\w*|jao|jana|aao|lelo|dedo|dena|dijiye|bana\\w*|dhoo?ndh?\\w*|khoj\\w*|badha\\w*|ghata\\w*|badl\\w*|jod\\w*|nikal\\w*|bula\\w*|chahiye|upar|neeche|niche|peeche|aage|wapas|agl[aei]|pichh?l[aei]"
+        let english: String = "open|close|type|write|send|search|find|play|pause|stop|click|press|scroll|go|show|tell|read|select|copy|paste|save|delete|remove|make|create|set|turn|call|message|text|reply|remind|start|launch|quit|switch|check|look|give|add|change|move|mute|unmute|zoom|refresh|reload|translate|summari[sz]e|explain|calculate|convert|remember|forget|cancel|schedule|download|share|take|next|previous|back"
+        let asks: String = "what|what's|why|how|when|where|who|which|whose|kya|kaise|kaisa|kaisi|kyun|kyon|kyu|kaun|kab|kahan|kitn[aei]|konsa|kaunsa"
+        let things: String = "tab|window|volume|awaaz|brightness|video|gaan[aeo]|song|music|page|screenshot|timer|alarm|reminder|note|mail|email|weather|mausam|time|date|battery|wifi|bluetooth|whatsapp|chrome|youtube|google|spotify"
+        return t.has("\\b(?:\(hindi)|\(english)|\(asks)|\(things))\\b") || t.has("^(?:is|are|can|could|do|does|did|will|would|should)\\b")
+    }
+
+    // MARK: The time, in words a Hindi voice can say
+
+    static let hindiNumbers: [String] = ["शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ", "दस", "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस", "बीस", "इक्कीस", "बाईस", "तेईस", "चौबीस", "पच्चीस", "छब्बीस", "सत्ताईस", "अट्ठाईस", "उनतीस", "तीस", "इकतीस", "बत्तीस", "तैंतीस", "चौंतीस", "पैंतीस", "छत्तीस", "सैंतीस", "अड़तीस", "उनतालीस", "चालीस", "इकतालीस", "बयालीस", "तैंतालीस", "चवालीस", "पैंतालीस", "छियालीस", "सैंतालीस", "अड़तालीस", "उनचास", "पचास", "इक्यावन", "बावन", "तिरेपन", "चौवन", "पचपन", "छप्पन", "सत्तावन", "अट्ठावन", "उनसठ"]
+    /// (English, Hindi for the voice, Hindi for the caption)
+    static func told(_ what: String, at d: Date = Date()) -> (en: String, hi: String, show: String) {
+        let c = Calendar.current.dateComponents([.hour, .minute, .weekday, .day, .month], from: d), f = DateFormatter(); f.locale = Locale(identifier: "en_IN")
+        if what == "time" {
+            let h = c.hour ?? 0, m = c.minute ?? 0, h12 = h % 12 == 0 ? 12 : h % 12, part = h < 5 ? "रात के" : h < 12 ? "सुबह के" : h < 16 ? "दोपहर के" : h < 20 ? "शाम के" : "रात के"
+            f.dateFormat = "h:mm a"; let en = f.string(from: d)
+            let hi = m == 0 ? "अभी \(part) \(hindiNumbers[h12]) बजे हैं।" : "अभी \(part) \(hindiNumbers[h12]) बजकर \(hindiNumbers[m]) minute हुए हैं।"
+            return ("It is \(en).", hi, "Abhi \(en) hue hain.")
+        }
+        let days = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], w = days[((c.weekday ?? 1) - 1) % 7]
+        f.dateFormat = "EEEE, d MMMM"; let en = f.string(from: d); f.dateFormat = "MMMM"; let month = f.string(from: d); f.dateFormat = "EEEE"
+        return ("Today is \(en).", "आज \(w) है, \(hindiNumbers[min(59, c.day ?? 1)]) \(month)।", "Aaj \(f.string(from: d)) hai, \(c.day ?? 1) \(month).")
+    }
+}

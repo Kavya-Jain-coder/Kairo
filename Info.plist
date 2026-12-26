@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Jarvis</string>
+	<key>CFBundleExecutable</key>
+	<string>Jarvis</string>
+	<key>CFBundleIconFile</key>
+	<string>Jarvis</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.jarvis.assistant</string>
+	<key>CFBundleName</key>
+	<string>Jarvis</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>2.3</string>
+	<key>CFBundleVersion</key>
+	<string>5</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>So Jarvis can control music and write notes when you ask.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>So Jarvis can answer questions about your schedule and add events you ask for. Events it reads are sent to Claude.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>So Jarvis can find and read files you ask about.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>So Jarvis can find and read files you ask about.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>So Jarvis can find and read files you ask about.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>So you can talk to Jarvis. Speech is turned into text on this Mac and the audio is never stored or sent.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>So Jarvis can read and add reminders when you ask. Reminders it reads are sent to Claude.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>So Jarvis can understand what you say. Recognition runs on this Mac.</string>
+	<key>NSSupportsAutomaticTermination</key>
+	<false/>
+</dict>
+</plist>

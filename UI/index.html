@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Jarvis</title>
+<link rel="stylesheet" href="vendor/katex.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-state="idle" data-view="core">
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="lattice" aria-hidden="true"></div>
+<canvas id="bezel" aria-hidden="true"></canvas>
+
+<header id="top">
+  <h1 id="mark">Jarvis</h1>
+  <p id="link"><i></i><span>Starting</span></p>
+  <ul id="timers" aria-label="Timers"></ul>
+  <p id="when"><span id="date"></span><time id="clock"></time></p>
+</header>
+
+<div id="slot" aria-hidden="true"></div>
+
+<section id="voice">
+  <p id="mode"></p>
+  <p id="caption" aria-live="polite"></p>
+</section>
+
+<section id="dossier" aria-label="Conversation"><div id="log"></div></section>
+
+<ul id="feed" aria-label="Recent activity"></ul>
+<dl id="tele"></dl>
+
+<footer id="dock">
+  <div id="approve" role="alertdialog" aria-labelledby="ap-title" hidden>
+    <div><p id="ap-title"></p><p id="ap-detail"></p></div>
+    <button type="button" data-d="deny">Not now <kbd>esc</kbd></button>
+    <button type="button" data-d="always">Always allow</button>
+    <button type="button" data-d="once" class="go">Allow <kbd>⏎</kbd></button>
+  </div>
+  <div id="tips"></div>
+  <ul id="files" aria-label="Attached files"></ul>
+  <form id="cmd">
+    <button type="button" id="mic" aria-label="Talk" title="Talk (⌃⌥J)">
+      <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+    </button>
+    <textarea id="input" rows="1" placeholder="Ask anything" aria-label="Message" spellcheck="true"></textarea>
+    <button type="button" id="deep" aria-pressed="false" title="Think harder before answering. Slower, better on hard problems">Deep</button>
+    <button type="button" id="mute" aria-pressed="false" aria-label="Speak answers aloud" title="Speak answers aloud">
+      <svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="off" d="M15.500 9.500l5 5m0-5l-5 5"/></svg>
+    </button>
+    <button type="submit" id="send" aria-label="Send">
+      <svg viewBox="0 0 24 24" class="arrow"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+      <svg viewBox="0 0 24 24" class="halt"><rect x="7" y="7" width="10" height="10" rx="1.500"/></svg>
+    </button>
+  </form>
+</footer>
+
+<aside id="settings" aria-label="Settings" inert>
+  <header><h2>Settings</h2><button type="button" id="set-close" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body">
+    <label class="row"><span>Call me</span><input id="s-name" maxlength="40" autocomplete="off" placeholder="Your name"></label>
+    <label class="row"><span>Say it like<small>Only if the voice gets your name wrong</small></span><input id="s-sound" maxlength="60" autocomplete="off" placeholder="e.g. Shiv-awn"></label>
+    <h3>Voice</h3>
+    <div id="s-voices" role="radiogroup" aria-label="Voice"></div>
+    <label class="row"><span>Pace</span><input id="s-speed" type="range" min="0.8" max="1.3" step="0.05"></label>
+    <h3>Hands-free</h3>
+    <label class="row sw"><span>Floating icon<small>Stays above every app. Click it to talk, drag it anywhere, right-click it for more.</small></span><input type="checkbox" id="s-widget"></label>
+    <label class="row sw"><span>Wake on “Jarvis”<small>The microphone stays on while this is enabled. Audio is matched on this Mac and never leaves it.</small></span><input type="checkbox" id="s-wake"></label>
+    <label class="row sw"><span>Keep listening after each answer<small>For eight seconds, so the next command needs no “Jarvis”.</small></span><input type="checkbox" id="s-follow"></label>
+    <h3>Mac</h3>
+    <div class="row perm" id="p-brain"><span>Thinks with<small id="brain-now"></small></span><button type="button">Change</button></div>
+    <div class="row perm" id="p-mic"><span>Microphone</span><button type="button">Turn on</button></div>
+    <div class="row perm" id="p-hands"><span>Typing and clicking in other apps<small>Works in the app in front when you ask. What it reads there goes to Claude. It asks before anything is sent or deleted.</small></span><button type="button">Turn on</button></div>
+    <div class="row perm" id="p-screen"><span>Seeing the screen<small>For apps and pages it cannot read any other way: one picture of the screen goes to Claude. After you turn it on, macOS reopens Jarvis.</small></span><button type="button">Turn on</button></div>
+    <label class="row sw"><span>Open at login</span><input type="checkbox" id="s-login"></label>
+    <div id="s-allow"></div>
+    <h3>What Jarvis remembers</h3>
+    <ul id="s-memory"></ul>
+    <p class="fine" id="s-about"></p>
+  </div>
+</aside>
+
+<script src="vendor/marked.umd.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="vendor/katex.min.js"></script>
+<script src="core.js"></script>
+<script src="doc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
