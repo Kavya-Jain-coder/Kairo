@@ -4,6 +4,6 @@ cd "$(dirname "$0")/.."
 mkdir -p build/tests
 swiftc -frontend -parse Sources/*.swift
 swiftc -frontend -parse -D PROBE Sources/*.swift
-swiftc -swift-version 5 Sources/{ActionScope,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/main.swift -o build/tests/core
+swiftc -swift-version 5 Sources/{ActionScope,AutoRoute,LocalChat,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/main.swift -o build/tests/core
 ./build/tests/core
 for file in UI/{app,core,doc}.js; do node --check "$file"; done

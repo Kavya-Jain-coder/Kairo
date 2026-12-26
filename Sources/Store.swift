@@ -6,6 +6,8 @@ struct Settings: Codable {
     var routines: [Routine] = []
     var allowed: [String: String] = [:] // permission id -> what it lets Jarvis do
     var service = Service() // who does the thinking
+    var automatic = false
+    var canSwitch: Bool { service.id == "groq" && service.validEndpoint && !service.model.isEmpty }
     init() {}
     init(from d: Decoder) throws { // a missing or damaged key keeps its default
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -13,6 +15,7 @@ struct Settings: Codable {
         name = get(.name, name); sound = get(.sound, sound); voice = get(.voice, voice); speed = get(.speed, speed)
         voiceOn = get(.voiceOn, voiceOn); deep = get(.deep, deep); wake = get(.wake, wake); follow = get(.follow, follow); allowed = get(.allowed, allowed); service = get(.service, service)
         routines = get(.routines, [])
+        automatic = get(.automatic, false) && canSwitch
         widget = get(.widget, widget); if !c.contains(.widget) { wake = true } // the floating icon is meant to be spoken to; both can be turned off
     }
 }

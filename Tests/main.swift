@@ -93,4 +93,68 @@ check(Endpoint.account("custom", "https://a.example/v1") != Endpoint.account("cu
 for url in ["http://cloud.example", "http://localhost.example", "https://me@example.org", "https://example.org/?a=1", "file:///tmp"] {
     check(!Endpoint.accepts(id: "custom", base: url, preset: ""), "reject \(url)")
 }
+
+func plan(_ text: String, files: Bool = false, deep: Bool = false, follow: Bool = false) -> AutoRoute {
+    AutoRoute(text, attached: files, deep: deep, continuingTask: follow)
+}
+for question in ["Tell me a joke", "Kya haal hai?", "Meri help karo", "Recursion explain karo", "What happened then?", "What is a screenshot?", "Explain recursion",
+                 "How do I send an email?", "What is photosynthesis?", "Local weathering means what?", "अभी तुम कैसे हो"] {
+    check(plan(question).destination == .local, "ordinary chat \(question)")
+}
+for task in ["What's on my screen?", "What is on the screen?", "Click the blue button", "Kal ka mausam batao", "कल का मौसम बताओ",
+             "इस स्क्रीन को पढ़ो", "Mummy ko WhatsApp pe message bhejo", "Summarize this page",
+             "Open Safari and search for scholarships", "What are my meetings tomorrow?", "Read my clipboard",
+             "Find the PDF in Downloads", "Set a timer", "Debug this Swift code", "आज की समाचार बताओ"] {
+    check(plan(task).destination == .groq, "cloud task \(task)")
+}
+check(plan("Chrome kholo").tryInstant && plan("volume up", deep: true).tryInstant, "instant actions have priority")
+check(!plan("Chrome kholo aur search karo").tryInstant, "do not partially run a compound command")
+check(plan("Explain this", files: true).destination == .groq && !plan("Open Notes", files:true).tryInstant, "attachments")
+check(plan("hello", deep:true).destination == .groq, "Deep switch")
+let privateText = plan("Jarvis, ask locally, send a message", deep: true)
+check(privateText.destination == .local && !privateText.tryInstant && privateText.text == "send a message", "private override")
+check(plan("Ask locally Study routine chalao").explicit, "explicit chat bypasses routines")
+check(plan("Local: open Safari").destination == .local && !plan("Local: open Safari").tryInstant, "local chat has no actions")
+check(plan("Ask locally explain this", files: true).destination == .blocked, "private attachment fails closed")
+check(plan("Local:").destination == .blocked, "empty override")
+check(plan("Groq: hello").destination == .groq && plan("ask Groq Hi").text == "Hi", "explicit cloud")
+check(plan("Continue").destination == .local && plan("Continue", follow:true).destination == .groq, "short continuation")
+check(plan("Tell me a joke", follow:true).destination == .local, "do not forward unrelated follow-ups")
+
+var hybrid = Settings()
+hybrid.service = Service(id:"groq", wire:"openai", base:"https://api.groq.com/openai/v1", model:"test")
+check(hybrid.canSwitch && !hybrid.automatic, "Groq requires opt in")
+hybrid.automatic = true
+func roundTrip(_ s: Settings) throws -> Settings {
+    try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(s))
+}
+let restoredHybrid = try roundTrip(hybrid)
+check(restoredHybrid.automatic, "remember opt-in")
+hybrid.service.base = "https://example.org/v1"
+let invalid = try roundTrip(hybrid)
+check(!invalid.automatic, "no routing to custom Groq host")
+hybrid.service = preset
+let manual = try roundTrip(hybrid)
+check(!manual.automatic, "manual service")
+let oldSettings = try JSONDecoder().decode(Settings.self, from: Data("{}".utf8))
+check(!oldSettings.automatic, "old settings remain manual")
+
+var chat = LocalChat()
+for i in 1...5 { chat.remember("question \(i)", "answer \(i)") }
+let request = try chat.request("hello", loose: false)
+check(request.url?.absoluteString == "http://127.0.0.1:11434/api/chat", "local endpoint")
+check(request.value(forHTTPHeaderField:"Authorization") == nil, "no Groq key in local chat")
+let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+let messages = body["messages"] as! [[String:String]]
+check(messages.count == 8 && messages[1]["content"] == "question 3" && messages.last?["content"] == "hello", "bounded separate chat history")
+check(body["tools"] == nil && body["model"] as? String == "qwen3:1.7b" && body["think"] as? Bool == false, "small chat model without tools")
+check((body["options"] as? [String:Int])?["num_ctx"] == 2048, "limited context")
+let answer = try LocalChat.decode(Data(#"{"message":{"content":"<say>Hello</say>","tool_calls":[{}]}}"#.utf8), status:200)
+check(answer == "<say>Hello</say>", "accept text only")
+do {
+    _ = try LocalChat.decode(Data(), status:404)
+    check(false, "missing model")
+} catch let issue as LocalChat.Issue {
+    check(issue.message.contains("ollama pull qwen3:1.7b"), "actionable model error")
+}
 print("Passed \(checks) checks")

@@ -125,6 +125,12 @@ routineForm.onsubmit = e => {
 function settings(s) {
   if (s.routines) showRoutines(s.routines);
   S = { ...S, ...s };
+  $('#s-automatic').disabled = !S.canSwitch;
+  $('#s-automatic').checked = !!S.automatic;
+  $('#auto-help').textContent = S.canSwitch
+    ? 'Chats use Ollama on this Mac (ollama pull qwen3:1.7b). Tasks, attachments, screen requests and Deep questions go to Groq. Say “Ask locally” for private text or “Ask Groq” for cloud help. Switching starts a new conversation.'
+    : 'Choose Groq above to use Ollama for chats and Groq for tasks.';
+  $('#deep').title = S.automatic ? 'Send questions to Groq. Ask locally overrides Deep.' : 'Think harder before answering. Slower, better on hard problems';
   $('#mute').setAttribute('aria-pressed', S.voiceOn); $('#deep').setAttribute('aria-pressed', !!S.deep);
   for (const [id, k] of [['name', 'name'], ['sound', 'sound']]) if (document.activeElement !== $('#s-' + id)) $('#s-' + id).value = S[k] || '';
   $('#s-speed').value = S.speed || 1; $('#s-wake').checked = !!S.wake; $('#s-follow').checked = !!S.follow; $('#s-widget').checked = !!S.widget; for (const k of ['mic', 'hands', 'screen']) { $('#p-' + k).classList.toggle('on', !!S[k]); $('#p-' + k + ' button').textContent = S[k] ? 'On' : 'Turn on'; $('#p-' + k + ' button').disabled = !!S[k]; } $('#s-login').checked = !!S.login; $('#brain-now').textContent = S.brain || '';
@@ -208,7 +214,7 @@ for (const [id, k] of [['name', 'name'], ['sound', 'sound']]) $('#s-' + id).onch
 $('#s-speed').onchange = e => send({ t: 'set', k: 'speed', v: +e.target.value });
 for (const k of ['mic', 'hands', 'screen']) $('#p-' + k + ' button').onclick = () => send({ t: 'permit', k });
 $('#p-brain button').onclick = () => send({ t: 'brain' });
-for (const k of ['widget', 'wake', 'follow', 'login']) $('#s-' + k).onchange = e => send({ t: 'set', k, v: e.target.checked });
+for (const k of ['widget', 'wake', 'follow', 'login', 'automatic']) $('#s-' + k).onchange = e => send({ t: 'set', k, v: e.target.checked });
 // a pasted screenshot becomes an attachment
 input.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return; e.preventDefault(); const r = new FileReader(); r.onload = () => send({ t: 'image', data: String(r.result).split(',')[1] }); r.readAsDataURL(f); });
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => e.preventDefault());

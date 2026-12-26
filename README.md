@@ -16,7 +16,7 @@ A personal assistant for this Mac that floats above every app, listens, and work
 
 **Done at once, without Claude:** opening and closing apps and sites (“ek kaam karo, Chrome kholo” works too), tabs and windows (“naya tab”, “tab band karo”, “agla tab”, “peeche jao”, “refresh karo”), scrolling, copy, paste, undo, volume, music, searching (“Google par … search karo”), playing on YouTube (“YouTube par lofi music chalao”), the time and the date.
 
-**Through Claude, a few seconds:** “Mummy ko WhatsApp par message karo ki main raste mein hoon” (one step: it finds the chat, types and asks before sending), “type karo …” (so that a misheard word is put right before it is typed), “pehla video kholo”, “is page ka summary batao”, and any question.
+**Through the selected AI service** “Mummy ko WhatsApp par message karo ki main raste mein hoon” (one step: it finds the chat, types and asks before sending), “type karo …” (so that a misheard word is put right before it is typed), “pehla video kholo”, “is page ka summary batao”, and any question.
 
 **Three switches only you can turn on**, all in System Settings > Privacy & Security: *Microphone*, to hear you; *Accessibility*, to type and click in other apps; *Screen & System Audio Recording*, to see pages and apps it cannot read any other way. Jarvis asks for them once, and its Settings show whether they are on.
 
@@ -54,7 +54,7 @@ Right-click the icon and choose **AI Service…**, or use **Thinks with** in Set
 | **Ollama, on this Mac** | Ollama on a loopback address. No API key. Web and weather tools still use the internet |
 | **Another service** | Its address (the part ending in `/v1`) and key, if it speaks the "chat completions" format |
 
-Model names are never guessed: *Find models* asks the service which ones your key may use. Pick one that can use tools; with one that cannot, Jarvis still answers but cannot act, and says so. Keys are stored in your macOS login Keychain under `local.jarvis.assistant.api`. Custom keys are specific to their full server address. Remote endpoints require HTTPS. HTTP is allowed for loopback servers. Model requests do not follow redirects.
+*Find models* asks the service which models your key may use. Pick one that can use tools; with one that cannot, Jarvis still answers but cannot act, and says so. Keys are stored in your macOS login Keychain under `local.jarvis.assistant.api`. Custom keys are specific to their full server address. Remote endpoints require HTTPS. HTTP is allowed for loopback servers. Model requests do not follow redirects.
 
 Jarvis moves a saved preset key from `~/Library/Application Support/Jarvis/keys.json` to Keychain when first needed and removes the matching legacy entry after verifying the write. Old custom keys had no saved server association, so re-enter yours for the correct address. Unused or unmatched entries may remain in the old file. Keep it until you have checked your services. To remove a saved key, use Keychain Access and check for a matching legacy entry as well.
 
@@ -68,6 +68,26 @@ Things to know:
 - “This account has no credit” means exactly that. OpenAI's and Anthropic's APIs are paid for separately from a ChatGPT or Claude subscription, and a usage page showing 0% only says that nothing has been spent yet.
 - Ollama gets the short form too, which fits the room it gives a model by default. Large local models need a Mac with memory to spare: on an 8 GB Mac a 4-billion-parameter model did not answer within three minutes.
 - Only the Claude plan and the request formats were tested here; no paid key was at hand. If a service turns a request down, Jarvis says what the service answered.
+
+### Automatic AI switching on an 8 GB Mac
+
+This optional mode keeps everyday chat on the Mac and uses your selected Groq model for tasks. Leave **Deep** off for day-to-day use. Switching modes starts a new conversation.
+
+1. Install and open [Ollama for macOS](https://ollama.com/download/mac). In Terminal run `ollama pull qwen3:1.7b`. Keep Ollama running.
+2. In Jarvis open **Settings → Thinks with → Change**. Select Groq, enter your [Groq key](https://console.groq.com/keys) in the native dialog and click **Find models**. Choose a model with tool calling and vision, such as `qwen/qwen3.8-27b` if available on your account. Click **Use This**.
+3. Turn on **Automatic AI switching**. The full window shows the route for each request.
+
+| Try saying | What happens |
+|---|---|
+| “Jarvis, Chrome kholo” or “Run routine Study time” | Jarvis runs a recognized command or saved routine without an AI request. Searches and websites can still use the internet. |
+| “Explain recursion in Hindi” | Local Ollama answers using a 2,048-token context and up to three short previous exchanges. The local model has no Mac tools. |
+| “What's on my screen?” or “Check my calendar” | Groq gets the request, the active app name, and the tool results needed to answer. A task can require multiple API calls. |
+| “Ask locally, what is a screenshot?” | Forces text chat on this Mac, even with Deep turned on. You can also type `Local:` before the question. Remove attachments first. |
+| “Ask Groq, compare these options” | Forces a cloud request. You can also type `Groq:` before the question. |
+
+Routing uses keyword rules in English, Hindi and Hinglish, so it can misclassify a request. Attachments, Deep questions, recognized multi-step tasks and some short continuations of a Groq answer within one minute go to Groq. Use the typed local prefix for sensitive text. If a provider fails, Jarvis does not forward that request to the other one. If Ollama is unavailable, check that the app is running and that `ollama list` includes `qwen3:1.7b`. Groq quotas and charges depend on your account.
+
+The two models keep separate histories. Automatic mode omits the saved memory list and the log of instant commands from cloud prompts. Groq can still see information visible in a requested screenshot, file or window. Starting a new conversation clears both histories. Selecting a different service disables this mode.
 
 ## The full window
 
@@ -92,7 +112,7 @@ It has no tool for deleting files, running terminal commands or paying. Clicking
 
 ## Privacy
 
-- **Sent to Claude, or to the service you chose:** what you ask, what Jarvis remembers about you, and anything it reads to answer. Working in an app sends what its window shows, and when a window cannot be read, one picture of the screen; the icon says “Looking at your screen” while that happens. Reading the clipboard, searching files, reading files and running a shortcut each ask first. “Always allow” can be undone in Settings. A web page or file can contain text written to trick an assistant; Jarvis is told to ignore it, and the card is your second line of defence, so keep it on for anything sensitive.
+- **With a single AI service selected** Jarvis sends the following to that service — what you ask, what Jarvis remembers about you, and anything it reads to answer. Working in an app sends what its window shows, and when a window cannot be read, one picture of the screen; the icon says “Looking at your screen” while that happens. Reading the clipboard, searching files, reading files and running a shortcut each ask first. “Always allow” can be undone in Settings. A web page or file can contain text written to trick an assistant; Jarvis is told to ignore it, and the card is your second line of defence, so keep it on for anything sensitive.
 - **Stays here:** your voice. It is turned into text on the Mac and never stored. While “Wake on Jarvis” is on, which it is at first, the microphone stays open to catch the name and macOS shows its orange dot. Turn it off by right-clicking the icon; then it listens only when you click. It never listens while the screen is locked. If your chosen microphone is a Bluetooth headset, Jarvis uses the Mac’s own instead, because opening the headset’s turns its music into telephone sound.
 - **Weather:** the place name goes to Open-Meteo.
 - **Stored on this Mac:** settings, memories and timers in `~/Library/Application Support/Jarvis`; conversations, which Claude Code keeps under `~/.claude/projects`; and, in the Mac's own log, which steps ran and how long each took, never what was said or read.
@@ -114,7 +134,7 @@ The first command downloads the 310 MiB Kokoro model from [the project release](
 
 ### Checks
 
-Run `./Tests/run.sh` with Swift 6.2 and Node.js installed. It parses both Swift build configurations, runs the offline command, routine, settings, consent, cancellation, draft and endpoint checks, and checks the UI scripts. Run `python3 Tests/ui.py` with Python Playwright and its Chromium browser installed to test the settings editor. The GitHub Actions workflow also builds and verifies both the app and the probe on macOS.
+Run `./Tests/run.sh` with Swift 6.2 and Node.js installed. It parses both Swift build configurations, runs the offline routing, Ollama request, command, routine, settings, consent, cancellation, draft and endpoint checks, and checks the UI scripts. Run `python3 Tests/ui.py` with Python Playwright and its Chromium browser installed to test the settings editor. The GitHub Actions workflow also builds and verifies both the app and the probe on macOS.
 
 For a live Mac check, run the Study time example, stop it, and verify that pending steps do not start. Try a test draft with a consenting contact and decline the confirmation. Check that a second draft cannot overwrite the first. Verify that a locked screen ends a pending approval. For a previously saved API key, use **Find models** and confirm the new Keychain item before retiring any old credentials.
 

@@ -19,6 +19,18 @@ with sync_playwright() as pw:
             J.on({t:'view',v:'settings'});
         }""")
         page.set_default_timeout(5000)
+        switch = page.locator("#s-automatic")
+        assert switch.is_disabled() and not switch.is_checked()
+        page.evaluate("J.on({t:'settings',settings:{canSwitch:true,automatic:false}})")
+        assert "ollama pull qwen3:1.7b" in page.locator("#auto-help").inner_text()
+        switch.click()
+        assert page.evaluate("events.at(-1)") == {"t":"set","k":"automatic","v":True}
+        page.evaluate("J.on({t:'settings',settings:{canSwitch:true,automatic:true}})")
+        assert switch.is_checked() and "Groq" in page.locator("#deep").get_attribute("title")
+        switch.click()
+        assert page.evaluate("events.at(-1)") == {"t":"set","k":"automatic","v":False}
+        page.evaluate("J.on({t:'settings',settings:{canSwitch:false,automatic:false}})")
+        assert switch.is_disabled() and not switch.is_checked()
         page.locator("#routine-add").click()
         page.locator("#routine-name").fill("Study time")
         page.locator("#routine-steps").fill("Open Notes\nVolume 25\nTimer 25 min")
@@ -47,6 +59,6 @@ with sync_playwright() as pw:
         assert page.evaluate("events.at(-1)") == {"t": "removeRoutine", "id": "Study time"}
         assert not errors, errors
         assert not page.evaluate("events.some(e => e.t === 'log')")
-        print(f"Passed routine editor at {width} × {height}")
+        print(f"Passed AI switching and routine editor at {width} × {height}")
         page.close()
     browser.close()
