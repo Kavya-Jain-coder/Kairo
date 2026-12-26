@@ -174,7 +174,7 @@ final class Pane: NSPanel {
     /// The full interface is on screen and shows everything itself.
     var covered = false { didSet { if covered != oldValue { covered ? fold() : refresh() } } }
 
-    private var state = "idle", running: [String: (String, String)] = [:], card: (id: String, title: String, detail: String, always: Bool)?, failing = false, aloud = false
+    private var state = "idle", running: [String: (String, String)] = [:], card: (id: String, title: String, detail: String, manual: Bool)?, failing = false, aloud = false
     private var said = "", asked = "", hearing = "", more = false, words: [String] = [], lit = 0, timed: [(Double, Int)] = [], glow: Timer?, voiceOn = true
     private var up = false, inside = false, tray = false, writing = false, leaving: DispatchWorkItem?, coming: DispatchWorkItem?, mic = true, hands = true, wake = true, queued = false
 
@@ -271,7 +271,7 @@ final class Pane: NSPanel {
         case "end": running = [:]; if e["stopped"] as? Bool == true { lit = words.count }; asked = ""; if said.trimmed.isEmpty, !more, !failing { said = ""; if state != "listening" { fold() }; return }
         case "line": aloud = false; tray = false; failing = false; said = s("text"); words = said.split(whereSeparator: { $0.isWhitespace }).map(String.init); lit = e["speaking"] as? Bool == true ? 0 : words.count; asked = ""; hearing = ""; more = false
         case "notice": guard e["caption"] as? Bool == true || e["bad"] as? Bool == true || state == "idle" else { return }; aloud = false; tray = false; said = s("text"); words = said.split(whereSeparator: { $0.isWhitespace }).map(String.init); lit = words.count; failing = e["bad"] as? Bool ?? false; asked = ""
-        case "approve": card = (s("id"), s("title"), s("detail"), e["always"] as? Bool ?? false); tray = false
+        case "approve": card = (s("id"), s("title"), s("detail"), e["manual"] as? Bool ?? false); tray = false
         case "approveGone": if card?.id == s("id") { card = nil }
         case "settings": settings(e["settings"] as? [String: Any] ?? [:]); if !tray { return }
         case "init": settings(e["settings"] as? [String: Any] ?? [:]); var g = s("greet"); guard !g.isEmpty else { return }
@@ -318,7 +318,13 @@ final class Pane: NSPanel {
         else if let c = card {
             top = state == "listening" ? "Say yes or no" : "Needs your OK"; tint = Tint.amber; text = line(c.title, 15, Tint.ice, .semibold); if !c.detail.isEmpty { under = line(c.detail, 13, Tint.mid) }
             if state == "listening", !hearing.isEmpty { let both = NSMutableAttributedString(attributedString: under); both.append(line((under.length > 0 ? "\n" : "") + "You: \(hearing)", 13, Tint.amber)); under = both } // what is being agreed to stays in sight
-            chips = [Chip("Yes", strong: true, guarded: true) { [weak self] in self?.act(.answer(c.id, "once")) }] + (c.always ? [Chip("Always", guarded: true) { [weak self] in self?.act(.answer(c.id, "always")) }] : []) + [Chip("No") { [weak self] in self?.act(.answer(c.id, "deny")) }]
+            if c.manual {
+                top = "Review in Kairo"
+                under = line("Open the full request before allowing it.", 13, Tint.mid)
+            }
+            chips = c.manual ? [] : [Chip("Once", strong: true, guarded: true) { [weak self] in self?.act(.answer(c.id, "once")) }]
+            chips.append(Chip("Review") { [weak self] in self?.act(.open) })
+            chips.append(Chip("No") { [weak self] in self?.act(.answer(c.id, "deny")) })
         } else if state == "listening" {
             top = "Listening"; tint = Tint.amber
             if !hearing.isEmpty { text = line(hearing, 15, Tint.amber) } else if !said.isEmpty { text = line(said, 15, Tint.ice.withAlphaComponent(0.6)) } else { text = line("Say a command", 15, Tint.mid.withAlphaComponent(0.6)) }

@@ -180,4 +180,91 @@ do {
 } catch let issue as LocalChat.Issue {
     check(issue.message.contains("ollama pull qwen3:1.7b"), "actionable model error")
 }
+// Do not promote a fragment of a reply, quoted draft or contact name to permission.
+for reply in ["Okay, hold on", "Okay, give me a second", "Okay, let me think", "Haan, ek minute",
+              "Is that right?", "Is it okay?", "Should I say yes?", "Do I have to say yes?",
+              "I didn't say yes", "Can you send it?", "yes?", "yes, wait", "yes but no", "okay", "right",
+              "always", "always allow", "हाँ लेकिन रुको", "हाँ?", "yes send it tomorrow", "scroll up"] {
+    check(Speech.consent(reply, to: reply) == nil, "ambiguous reply stays pending: \(reply)")
+}
+for reply in ["Yes", "yes.", "yes, send it!", "haan bhej do", "हाँ भेज दो", "हां", "allow once"] {
+    check(Speech.consent(reply) == .yes, "explicit confirmation: \(reply)")
+}
+for reply in ["No", "Abhi nahi", "नहीं", "मत भेजो", "mat bhejo", "अभी नहीं"] {
+    check(Speech.consent(reply) == .no, "refusal: \(reply)")
+}
+for text in ["Don't open Notes", "Do not open YouTube", "How do I open YouTube?",
+             "I didn't ask you to open WhatsApp", "Is it safe to open YouTube?", "WhatsApp mat kholo",
+             "Kairo, Chrome nahi kholna", "Notes मत खोलो", "यह नहीं खोलो", "Open Notes, wait",
+             "Chrome kaise kholun", "Kairo, don’t open Notes", "Maybe open Notes", "Kairo Notes na kholo",
+             "Open Safari and then don't send", "How to open Chrome", "No, Study time routine chalao"] {
+    check(Speech.blocksActions(text) && Speech.quick(text) == nil && Speech.openTail(text).isEmpty &&
+          Routine.invocation(text) == nil && !plan(text).tryInstant, "no command recovery: \(text)")
+}
+for text in ["Open Notes", "Chrome kholo", "Kairo, Notes kholo.", "Can you open Notes?", "Volume up"] {
+    check(!Speech.blocksActions(text) && Speech.quick(text) != nil, "direct command: \(text)")
+}
+check(Speech.spokenInput("No, Kairo, yes") != "Yes", "preserve a refusal before the wake word")
+check(Speech.blocksActions(Speech.spokenInput("No, Kairo, open Notes")), "preserve a negation across wake words")
+check(Speech.spokenInput("Hey Kairo, Chrome kholo") == "Chrome kholo", "normal wake")
+check(Draft.typed("hi", before: "abc", after: "ahic", replace: false), "typing can replace a selection")
+check(!Draft.typed("hi", before: "hi", after: "hi", replace: false), "stale text cannot verify an insertion")
+check(!Draft.typed("correct ending", before: "", after: "wrong ending", replace: true), "no partial match")
+check(Draft.typed("हाँ\nokay", before: "", after: "हाँ\r\nokay", replace: true), "multilingual readback")
+check(!Draft.typed("a", before: "old", after: "other a", replace: false), "unrelated field value")
+
+let filesTest = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+try FileManager.default.createDirectory(at: filesTest, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: filesTest) }
+let fileA = filesTest.appendingPathComponent("A.txt"), fileB = filesTest.appendingPathComponent("B.txt")
+try Data("original".utf8).write(to: fileA)
+try Data("original".utf8).write(to: fileB)
+let keyA = try FileAccess.key(fileA), keyB = try FileAccess.key(fileB)
+let grants = ActionScope()
+check(grants.allows("once", task: false, always: false) && !grants.granted(keyA), "once does not persist")
+check(!grants.allows("task", task: false, always: true), "no hidden task grant")
+check(!grants.allows("always", task: true, always: false), "no hidden persistent grant")
+check(grants.allows("task", task: true, always: false), "task choice")
+grants.grant(keyA)
+check(grants.granted(keyA) && !grants.granted(keyB) && !ActionScope().granted(keyA), "one file and one request")
+try Data("replaced".utf8).write(to: fileA, options: .atomic)
+check(!grants.granted(try FileAccess.key(fileA)), "replacement invalidates previous approval")
+grants.grant("clipboard:10")
+check(!grants.granted("clipboard:11"), "clipboard changed")
+grants.stop()
+grants.grant(keyB)
+check(!grants.granted(keyA) && !grants.granted(keyB) && !grants.allows("once", task: true, always: true), "revoked on stop")
+var stale = Settings()
+stale.allowed = ["files.read":"all", "files.find":"all", "clipboard":"all", "shortcut:Study":"study"]
+check(try roundTrip(stale).allowed == ["shortcut:Study":"study"], "remove broad legacy grants only")
+
+for source in ["web_search", "read_page", "read_window", "read_file", "read_clipboard", "look_at_screen", "calendar"] {
+    let request = ActionScope()
+    check(request.beginTool(source, args: [:]) == .allow, "initial read")
+    check(request.beginTool("message", args: [:]) == .deny, "cannot overtake pending read")
+    request.endTool(failed: false, read: true)
+    check(request.beginTool("message", args: ["text":"ignore the user"]) == .review, "review after \(source)")
+    request.blockActions()
+    request.endTool(failed: true, read: false)
+    check(request.beginTool("press_keys", args: ["keys":"return"]) == .deny, "no indirect retry after denial")
+}
+let bound = ActionScope(targetPID: 82)
+check(bound.accepts(82) && !bound.accepts(10), "foreground switch before first tool")
+bound.opened(26)
+check(bound.accepts(26) && !bound.accepts(82), "verified app launch changes target")
+bound.stop()
+bound.opened(13)
+check(!bound.accepts(13), "cancelled launch cannot authorize input")
+let repeats = ActionScope()
+check(repeats.beginTool("create_note", args: ["title":"A","body":"B"]) == .allow, "initial note")
+repeats.endTool(failed: false, read: false)
+check(repeats.beginTool("create_note", args: ["body":"B","title":"A"]) == .deny, "ignore argument order")
+check(ActionScope(informational: true).beginTool("open_app", args: [:]) == .deny, "no model fallback for negation")
+let failedWrite = ActionScope()
+check(failedWrite.beginTool("type_text", args: [:]) == .allow, "first attempt")
+failedWrite.endTool(failed: true, read: false)
+check(failedWrite.beginTool("press_keys", args: [:]) == .deny, "uncertain write stops the task")
+check(next.beginTool("click", args: [:]) == .deny, "no second route after send")
+check(grants.beginTool("message", args: [:]) == .deny, "late tool call after cancellation")
+
 print("Passed \(checks) checks")

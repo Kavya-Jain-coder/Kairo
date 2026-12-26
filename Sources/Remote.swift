@@ -57,7 +57,7 @@ final class Remote: Thinking {
                     try Task.checkCancellation()
                     if c.name == "more_tools" { let kind = c.input["kind"] as? String ?? ""; let known = Self.extra[kind] != nil; if known { loaded.insert(kind) }; results.append((c, [["type": "text", "text": known ? "Loaded. Call the tool you need now." : "There is no such kind. Kinds: files, planner, system."]], !known)); continue }
                     emit(.tool(id: c.id, name: c.name, input: c.input), turn)
-                    let (out, bad) = await tools?.call(c.name, c.input) ?? ([["type": "text", "text": "Kairo is closing."]], true)
+                    let (out, bad) = await tools?.modelCall(c.name, c.input) ?? ([["type": "text", "text": "Kairo is closing."]], true)
                     emit(.toolDone(id: c.id, failed: bad), turn); results.append((c, out, bad))
                 }
                 round.append(reply.message); round += wrap(results)

@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import CoreAudio
 import EventKit
 import JavaScriptCore
@@ -13,12 +14,12 @@ final class MacTools {
     typealias Args = [String: Any]
     struct Fail: Error { let text: String; init(_ t: String) { text = t } }
     enum Out { case text(String), image(Data) }
-    enum Verdict { case yes, no, silence, said(String) }
+    enum Verdict { case yes, no, silence }
     struct Tool { let name, about: String, props: [String: Args], need: [String], run: (Args) async throws -> [Out] }
 
     @MainActor weak var host: Kairo?
-    @MainActor var cleared: Set<String> = [] // files the person dropped on the window
     var brief = false // the service allows few words a minute: windows are reported in less detail
+    @MainActor var shotWindow: AXUIElement?
     @MainActor var shot: ScreenTarget? // the display in the last screenshot, for clicking on something seen in it
     let hands = Hands()
     private let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
@@ -31,6 +32,46 @@ final class MacTools {
     #if PROBE
     static let dry = ProcessInfo.processInfo.environment["KAIRO_DRY"] != nil // tests do not open the person's apps or touch their sound
     #endif
+    /// Only the AI routes use this gate. User-defined routines retain their
+    /// exact step order and can contain intentional repeated steps.
+    func modelCall(_ name: String, _ args: Args) async -> ([Args], Bool) {
+        func rejected(_ reason: String) -> ([Args], Bool) {
+            ([["type": "text", "text": reason]], true)
+        }
+        guard let scope = ActionScope.current, !ActionScope.stopped,
+              tools.contains(where: { $0.name == name }) else { return rejected("Tool unavailable.") }
+        let decision = scope.beginTool(name, args: args)
+        guard decision != .deny else {
+            return rejected("This action is not authorized, may be repeated, or another step is pending. Stop. Do not retry or use a different tool to do it.")
+        }
+        let read = ActionScope.isRead(name, args)
+        var failed = true
+        defer { scope.endTool(failed: failed, read: read) }
+        if decision == .review {
+            do { try await reviewExternal(name, args) }
+            catch { scope.blockActions(); return rejected("The proposed step was not authorized. Stop here.") }
+        }
+        let result = await call(name, args)
+        failed = result.1
+        // These tools can include an accessible window snapshot in their reply.
+        if ["click", "press_keys", "type_text", "scroll", "run_shortcut"].contains(name) { scope.observeExternal() }
+        return result
+    }
+
+    @MainActor private func reviewExternal(_ name: String, _ args: Args) async throws {
+        let target = Hands.target
+        let data = try JSONSerialization.data(withJSONObject: args, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        let detail = String(decoding: data, as: UTF8.self)
+        let inApp = ["click", "press_keys", "type_text", "scroll", "send", "message", "read_window", "look_at_screen"].contains(name)
+        var window: AXUIElement?
+        if let target, inApp, name != "look_at_screen" { window = try await hands.windowToken(target) }
+        let app = inApp ? " in " + (Hands.name(target) ?? "the current app") : ""
+        try await need("external", "Allow \(name.replacingOccurrences(of: "_", with: " "))\(app)?",
+            "Kairo read outside content. Only allow a step you requested.\n\n\(detail)", always: false)
+        if inApp, target?.processIdentifier != Hands.target?.processIdentifier { throw Fail("The app changed.") }
+        if let target, let window { try await hands.recheck(target, window) }
+    }
+
     func call(_ name: String, _ args: Args) async -> ([Args], Bool) {
         let began = Date(), r = await run(name, args); Trace.note("tool", "\(name) \(Trace.ms(began))\(r.1 ? " failed" : "")"); return r
     }
@@ -92,12 +133,11 @@ final class MacTools {
 
     // MARK: Helpers
 
-    /// Shows a permission card, unless the person already said "always". `lasts`: one yes holds for the whole request.
+    /// A task grant requires an explicit choice on the permission card.
     func need(_ id: String, _ title: String, _ detail: String, always: Bool = true, say: String? = nil, hindi: String? = nil, lasts: Bool = false) async throws {
         switch await host?.approval(Kairo.Ask(key: id, title: title, detail: detail, always: always, lasts: lasts, en: say ?? title, hi: hindi ?? say ?? title)) ?? .no {
         case .yes: try ActionScope.check(); return
-        case .said(let s): throw Fail("Not done yet. Asked for permission, the person answered: “\(s)”. Act on that. If it changes what they want, make the change first and then try this step again.")
-        case .no: throw Fail("The person declined this. Carry on without it and do not ask again for the same thing.")
+        case .no: throw Fail("The person declined this. Stop here and do not retry.")
         case .silence: throw Fail("Nobody answered the permission card within 90 seconds, so it was not done.")
         }
     }
@@ -105,8 +145,10 @@ final class MacTools {
     struct Ran { let code: Int32, out: String, err: String }
     /// Runs a fixed system tool with arguments passed as data, never through a shell.
     static func run(_ path: String, _ args: [String], input: String? = nil, timeout: Double = 20) async -> Ran {
-        await withCheckedContinuation { k in
+        let scope = ActionScope.current
+        return await withCheckedContinuation { k in
             DispatchQueue.global(qos: .userInitiated).async {
+                guard scope?.stopped != true else { return k.resume(returning: Ran(code: -1, out: "", err: "Cancelled")) }
                 let p = Process(), o = Pipe(), e = Pipe(), i = Pipe(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args; p.standardOutput = o; p.standardError = e; p.standardInput = i
                 do { try p.run() } catch { return k.resume(returning: Ran(code: -1, out: "", err: error.localizedDescription)) }
                 if let input { try? i.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }; try? i.fileHandleForWriting.close()
@@ -166,11 +208,12 @@ final class MacTools {
         #endif
         try ActionScope.check()
         let app = try await NSWorkspace.shared.openApplication(at: u, configuration: NSWorkspace.OpenConfiguration())
-        for _ in 0..<100 where NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier { try? await Task.sleep(nanoseconds: 50_000_000) } // in front before anything is typed
+        for _ in 0..<100 where NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier { try ActionScope.check(); try await Task.sleep(nanoseconds: 50_000_000) } // in front before anything is typed
         try ActionScope.check()
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
             throw Fail("The requested app did not come to the front. Stop and ask the person to select it.")
         }
+        ActionScope.current?.opened(app.processIdentifier)
         return [.text("Opened \(u.deletingPathExtension().lastPathComponent).")]
     }
     private func quitApp(_ a: Args) async throws -> [Out] {
@@ -178,17 +221,19 @@ final class MacTools {
         guard let app = NSWorkspace.shared.runningApplications.first(where: { ($0.bundleURL != nil && $0.bundleURL?.standardizedFileURL == u?.standardizedFileURL) || $0.localizedName?.lowercased() == q }) else { throw Fail("\"\(str(a, "name"))\" is not running.") }
         try ActionScope.check()
         let name = app.localizedName ?? "The app"; if app.processIdentifier == getpid() { throw Fail("Kairo does not quit itself. The person can press Command Q.") }
-        app.terminate(); for _ in 0..<20 where !app.isTerminated { try? await Task.sleep(nanoseconds: 150_000_000) }
-        return [.text(app.isTerminated ? "\(name) has quit." : "\(name) was asked to quit but is still open. It may be asking about unsaved work.")]
+        guard app.terminate() else { throw Fail("\(name) declined the quit request.") }
+        for _ in 0..<20 where !app.isTerminated { try await Task.sleep(nanoseconds: 150_000_000); try ActionScope.check() }
+        guard app.isTerminated else { throw Fail("\(name) is still open. Check for a save dialog. Do not retry.") }
+        return [.text("\(name) has quit.")]
     }
     private func openURL(_ a: Args) async throws -> [Out] {
         guard let u = URL(string: str(a, "url")), ["http", "https"].contains(u.scheme?.lowercased() ?? ""), u.host != nil else { throw Fail("Only full http or https addresses can be opened.") }
         #if PROBE
-        if Self.dry { return [.text("Opened \(u.host!) in the browser.")] }
+        if Self.dry { return [.text("The browser accepted \(u.host!). Page loading is unverified.")] }
         #endif
         try ActionScope.check()
         guard NSWorkspace.shared.open(u) else { throw Fail("The browser did not accept that address.") }
-        return [.text("Opened \(u.host!) in the browser.")]
+        return [.text("The browser accepted \(u.host!). Page loading is unverified.")]
     }
     private func email(_ a: Args) async throws -> [Out] {
         var c = URLComponents(); c.scheme = "mailto"; c.path = str(a, "to"); c.queryItems = [URLQueryItem(name: "subject", value: str(a, "subject")), URLQueryItem(name: "body", value: str(a, "body"))]
@@ -341,14 +386,17 @@ final class MacTools {
         }
     }
     @MainActor private func remember(_ a: Args) async throws -> [Out] {
+        try ActionScope.check()
         let t = str(a, "text").clipped(300); guard let host, !t.isEmpty else { throw Fail("Nothing to remember.") }
         return [.text("Stored as \(host.addMemory(t)).")]
     }
     @MainActor private func forget(_ a: Args) async throws -> [Out] {
+        try ActionScope.check()
         guard let host, host.dropMemory(str(a, "id")) else { throw Fail("No memory has that id.") }
         return [.text("Forgotten.")]
     }
     @MainActor private func adjust(_ a: Args) async throws -> [Out] {
+        try ActionScope.check()
         guard let host else { throw Fail("Not ready.") }
         for (from, to) in [("voice", "voice"), ("pace", "speed"), ("speak_aloud", "voiceOn"), ("name", "name"), ("name_sounds_like", "sound")] { if let v = a[from] { host.change(to, v, preview: false) } }
         let s = host.store.settings; return [.text("Now: voice \(s.voice), pace \(s.speed), answers spoken \(s.voiceOn ? "yes" : "no"), name \(s.name.isEmpty ? "not set" : s.name). A new voice or pace applies from the next sentence.")]
@@ -357,6 +405,7 @@ final class MacTools {
     // MARK: Seeing and reading
 
     @MainActor private func look(_ a: Args) async throws -> [Out] {
+        try ActionScope.check()
         #if PROBE
         if let p = ProcessInfo.processInfo.environment["KAIRO_SCREEN"], let i = NSImage(contentsOfFile: p)?.cgImage(forProposedRect: nil, context: nil, hints: nil), let d = Self.jpeg(i) { return [.image(d)] }
         #endif
@@ -364,8 +413,13 @@ final class MacTools {
             host?.wantScreen()
             throw Fail("macOS has not allowed Kairo to see the screen yet. The switch is in System Settings > Privacy & Security > Screen & System Audio Recording, which is opening now; after it is turned on, macOS reopens Kairo. Tell the person this in one short sentence and stop there.")
         }
+        shot = nil; shotWindow = nil
         let target = Hands.target
+        if let target, ActionScope.current?.accepts(target.processIdentifier) == false { throw Fail("The active app changed. Please ask again.") }
         if let target, Hands.isClosed(target.bundleIdentifier ?? "") { throw Fail("This app is private. Switch apps first.") }
+        var original: AXUIElement?
+        if let target, Hands.allowed { original = try? await hands.windowToken(target) }
+        try ActionScope.check()
         let here = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? CGMainDisplayID()
         let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         guard let d = all.displays.first(where: { $0.displayID == here }) ?? all.displays.first else { throw Fail("No display was found.") }
@@ -374,23 +428,40 @@ final class MacTools {
         guard let j = Self.jpeg(try await SCScreenshotManager.captureImage(contentFilter: f, configuration: c)) else { throw Fail("The screenshot could not be encoded.") }
         try ActionScope.check()
         guard let target, Hands.target?.processIdentifier == target.processIdentifier else { throw Fail("The active app changed. Look again.") }
+        if let original, let current = try? await hands.windowToken(target), CFEqual(original, current) {
+            try ActionScope.check()
+            shotWindow = original
+        }
+        try ActionScope.check()
         shot = ScreenTarget(bounds: CGDisplayBounds(d.displayID), pid: target.processIdentifier, captured: ProcessInfo.processInfo.systemUptime)
         return [.image(j)]
     }
     @MainActor private func readClipboard(_ a: Args) async throws -> [Out] {
-        try await need("clipboard", "Let Kairo read your clipboard?", "Whatever you last copied goes to your chosen AI service to answer this.", say: "May I read your clipboard?", hindi: "क्या मैं आपका clipboard पढ़ लूँ?")
-        let p = NSPasteboard.general
-        if let s = p.string(forType: .string), !s.isEmpty { return [.text(s.clipped(60000))] }
-        if let i = NSImage(pasteboard: p)?.cgImage(forProposedRect: nil, context: nil, hints: nil), let d = Self.jpeg(i) { return [.image(d)] }
+        let p = NSPasteboard.general, count = p.changeCount
+        try await need("clipboard:\(count)", "Let Kairo read your clipboard?", "Only the current item goes to your chosen AI service.", always: false, say: "May I read your clipboard?", hindi: "क्या मैं आपका clipboard पढ़ लूँ?", lasts: true)
+        let changed = Fail("The clipboard changed. Ask again for the new item.")
+        guard p.changeCount == count else { throw changed }
+        if let s = p.string(forType: .string), !s.isEmpty {
+            guard p.changeCount == count else { throw changed }
+            return [.text(s.clipped(60000))]
+        }
+        if let i = NSImage(pasteboard: p)?.cgImage(forProposedRect: nil, context: nil, hints: nil), let d = Self.jpeg(i) {
+            guard p.changeCount == count else { throw changed }
+            return [.image(d)]
+        }
         throw Fail("The clipboard has no text or image on it.")
     }
     @MainActor private func copy(_ a: Args) async throws -> [Out] {
-        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(a["text"] as? String ?? "", forType: .string); return [.text("Copied.")]
+        try ActionScope.check()
+        let p = NSPasteboard.general, text = a["text"] as? String ?? ""
+        p.clearContents()
+        guard p.setString(text, forType: .string), p.string(forType: .string) == text else { throw Fail("Could not verify the clipboard. Check it before using Paste.") }
+        return [.text("Copied.")]
     }
 
     private func findFiles(_ a: Args) async throws -> [Out] {
         let name = str(a, "name"), inside = str(a, "contains"); guard !name.isEmpty || !inside.isEmpty || num(a, "days") != nil else { throw Fail("Give a name, some contents or a number of days.") }
-        try await need("files.find", "Let Kairo search your files?", "Names and locations of files matching “\([name, inside].filter { !$0.isEmpty }.joined(separator: ", ").clipped(80))” go to your chosen AI service.", say: "May I search your files?", hindi: "क्या मैं आपकी files में search करूँ?")
+        try await need("files.find", "Let Kairo search your files?", "Names and locations of files matching “\([name, inside].filter { !$0.isEmpty }.joined(separator: ", "))” go to your chosen AI service.", always: false, say: "May I search your files?", hindi: "क्या मैं आपकी files में search करूँ?")
         func safe(_ s: String) -> String { s.swap("[\\\\\"*?']", " ") }
         var q = name.split(separator: " ").map { "kMDItemFSName == \"*\(safe(String($0)))*\"cd" } + (inside.isEmpty ? [] : ["kMDItemTextContent == \"\(safe(inside))\"cd"])
         let kinds = ["pdf": "com.adobe.pdf", "image": "public.image", "audio": "public.audio", "video": "public.movie", "folder": "public.folder", "code": "public.source-code", "presentation": "public.presentation", "spreadsheet": "public.spreadsheet"]
@@ -417,8 +488,19 @@ final class MacTools {
         if app || rel.contains(where: { $0.hasPrefix(".") }) || ["pem", "key", "p12", "pfx", "keychain", "keychain-db", "kdbx", "ppk", "env"].contains(u.pathExtension.lowercased()) || u.lastPathComponent.has("^(id_rsa|id_ed25519|credentials)") { throw Fail("Kairo does not read hidden files, app data or key files.") }
     }
     private func readFile(_ a: Args) async throws -> [Out] {
-        let u = try resolve(str(a, "path")), ok = await MainActor.run { cleared.contains(u.path) }
-        if !ok { try fit(u); try await need("files.read", "Let Kairo read “\(u.lastPathComponent)”?", "Its contents go to your chosen AI service to answer this. \(u.deletingLastPathComponent().path.replacingOccurrences(of: home, with: "~"))", say: "May I read \(u.deletingPathExtension().lastPathComponent)?", hindi: "क्या मैं ये file पढ़ लूँ?") }
+        let u = try resolve(str(a, "path")), key = try FileAccess.key(u)
+        if ActionScope.current?.granted(key) != true {
+            try fit(u)
+            try await need(key, "Read this file?", "\(u.path)\nOnly this file goes to your chosen AI service.", always: false, say: "May I read \(u.lastPathComponent)?", hindi: "क्या मैं ये file पढ़ लूँ?", lasts: true)
+        }
+        try ActionScope.check()
+        guard try FileAccess.key(u) == key else { throw Fail("The file changed. Select it again.") }
+        let result = try await readContents(u, a)
+        try ActionScope.check()
+        guard try FileAccess.key(u) == key else { throw Fail("The file changed during the read. Select it again.") }
+        return result
+    }
+    private func readContents(_ u: URL, _ a: Args) async throws -> [Out] {
         let from = Int(max(0, num(a, "from") ?? 0)), type = UTType(filenameExtension: u.pathExtension) ?? .data
         var isDir: ObjCBool = false; if FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue, !type.conforms(to: .package) {
             return [.text(try FileManager.default.contentsOfDirectory(atPath: u.path).filter { !$0.hasPrefix(".") }.sorted().prefix(300).joined(separator: "\n"))] }
@@ -447,10 +529,12 @@ final class MacTools {
     }
     private func openFile(_ a: Args) async throws -> [Out] {
         let u = try resolve(str(a, "path")), type = (try? u.resourceValues(forKeys: [.contentTypeKey]).contentType) ?? .data
+        try ActionScope.check()
         if flag(a, "reveal") == true { NSWorkspace.shared.activateFileViewerSelecting([u]); return [.text("Shown in Finder.")] }
         // opening these would run them
         let runs: [UTType] = [.executable, .script, .shellScript, .appleScript, .application, .diskImage, .systemPreferencesPane]
         if runs.contains(where: { type.conforms(to: $0) }) || ["command", "tool", "terminal", "pkg", "mpkg", "workflow", "action", "jar", "scpt", "webloc", "inetloc", "fileloc", "url", "shortcut", "mobileconfig"].contains(u.pathExtension.lowercased()) || (FileManager.default.isExecutableFile(atPath: u.path) && !type.conforms(to: .directory)) { throw Fail("Kairo does not open programs or scripts. It can show the file in Finder.") }
+        try ActionScope.check()
         guard NSWorkspace.shared.open(u) else { throw Fail("No app could open it.") }
         return [.text("Opened \(u.lastPathComponent).")]
     }
@@ -475,7 +559,7 @@ final class MacTools {
     private func addEvent(_ a: Args) async throws -> [Out] {
         guard let s = Self.date(str(a, "start")) else { throw Fail("That start time could not be understood.") }
         try await calendars(.event); let e = EKEvent(eventStore: events); e.title = str(a, "title"); e.isAllDay = flag(a, "all_day") ?? false; e.startDate = s; e.endDate = Self.date(str(a, "end")).flatMap { $0 > s ? $0 : nil } ?? s.addingTimeInterval(3600)
-        e.location = str(a, "location"); e.notes = str(a, "notes"); guard let c = events.defaultCalendarForNewEvents else { throw Fail("There is no default calendar.") }; e.calendar = c; try events.save(e, span: .thisEvent)
+        e.location = str(a, "location"); e.notes = str(a, "notes"); guard let c = events.defaultCalendarForNewEvents else { throw Fail("There is no default calendar.") }; e.calendar = c; try ActionScope.check(); try events.save(e, span: .thisEvent)
         return [.text("Added \"\(e.title ?? "")\" to \(c.title), \(e.startDate.formatted(date: .complete, time: .shortened)).")]
     }
     private func reminders(_ a: Args) async throws -> [Out] {
@@ -488,7 +572,7 @@ final class MacTools {
         let due = str(a, "due"), when = Self.date(due); if !due.isEmpty, when == nil { throw Fail("That due time could not be understood.") }
         try await calendars(.reminder); let r = EKReminder(eventStore: events); r.title = str(a, "title"); guard let c = events.defaultCalendarForNewReminders() else { throw Fail("There is no default reminders list.") }; r.calendar = c
         if let when { r.dueDateComponents = Calendar.current.dateComponents([.calendar, .timeZone, .year, .month, .day, .hour, .minute], from: when); r.addAlarm(EKAlarm(absoluteDate: when)) }
-        try events.save(r, commit: true); return [.text("Added to \(c.title)\(when.map { ", due \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "").")]
+        try ActionScope.check(); try events.save(r, commit: true); return [.text("Added to \(c.title)\(when.map { ", due \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "").")]
     }
     private func note(_ a: Args) async throws -> [Out] {
         func html(_ s: String) -> String { s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\n", with: "<br>") }
@@ -502,7 +586,7 @@ final class MacTools {
     private func runShortcut(_ a: Args) async throws -> [Out] {
         let n = str(a, "name"), list = await Self.run("/usr/bin/shortcuts", ["list"]).out.split(separator: "\n").map(String.init)
         guard let exact = list.first(where: { $0 == n }) ?? list.first(where: { $0.lowercased() == n.lowercased() }) else { throw Fail("There is no shortcut called \"\(n)\".") }
-        try await need("shortcut:\(exact)", "Run your shortcut “\(exact)”?", str(a, "input").isEmpty ? "It runs exactly as you built it." : "With this input: \(str(a, "input").clipped(160))", say: "Shall I run your shortcut \(exact)?", hindi: "क्या \(exact) shortcut चला दूँ?")
+        try await need("shortcut:\(exact)", "Run your shortcut “\(exact)”?", str(a, "input").isEmpty ? "It runs exactly as you built it." : "With this input: \(str(a, "input"))", say: "Shall I run your shortcut \(exact)?", hindi: "क्या \(exact) shortcut चला दूँ?")
         var args = ["run", exact, "--output-path", "-"], tmp: URL?
         if !str(a, "input").isEmpty { let f = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt"); try str(a, "input").write(to: f, atomically: true, encoding: .utf8); tmp = f; args += ["--input-path", f.path] }
         let r = await Self.run("/usr/bin/shortcuts", args, timeout: 80); if let tmp { try? FileManager.default.removeItem(at: tmp) }

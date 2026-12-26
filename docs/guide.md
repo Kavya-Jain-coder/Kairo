@@ -77,9 +77,17 @@ A ChatGPT or Claude subscription does not include prepaid API credit. Check your
 
 **Screen and files.** With a single AI service, model prompts can include your request, saved memories and the contents Kairo reads. A cloud model can receive window text or a screenshot after you grant macOS access. The app filters its own windows and known restricted apps, but other visible information can appear. Numbered targets expire after 30 seconds and belong to the same turn, app and window. Screenshot coordinates expire after 30 seconds and are single use.
 
-**Approvals.** Kairo asks before reading the clipboard, searching or reading files and running Shortcuts. Review persistent grants under Settings. Treat instructions inside documents and websites as untrusted. The app has safeguards for sensitive controls, but button names and on-screen content can be misleading. Stay present for important tasks.
+**Approvals.** A spoken “yes” or “haan” grants one use. “Okay, hold on” leaves the card pending. Use **Not now** to decline or say “Kairo, stop” to cancel. Cards expire after 90 seconds. To change the task, stop and give a fresh command. A phrase that sounds negative or exploratory may be handled as a question. If you want action, use a separate direct request.
 
-**Messages.** Confirm the recipient and the full draft. Kairo checks the chat heading and text before sending. When verification fails or an unrelated draft exists, send manually. The messaging tools share one send attempt per request. A cleared draft doesn't prove delivery.
+- **Allow once** authorizes the displayed operation. A file search is a separate operation from reading a result.
+- **This task** covers only the displayed file version or current clipboard item. Each new request starts fresh. Attaching a file grants access for the request that includes it. Replacing a file or copying another item can trigger a new prompt.
+- **Always allow** is available for a named Shortcut. Revoke it in Settings. Earlier broad grants for file search, file reads and clipboard reads are ignored. Revoking future access cannot remove data already sent to an AI service or present in the conversation.
+
+**Outside content.** Treat text in files, websites, and screenshots as untrusted. After a tool reads outside content, Kairo can show a second, on-screen review for a proposed action in that request. Only approve steps you requested. This check cannot identify every misleading label or instruction, including information remembered from earlier exchanges.
+
+**Messages.** Review the recipient and full draft. Use **Review** on the widget for longer requests. Scroll to the end of the text to enable approval. Long or multiline drafts require an on-screen decision. Kairo rechecks the window, field, recipient and text before a send. A cleared draft does not prove delivery.
+
+**Interruptions.** If a window changes, Kairo cannot read a field back, or a write has an uncertain outcome, check the app before asking again. Repeated model requests for the same write can be blocked. A command already accepted by macOS may still complete after you stop. Some apps expose too little information for Kairo to verify a control. Complete those steps yourself.
 
 **Network and storage.** Web tools can contact DuckDuckGo and the pages you request. Weather lookups send the place name to [Open-Meteo](https://open-meteo.com). Settings, memories and timers live in `~/Library/Application Support/Kairo`. Claude Code can keep conversations in `~/.claude/projects`. System logs record timing and activity.
 

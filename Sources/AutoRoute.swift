@@ -25,7 +25,7 @@ struct AutoRoute {
         text = input
         let words = Speech.bare(spoken).lowercased()
         let compound = words.has(#"\b(?:and then|then|phir|fir|uske baad|फिर|and|aur|और)\s+(?:open|close|type|send|click|search|play|check|read|find|set|write|save|create|copy|paste|summari[sz]e|go|switch|run|kholo|bhejo|likho|खोलो|भेजो)\b|\b(?:kholo|khol|karo|bhejo|खोलो)\s+(?:aur|and|phir|fir|और|फिर)\b"#)
-        tryInstant = !attached && !compound
+        tryInstant = !attached && !compound && !Speech.blocksActions(input)
         let followUp = continuingTask && words.has(#"^(?:continue|the other one|the (?:first|second|third) one|do it|try again|make it shorter|next one|go ahead|dusra wala|pehla wala|aage badho)$"#)
         destination = attached || deep || compound || followUp || Self.needsTools(words) ? .groq : .local
     }

@@ -65,7 +65,7 @@ final class MCPServer {
                         return
                     }
                     let (content, failed) = await ActionScope.$current.withValue(scope) {
-                        await self.tools.call(params["name"] as? String ?? "", params["arguments"] as? [String: Any] ?? [:])
+                        await self.tools.modelCall(params["name"] as? String ?? "", params["arguments"] as? [String: Any] ?? [:])
                     }
                     self.q.async { result(["content": content, "isError": failed] as [String: Any]) }
                 }

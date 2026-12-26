@@ -193,6 +193,12 @@ enum Speech {
         while let again = call.firstMatch(in: rest, range: NSRange(rest.startIndex..., in: rest)), again.range.location == 0, again.range.length > 0, let rr = Range(again.range, in: rest) { rest = String(rest[rr.upperBound...]) }
         return tidy(rest)
     }
+    static func spokenInput(_ transcript: String) -> String {
+        // A wake word cannot erase a refusal or turn a later quote into an answer.
+        guard let rest = afterWake(transcript, first: true) else { return tidy(transcript) }
+        if blocksActions(transcript) && !blocksActions(rest) { return tidy(transcript) }
+        return rest
+    }
     static func isNamed(_ s: String) -> Bool { anywhere.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
     static func tidy(_ s: String) -> String {
         let t = s.trimmed.swap("^[\\s,.!?:;-]+", ""); return t.prefix(1).uppercased() + t.dropFirst()
@@ -215,6 +221,7 @@ enum Speech {
 
     /// "Open WhatsApp", "WhatsApp kholo": the name, when the whole request is to open one thing.
     static func opens(_ s: String) -> String? {
+        guard !blocksActions(s) else { return nil }
         let t = bare(s)
         for p in ["^(?:open(?:s|ed)?|launch)\\s+(?:up\\s+)?(?:the\\s+|my\\s+|mera\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?$", "^(?:mera\\s+|meri\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?(?:\\s+ko)?\\s+(?:k(?:h)?ol(?:o|na|iye|do)?(?:\\s+(?:do|de|dena|dijiye|na))?|open\\s+(?:karo|kar\\s?do|kardo|kar|karna|kijiye|kar\\s+dena|kar\\s+dijiye))$"] {
             if let r = try? NSRegularExpression(pattern: p, options: .caseInsensitive), let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let g = Range(m.range(at: 1), in: t) {
@@ -272,30 +279,19 @@ enum Speech {
 
     enum Consent { case yes, no, always }
     private static func words(_ s: String) -> [String] { s.lowercased().replacingOccurrences(of: "['’]", with: "", options: .regularExpression).split { !$0.isLetter && !$0.isNumber }.map(String.init) }
-    private static func list(_ s: String) -> Set<String> { Set(s.split(separator: " ").map(String.init)) }
-    private static let agree = list("yes yeah yep yup yea sure ok okay okey ahead allow allowed confirm confirmed correct right send haan haa han ha hann hanji haanji ji bhej bhejo bhejdo bhejna kar karo kardo karna theek thik theekh teek sahi bilkul zaroor zarur jaroor jarur chalo हाँ हां हा जी ठीक भेज भेजो भेजना कर करो बिल्कुल ज़रूर सही")
-    private static let refuse = list("no nope nah nahi nahin nahiin nai nhi mat dont not cancel stop ruko ruk rehne rahne chhod chhodo chodo later baad never deny नहीं नही ना मत रुको रहने बाद")
-    private static let forever = list("always hamesha humesha hamesa har every हमेशा")
-    private static let small = list("please it that this thats its is ye yeh isko ise use usko unko hai he to toh ab now abhi jaldi yaar bhai kairo go do de dena dijiye dijie doon hi the a message msg one him her them na sir ko i you can may of course from on time baar wala thanks thank thankyou shukriya है को ये यह इसको इसे दो दे अब अभी ना तो")
-    /// The answer to a permission card, said out loud. It is a yes only when every word of it is a word of agreement,
-    /// a small word, or a word of the question itself: "haan, mummy ko bhej do". Anything else is nil and goes to Claude as it was said,
-    /// so that "neeche scroll karo" is never taken for "karo".
-    static func consent(_ s: String, to card: String = "") -> Consent? {
-        let w = words(s), own = Set(words(card)); guard !w.isEmpty, w.count <= 12 else { return nil }
-        if ["na", "naa", "ना"].contains(w.joined(separator: " ")) { return .no }
-        let no = w.contains(where: refuse.contains), ever = w.contains(where: { $0 != "har" && $0 != "every" && forever.contains($0) }) || w.contains("har") && w.contains("baar") || w.contains("every") && w.contains("time")
-        if w.allSatisfy({ agree.contains($0) || refuse.contains($0) || forever.contains($0) || small.contains($0) || own.contains($0) }) {
-            return no ? .no : ever ? .always : w.contains(where: agree.contains) ? .yes : nil
+    /// Never derive permission words from model output, contact names or a draft.
+    /// Speech may grant one use only. Other scopes require an explicit button.
+    static func consent(_ s: String, to _: String = "") -> Consent? {
+        let answer = s.lowercased().trimmed.swap("[.!।]$", "").swap("[,，]?\\s+", " ")
+        switch answer {
+        case "yes", "yes please", "yes send it", "yes send", "allow once", "confirm",
+             "haan", "han", "haan ji", "haan bhej do", "haan bhejdo", "haan kar do",
+             "हाँ", "हां", "हाँ भेज दो", "हां भेज दो": return .yes
+        case "no", "no thanks", "nope", "deny", "cancel", "not now", "don't", "don't send it",
+             "nahi", "nahin", "nhi", "na", "abhi nahi", "mat bhejo", "मत भेजो", "नहीं", "नही", "ना", "अभी नहीं": return .no
+        default: return nil
         }
-        // Not word for word, but plainly an answer: short, it opens or closes with a clear yes or no, and it asks for nothing else.
-        // ("Arre haan", "bhai nahi".) A clear yes in the middle of other talk is not one.
-        guard w.count <= 8, !w.contains(where: other.contains) else { return nil }
-        let ends = Set(w.prefix(2) + w.suffix(2))
-        if no { return ends.contains(where: refuse.contains) && !w.contains(where: sure.contains) ? .no : nil }
-        return ends.contains(where: sure.contains) ? (ever ? .always : .yes) : nil
     }
-    private static let sure = list("yes yeah yep yup haan haa han hann hanji haanji ji ok okay sure bilkul zaroor zarur jaroor theek thik sahi correct हाँ हां जी ठीक")
-    private static let other = list("lekin magar but instead jagah badlo badal change likho likh add jodo hatao remove delete pehle first wait ruko scroll kholo khol open search type dikhao padho batao kya kyun kaise kaun kab kahan what why how who which where when aur and then phir tab window volume bhejo bhej bhejdo bhejna send")
     /// Is this only the end of Kairo's own question, picked up by the microphone?
     static func echoes(_ s: String, _ question: String) -> Bool { let a = words(s), b = words(question); return !a.isEmpty && a.count < b.count && Array(b.suffix(a.count)) == a }
 }

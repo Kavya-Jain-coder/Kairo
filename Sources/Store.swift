@@ -14,6 +14,8 @@ struct Settings: Codable {
         func get<T: Decodable>(_ k: CodingKeys, _ v: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? v }
         name = get(.name, name); sound = get(.sound, sound); voice = get(.voice, voice); speed = get(.speed, speed)
         voiceOn = get(.voiceOn, voiceOn); deep = get(.deep, deep); wake = get(.wake, wake); follow = get(.follow, follow); allowed = get(.allowed, allowed); service = get(.service, service)
+        // Old versions stored device-wide permission for every file or clipboard.
+        for key in ["files.read", "files.find", "clipboard"] { allowed[key] = nil }
         routines = get(.routines, [])
         automatic = get(.automatic, false) && canSwitch
         widget = get(.widget, widget); if !c.contains(.widget) { wake = true } // the floating icon is meant to be spoken to; both can be turned off

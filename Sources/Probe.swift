@@ -60,7 +60,7 @@ import WebKit
         case "hear": Task { @MainActor in if await until(40, { (log.last { $0["t"] as? String == "state" }?["s"] as? String) == "listening" }) { try? await Task.sleep(nanoseconds: 300_000_000); say("[answering \((v as! NSString).lastPathComponent)]"); j.ears.speak(load(v as! String)) } }
         case "card": let a = v as! [String], r = await j.approval(.init(key: "confirm", title: a[0], detail: a[1], always: false, en: a[2], hi: a[3])); say("CARD → \(r)")
         case "cardalways": let a = v as! [String], r = await j.approval(.init(key: a[0], title: a[1], detail: "", en: a[1], hi: a[1])); say("CARD → \(r)")
-        case "screen": j.tools.shot = ScreenTarget(bounds: NSScreen.screens[0].frame, pid: getpid(), captured: ProcessInfo.processInfo.systemUptime) // as if a screenshot had been taken, so that clicks by position can be tried
+        case "screen": j.tools.shotWindow = try? await j.tools.hands.windowToken(.current); j.tools.shot = ScreenTarget(bounds: NSScreen.screens[0].frame, pid: getpid(), captured: ProcessInfo.processInfo.systemUptime) // as if a screenshot had been taken, so that clicks by position can be tried
         case "heard": say(">>> (spoken) \(v)"); let n = log.count; j.ask(v as! String, spoken: true); _ = await until(s["max"] as? Double ?? 8) { seen("end", since: n) }; say("SAY  \(text("say"))")
         case "panel": await BrainPanel.pictures(v as! String); say("[panel pictures]")
         case "ears": say(j.ears.report)

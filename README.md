@@ -50,6 +50,12 @@ Kairo may ask for access on first launch. **You can skip these prompts for the f
 > [!IMPORTANT]
 > **Wake on “Kairo”** is on by default. Turn it off in Kairo Settings for push-to-talk. When using cloud AI, requests and tool results can include window text, files or screenshots. Close sensitive windows before asking about your screen. Review the recipient and message before approving a send. [Read about privacy and controls](docs/guide.md#privacy-and-controls).
 
+### Approving a request
+
+Say **“yes”** or **“haan”** to allow one use, or **“no”** or **“abhi nahi”** to decline. If you hesitate, the card stays open. Say **“Kairo, stop”** to cancel and give a corrected instruction. For long messages, choose **Review** on the widget and scroll through the entire draft.
+
+**This task** lets Kairo continue reading the displayed file version or clipboard item until the request ends. After Kairo reads outside content, check any proposed next action against what you asked for. [See permission and verification details](docs/guide.md#privacy-and-controls).
+
 ## Your first command
 
 1. Right-click the floating icon and select **Open Kairo**. You can also choose **Show Kairo** from the menu bar.

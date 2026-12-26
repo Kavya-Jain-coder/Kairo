@@ -119,8 +119,18 @@ extension Speech {
     private static let clock: String = "(?:abhi\\s+)?(?:time|samay|waqt|taim|tame)\\s+(?:kya|kitna)\\s+(?:hua|ho raha|ho gaya|hai)(?:\\s+hai)?|(?:abhi\\s+)?kitne\\s+baj(?:e|ey)\\s+(?:hain|hai|hue|ho gaye)(?:\\s+hain)?|what(?:'s| is)\\s+the\\s+time(?:\\s+(?:now|right now))?|what\\s+time\\s+is\\s+it(?:\\s+(?:now|right now))?|time\\s+(?:batao|bata ?do|kya hai)|tell\\s+me\\s+the\\s+time"
     private static let day: String = "aaj\\s+(?:ki\\s+)?(?:kya\\s+)?(?:date|tareekh|tarikh|taareekh)(?:\\s+kya)?(?:\\s+hai)?|aaj\\s+(?:kaun\\s*sa|konsa|kya)\\s+din\\s+hai|what(?:'s| is)\\s+(?:the\\s+|today's\\s+)?(?:date|day)(?:\\s+today)?|what\\s+day\\s+is\\s+it(?:\\s+today)?|(?:aaj\\s+ki\\s+)?(?:date|tareekh)\\s+(?:batao|bata ?do)"
 
+    /// Check the original sentence before wake-word or politeness removal.
+    /// Explanations and negations must never become commands by dropping their prefix.
+    static func blocksActions(_ raw: String) -> Bool {
+        let s = raw.lowercased().swap("['’‘]", "").swap("[^\\p{L}\\p{M}\\p{N}]+", " ").trimmed
+        if s.has(#"\b(?:dont|don t|not|no|never|didnt|didn t|wont|wouldnt|shouldnt|cannot|cant|mustnt|mat|nahi+n?|nhi|nai|nahin|na karo|na khol\w*|na bhej\w*|नहीं|नही|मत|ना|रुको|ruko|rehne do|rahne do|hold on|wait|maybe|perhaps|shayad|शायद)\b"#) { return true }
+        if s.has(#"\b(?:how (?:do|can|would|should|to|could)|should i|can i|could i|is it (?:safe|ok|okay|possible|right)|what if|what happens|did i|did you|i said|i asked|kaise|कैसे|क्या होगा|kya hoga|suppose|for example)\b"#) { return true }
+        return raw.contains("?") && s.has(#"\b(?:open|close|quit|launch|send|click|press|delete|paste|type|submit|khol\w*|bhej\w*|खोलो|भेजो)\b"#) && !s.has(#"^(?:kairo )?(?:can|could|would|will) you "#)
+    }
+
     /// Small commands that are done on the spot. nil: this needs thinking.
     static func quick(_ s: String) -> Quick? {
+        guard !blocksActions(s) else { return nil }
         let b = bare(s), t = plain(s); guard !t.isEmpty, t.count <= 140 else { return nil }
         if t.has("^\(acks)$") { return .nothing }
         if t.count < 60 {
@@ -133,14 +143,10 @@ extension Speech {
         if let n = closes(b) { return .close(n) }
         return nil
     }
-    /// "… WhatsApp kholo" after words that were not understood: the names that may have been meant, longest first.
+    /// Compatibility for parser clients. Never interpret just the tail of a sentence.
     static func openTail(_ s: String) -> [String] {
-        let w = plain(s).split(separator: " ").map(String.init); guard w.count >= 2, w.count <= 9 else { return [] }
-        let heavy: Set<String> = ["aur", "and", "phir", "then", "likho", "likh", "type", "bhejo", "bhej", "send", "message", "msg", "search", "mein", "me", "par", "pe", "in", "on", "ki", "ka", "ke", "chat", "tab", "window", "file", "folder", "link", "page", "video", "gaana", "song", "profile", "account"]
-        var names: [[String]] = []
-        if let v = w.lastIndex(where: { $0.has("^(?:kholo|khol|kholna|kholiye)$") }), v >= 1, v >= w.count - 2 { var end = v; if end > 1, w[end - 1] == "ko" { end -= 1 }; for n in [3, 2, 1] where end - n >= 0 { names.append(Array(w[(end - n)..<end])) } }
-        else if let v = w.lastIndex(of: "open"), v < w.count - 1, w.count - 1 - v <= 3 { names.append(Array(w[(v + 1)...])) }
-        return names.filter { n in !n.contains(where: heavy.contains) }.map { $0.joined(separator: " ") }
+        if case .open(let name)? = quick(s) { return [name] }
+        return []
     }
     /// The sentence is a whole command already, so there is no need to wait and see whether more is coming.
     static func complete(_ s: String) -> Bool {

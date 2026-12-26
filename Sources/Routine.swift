@@ -20,6 +20,7 @@ struct Routine: Codable, Equatable {
     }
 
     static func invocation(_ text: String) -> String? {
+        guard !Speech.blocksActions(text) else { return nil }
         let s = normalize(Speech.afterWake(text, first: true) ?? text)
         for start in ["run routine ", "start routine ", "routine chalao ", "रूटीन चलाओ "] where s.hasPrefix(start) {
             return String(s.dropFirst(start.count))

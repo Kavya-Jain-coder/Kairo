@@ -73,11 +73,13 @@ final class Hands {
         try ActionScope.check()
         guard Self.allowed else { throw Fail("") }
         guard let t = Self.target, !t.isTerminated else { throw Fail("No app is open to work in. Open one first.") }
+        guard ActionScope.current?.accepts(t.processIdentifier) != false else { throw Fail("The active app changed. Select the intended app and ask again.") }
         let id = t.bundleIdentifier ?? "", name = Self.name(t) ?? "That app"
         if Self.isClosed(id) { throw Fail("\(name) is off limits: Kairo never types, clicks or reads in terminals, system settings, automation tools or password managers. Tell the person this step is theirs.") }
         if NSApp.isActive { NSApp.yieldActivation(to: t); t.activate() }
         for _ in 0..<25 where NSWorkspace.shared.frontmostApplication?.processIdentifier != t.processIdentifier { try? await Task.sleep(nanoseconds: 40_000_000) }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == t.processIdentifier else { throw Fail("\(name) could not be brought to the front.") }
+        try ActionScope.check()
         return t
     }
     private func still(_ p: pid_t) -> Bool {
@@ -141,6 +143,21 @@ final class Hands {
         if r == .success, let v, CFGetTypeID(v) == AXUIElementGetTypeID() { return (v as! AXUIElement) }
         if r == .cannotComplete { return nil } // the app is not answering just now: asking twice more would only wait twice more
         return Self.element(e, kAXMainWindowAttribute) ?? (Self.get(e, kAXWindowsAttribute) as? [AXUIElement])?.first
+    }
+
+    func windowToken(_ a: NSRunningApplication) async throws -> AXUIElement {
+        try await work { [self] in
+            guard let w = window(app(a)) else { throw Fail("Could not verify the active window. Select it and ask again.") }
+            return w
+        }
+    }
+    @MainActor func recheck(_ a: NSRunningApplication, _ expected: AXUIElement) async throws {
+        let active = try await front()
+        guard active.processIdentifier == a.processIdentifier,
+              CFEqual(try await windowToken(a), expected) else {
+            throw Fail("The app or window changed. Check it before asking again.")
+        }
+        try ActionScope.check()
     }
 
     private func focused(_ top: AXUIElement) -> AXUIElement? {
@@ -300,13 +317,17 @@ final class Hands {
 
     // MARK: Where the keyboard is
 
+    private static func rawValue(_ e: AXUIElement) -> String? {
+        let v = get(e, kAXValueAttribute)
+        return (v as? String) ?? (v as? NSAttributedString)?.string
+    }
     struct Focus { let element: AXUIElement; let role, name, value: String, editable, secret, search, terminal: Bool }
     func focus(_ a: NSRunningApplication) async throws -> Focus? {
         try await work { [self] in
             guard let e = focused(app(a)), let n = Self.node(e) else { return nil }
             let label = [n.title, n.about, n.hint, n.help].filter { !$0.isEmpty }.joined(separator: " "); var room: DarwinBoolean = false
             let can = Self.fields.contains(n.role) || (AXUIElementIsAttributeSettable(e, kAXSelectedTextAttribute as CFString, &room) == .success && room.boolValue) || Self.text(e, "AXDOMRole") == "textbox"
-            return Focus(element: e, role: n.role, name: label.flat.clipped(80), value: n.sub == "AXSecureTextField" ? "" : n.value, editable: can, secret: n.sub == "AXSecureTextField", search: n.sub == "AXSearchField" || n.role == "AXSearchField" || label.has("\\b(?:search|find|filter)\\b|address and search bar|address bar|खोज"), terminal: label.has("\\bterminal\\b"))
+            return Focus(element: e, role: n.role, name: label.flat.clipped(80), value: n.sub == "AXSecureTextField" ? "" : (Self.rawValue(e) ?? n.value), editable: can, secret: n.sub == "AXSecureTextField", search: n.sub == "AXSearchField" || n.role == "AXSearchField" || label.has("\\b(?:search|find|filter)\\b|address and search bar|address bar|खोज"), terminal: label.has("\\bterminal\\b"))
         }
     }
 
@@ -331,13 +352,30 @@ final class Hands {
                 if i.editable { _ = Self.main { AXUIElementSetAttributeValue(i.el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }; Thread.sleep(forTimeInterval: 0.12); if (Self.get(i.el, kAXFocusedAttribute) as? Bool) == true { return } }
                 else {
                     let r = Self.main { AXUIElementPerformAction(i.el, kAXPressAction as CFString) }
-                    if r == .success || r == .cannotComplete { return } // the second means it is busy with the press, for example showing a dialog
+                    if r == .success { return }
+                    guard r == .actionUnsupported else { throw Fail("The press could not be verified. Check the app. Do not retry.") }
                 }
                 if Self.lines.contains(i.role), AXUIElementSetAttributeValue(i.el, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success, (Self.get(i.el, kAXSelectedAttribute) as? Bool) == true { return }
             }
             guard let n = Self.node(i.el), n.frame.width > 1 else { throw Fail("That item is no longer there. Call read_window again.") }
-            try mouse(CGPoint(x: n.frame.midX, y: n.frame.midY), a, how)
+            let point = CGPoint(x: n.frame.midX, y: n.frame.midY)
+            guard let current = window(app(a)), CFEqual(current, lastWindow),
+                  ownsPoint(point, element: i.el) else { throw Fail("The control moved or is covered. Nothing clicked.") }
+            try mouse(point, a, how)
         }
+    }
+    private func ownsPoint(_ point: CGPoint, element: AXUIElement) -> Bool {
+        #if PROBE
+        if Self.selfTest { return true }
+        #endif
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success else { return false }
+        for _ in 0..<8 {
+            guard let current = hit else { return false }
+            if CFEqual(current, element) { return true }
+            hit = Self.element(current, kAXParentAttribute)
+        }
+        return false
     }
     /// What is under a point, so that it can be judged before it is clicked.
     func under(_ p: CGPoint, _ a: NSRunningApplication) async throws -> String {
@@ -348,7 +386,10 @@ final class Hands {
             var e: AXUIElement?; guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &e) == .success, let e else { return "" }
             var o: pid_t = 0; AXUIElementGetPid(e, &o); if o == getpid(), !Self.selfTest { throw Fail("Kairo's own window is there. It does not click on itself.") }
             guard o == a.processIdentifier else { throw Fail("That point belongs to a different app. Look again.") }
+            guard let containing = Self.element(e, kAXWindowAttribute),
+                  let current = self.window(self.app(a)), CFEqual(current, containing) else { throw Fail("This point is outside the active window.") }
             var at: AXUIElement? = e; for _ in 0..<4 { guard let x = at, let n = Self.node(x) else { break }; if n.sub == "AXSecureTextField" { throw Fail("That is a password field. Kairo leaves those to the person.") }
+                if ["AXWindow", "AXApplication", "AXWebArea", "AXScrollArea"].contains(n.role) { break }
                 if let s = [n.title, n.about, n.role == "AXStaticText" ? n.value : ""].first(where: { !$0.isEmpty }) { return s.flat }; at = Self.element(x, kAXParentAttribute) }
             return ""
         }
@@ -370,11 +411,12 @@ final class Hands {
     func scroll(_ way: String, _ pages: Double, _ a: NSRunningApplication) async throws {
         try await work { [self] in
             guard still(a.processIdentifier) else { throw Fail("The person switched to another app.") }
-            let f = window(app(a)).flatMap(Self.node)?.frame ?? .zero, m = CGEvent(source: nil)?.location ?? .zero, at = f.contains(m) || f.isEmpty ? m : CGPoint(x: f.midX, y: f.midY)
+            guard let original = window(app(a)) else { throw Fail("No active window to scroll.") }
+            let f = Self.node(original)?.frame ?? .zero, m = CGEvent(source: nil)?.location ?? .zero, at = f.contains(m) || f.isEmpty ? m : CGPoint(x: f.midX, y: f.midY)
             let far = way == "top" || way == "bottom", sign: Int32 = way == "up" || way == "top" ? 1 : -1, steps = far ? 60 : max(1, Int(pages * 12)), tall = Int32(max(300, f.height) / 14)
             for i in 0..<steps {
-                guard still(a.processIdentifier) else { throw Fail("Scrolling stopped.") }
-                guard let e = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: .pixel, wheelCount: 1, wheel1: sign * (far ? 4000 : max(6, tall)), wheel2: 0, wheel3: 0) else { return }
+                guard still(a.processIdentifier), let current = window(app(a)), CFEqual(original, current) else { throw Fail("Scrolling stopped. The target changed.") }
+                guard let e = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: .pixel, wheelCount: 1, wheel1: sign * (far ? 4000 : max(6, tall)), wheel2: 0, wheel3: 0) else { throw Fail("Could not create a scroll event.") }
                 e.location = at; e.flags = []; post(e); Thread.sleep(forTimeInterval: far ? 0.012 : 0.010 + 0.0006 * Double(i)) // glides to a stop
             }
         }
@@ -385,29 +427,60 @@ final class Hands {
     @MainActor func resetDraft() { typed = "" }
 
     /// Types text where the keyboard is, and says what the field holds afterwards.
-    @MainActor func type(_ text: String, _ a: NSRunningApplication, replace: Bool) async throws -> String {
-        let id = a.bundleIdentifier ?? ""
+    @MainActor func type(_ text: String, _ a: NSRunningApplication, replace: Bool, expected: AXUIElement? = nil) async throws -> String {
+        let id = a.bundleIdentifier ?? "", original = try await windowToken(a)
         for i in 0..<40 { let f = try await focus(a); if f?.editable == true || f != nil && i >= 12 || halted { break }; try? await Task.sleep(nanoseconds: 80_000_000) } // a busy app takes a moment to say where its cursor is
         guard let f = try await focus(a) else { throw Fail("It is not clear where the keyboard is in this window, so nothing was typed. Click a text field first.") }
         if f.secret || (IsSecureEventInputEnabled() && !f.editable) { throw Fail("The keyboard is in a password field. Kairo never types there.") }
         if f.terminal { throw Fail("The keyboard is in a terminal. Kairo never types there.") }
         guard f.editable else { throw Fail("No text field has the keyboard (it is on \(f.role.isEmpty ? "nothing" : "“\(f.name.isEmpty ? f.role : f.name)”")), so nothing was typed. Click the field first.") }
-        if replace, !f.value.isEmpty { try await keys("cmd+a", 1, a) }
+        if let expected, !CFEqual(expected, f.element) { throw Fail("The field changed. Nothing typed.") }
+        if replace, !f.value.isEmpty { try await keys("cmd+a", 1, a, inWindow: original, field: f) }
         let soft = Self.isChat(id) || Self.isBrowser(id) // there, Return on its own would send
         let done: Int = try await work { [self] in
             let src = CGEventSource(stateID: .privateState); var n = 0, buf: [UniChar] = []
-            func flush() { guard !buf.isEmpty else { return }; for down in [true, false] { if let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down) { e.flags = []; e.keyboardSetUnicodeString(stringLength: buf.count, unicodeString: buf); post(e) } }; n += buf.count; buf = []; Thread.sleep(forTimeInterval: 0.009) }
-            for c in text.replacingOccurrences(of: "\r\n", with: "\n") {
-                if halted || !still(a.processIdentifier) { break }
-                if c == "\n" { flush(); key(CGKeyCode(kVK_Return), soft ? .maskShift : [], src); n += 1; continue }
-                let u = Array(String(c).utf16); if buf.count + u.count > 16 { flush() }; buf += u
+            let top = app(a)
+            func verify() throws {
+                guard still(a.processIdentifier), let w = window(top), CFEqual(w, original),
+                      let active = focused(top), CFEqual(active, f.element), !halted else {
+                    throw Fail("The typing target changed. Text may be incomplete. Check the field and do not retry.")
+                }
             }
-            if !halted, still(a.processIdentifier) { flush() }; return n
+            func flush() throws {
+                guard !buf.isEmpty else { return }
+                try verify()
+                for down in [true, false] {
+                    guard let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down) else { throw Fail("Typing interrupted. Check the field.") }
+                    e.flags = []
+                    e.keyboardSetUnicodeString(stringLength: buf.count, unicodeString: buf)
+                    post(e)
+                }
+                n += buf.count; buf = []
+                Thread.sleep(forTimeInterval: 0.009)
+            }
+            for c in text.replacingOccurrences(of: "\r\n", with: "\n") {
+                if c == "\n" {
+                    try flush(); try verify()
+                    try key(CGKeyCode(kVK_Return), soft ? .maskShift : [], src)
+                    n += 1; continue
+                }
+                let u = Array(String(c).utf16)
+                if buf.count + u.count > 16 { try flush() }
+                buf += u
+            }
+            try flush()
+            return n
         }
-        try? await Task.sleep(nanoseconds: 180_000_000); let now = try await focus(a)?.value ?? ""
-        try ActionScope.check(); typed = text; if done < text.utf16.count { throw Fail("Typing stopped after \(done) characters because \(halted ? "the person said stop" : "another app came to the front").") }
-        let tail = String(text.flat.suffix(24)); if now.flat.contains(tail), !replace || now.flat.count <= text.flat.count + 2 { return "Typed. The field now reads: “\(now.flat.suffix(600))”" }
-        return now.isEmpty ? "Typed, but this app does not let its text be read back, so check it with look_at_screen if it matters." : "Typed, but the field reads “\(now.flat.suffix(400))”. Check whether that is right."
+        try await Task.sleep(nanoseconds: 180_000_000)
+        try ActionScope.check()
+        guard done > 0, let now = try await focus(a), CFEqual(f.element, now.element),
+              !now.secret, now.editable, !now.terminal,
+              Draft.typed(text, before: f.value, after: now.value, replace: replace) else {
+            throw Fail("Typing was attempted but could not be verified. Check the field. Do not type again or press Return.")
+        }
+        try ActionScope.check()
+        typed = text
+        return "Verified the typed text in the field."
     }
 
     private static let named: [String: Int] = ["return": kVK_Return, "enter": kVK_Return, "tab": kVK_Tab, "space": kVK_Space, "escape": kVK_Escape, "esc": kVK_Escape, "delete": kVK_Delete, "backspace": kVK_Delete, "forwarddelete": kVK_ForwardDelete, "up": kVK_UpArrow, "down": kVK_DownArrow, "left": kVK_LeftArrow, "right": kVK_RightArrow, "home": kVK_Home, "end": kVK_End, "pageup": kVK_PageUp, "pagedown": kVK_PageDown, "f1": kVK_F1, "f2": kVK_F2, "f3": kVK_F3, "f4": kVK_F4, "f5": kVK_F5, "f6": kVK_F6, "f11": kVK_F11, "f12": kVK_F12]
@@ -427,13 +500,35 @@ final class Hands {
         if c, k == "return" || k == "enter" { return .ask("send or submit") }; if c, sh, k == "d" { return .ask("send or bookmark") }; if c, k == "q" { return .ask("quit the app") }
         return .go
     }
-    func keys(_ s: String, _ times: Int, _ a: NSRunningApplication) async throws {
+    func keys(_ s: String, _ times: Int, _ a: NSRunningApplication, inWindow: AXUIElement? = nil, field: Focus? = nil) async throws {
         guard let (k, f) = Self.parse(s) else { throw Fail("“\(s)” is not a key or shortcut. Examples: return, escape, down, cmd+t, cmd+shift+n.") }
         guard let code = Self.named[k].map({ CGKeyCode($0) }) ?? Self.code(for: k) else { throw Fail("This keyboard has no “\(k)” key.") }
-        try await work { [self] in let src = CGEventSource(stateID: .privateState); for _ in 0..<min(50, max(1, times)) { guard !halted, still(a.processIdentifier) else { throw Fail("Stopped: another app came to the front.") }; key(code, f, src); Thread.sleep(forTimeInterval: 0.03) } }
-        try? await Task.sleep(nanoseconds: 120_000_000)
+        try await work { [self] in
+            let src = CGEventSource(stateID: .privateState), top = app(a)
+            guard let original = inWindow ?? window(top) else { throw Fail("Cannot verify the active window.") }
+            for _ in 0..<min(50, max(1, times)) {
+                guard still(a.processIdentifier), let w = window(top), CFEqual(w, original) else { throw Fail("The target window changed. Stopped.") }
+                if let field {
+                    guard let e = focused(top), CFEqual(e, field.element),
+                          !field.secret, !field.terminal, !field.editable || Self.rawValue(e) == field.value else {
+                        throw Fail("The focused field changed. Stopped.")
+                    }
+                }
+                guard still(a.processIdentifier) else { throw Fail("The target app changed. Stopped.") }
+                try key(code, f, src)
+                Thread.sleep(forTimeInterval: 0.03)
+            }
+        }
+        try await Task.sleep(nanoseconds: 120_000_000)
+        try ActionScope.check()
     }
-    private func key(_ c: CGKeyCode, _ f: CGEventFlags, _ src: CGEventSource?) { for down in [true, false] { if let e = CGEvent(keyboardEventSource: src, virtualKey: c, keyDown: down) { e.flags = f; post(e); Thread.sleep(forTimeInterval: 0.012) } } }
+    private func key(_ c: CGKeyCode, _ f: CGEventFlags, _ src: CGEventSource?) throws {
+        try ActionScope.check()
+        for down in [true, false] {
+            guard let e = CGEvent(keyboardEventSource: src, virtualKey: c, keyDown: down) else { throw Fail("Key press interrupted. Check the app.") }
+            e.flags = f; post(e); Thread.sleep(forTimeInterval: 0.012)
+        }
+    }
     /// The key that makes this character on the keyboard layout in use.
     private static func code(for c: String) -> CGKeyCode? {
         DispatchQueue.main.sync {

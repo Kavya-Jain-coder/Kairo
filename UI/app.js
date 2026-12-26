@@ -163,7 +163,31 @@ const H = {
   line(e) { capPlain(''); const keep = ex; ex = null; cap.text = ''; capAdd(e.text); ex = keep; if (!e.speaking) lightAll(); cap.text = ''; if (e.text && view === 'dossier' && e.alert) show('core'); },
   level(e) { Core.audio(e.l, e.b); },
   tele(e) { Core.gauges(e); $('#tele').replaceChildren(...e.rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)])); },
-  approve(e) { approval = e; $('#ap-title').textContent = e.title; $('#ap-detail').textContent = e.detail || ''; $('#approve [data-d=always]').hidden = !e.always; $('#approve').hidden = false; approval.at = performance.now(); if (!$('#input').value.trim()) $('#approve .go').focus(); setMode(state); },
+  approve(e) {
+    approval = e;
+    toggleSettings(false);
+    const detail = $('#ap-detail'), box = $('#approve');
+    $('#ap-title').textContent = e.title;
+    detail.textContent = e.detail || '';
+    $('#approve [data-d=always]').hidden = !e.always;
+    $('#approve [data-d=task]').hidden = !e.task;
+    box.hidden = false;
+    approval.at = performance.now();
+    detail.scrollTop = 0;
+    $('#ap-title').scrollTop = 0;
+    // Never focus a positive action. Require the full text to be reachable first.
+    const check = () => {
+      if (approval !== e) return;
+      const remaining = [detail, $('#ap-title')].some(p => p.scrollTop + p.clientHeight + 2 < p.scrollHeight);
+      for (const button of box.querySelectorAll('button:not([data-d=deny])')) button.disabled = remaining;
+      box.querySelector('.go').textContent = remaining ? 'Scroll to review' : 'Allow once';
+    };
+    detail.onscroll = $('#ap-title').onscroll = check;
+    check();
+    requestAnimationFrame(check);
+    if (!$('#input').value.trim()) detail.focus();
+    setMode(state);
+  },
   approveGone(e) { if (approval && approval.id === e.id) { approval = null; $('#approve').hidden = true; $('#input').focus(); setMode(state); } },
   timers(e) { timers = e.list; onTimers(); }, settings(e) { settings(e.settings); if (naming && S.name) { naming = false; setMode(state); if (!ex) tips(); } },
   notice(e) { feed('', e.text, e.bad ? 'bad' : ''); if (e.caption) { capPlain(e.text); if (e.bad) { setMode('error'); setTimeout(() => state === 'error' && setMode('idle'), 2600); } } },

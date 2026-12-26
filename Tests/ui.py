@@ -61,8 +61,30 @@ with sync_playwright() as pw:
         assert page.evaluate("events.at(-1).t") != "removeRoutine"
         page.locator("#routine-delete").click()
         assert page.evaluate("events.at(-1)") == {"t": "removeRoutine", "id": "Study time"}
+        draft = "Please review  this\n" + "test " * 790 + "\n<end-of-draft>"
+        page.evaluate("""draft => KairoUI.on({t:'approve',id:'one',title:'Send this to Riya?',detail:draft})""", draft)
+        detail = page.locator("#ap-detail")
+        once = page.locator("#approve .go")
+        assert detail.text_content() == draft and once.is_disabled()
+        assert not page.locator("[data-d=task]").is_visible()
+        assert not page.locator("[data-d=always]").is_visible()
+        assert detail.evaluate("p => p.scrollHeight > p.clientHeight && p.scrollWidth <= p.clientWidth")
+        page.wait_for_timeout(500)
+        page.keyboard.press("Enter")
+        assert not page.evaluate("events.some(e => e.t === 'approve')")
+        detail.evaluate("p => p.scrollTop = p.scrollHeight")
+        once.click()
+        assert page.evaluate("events.at(-1)") == {"t":"approve","id":"one","d":"once"}
+        page.evaluate("""() => {
+            KairoUI.on({t:'approveGone',id:'one'});
+            KairoUI.on({t:'approve',id:'two',title:'Read this file?',task:true,detail:'~/Homework.pdf'});
+            KairoUI.on({t:'approveGone',id:'one'});
+        }""")
+        page.wait_for_timeout(500)
+        page.locator("[data-d=task]").click()
+        assert page.evaluate("events.at(-1)") == {"t":"approve","id":"two","d":"task"}
         assert not errors, errors
         assert not page.evaluate("events.some(e => e.t === 'log')")
-        print(f"Passed AI switching and routine editor at {width} × {height}")
+        print(f"Passed approvals, AI switching and routine editor at {width} × {height}")
         page.close()
     browser.close()

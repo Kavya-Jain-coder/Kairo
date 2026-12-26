@@ -18,7 +18,7 @@ import UserNotifications
         scope.stop()
         localJob?.cancel()
         localJob = nil
-        tools.shot = nil
+        tools.shot = nil; tools.shotWindow = nil
         tools.hands.resetDraft()
     }
     private var localChat = LocalChat()
@@ -28,13 +28,18 @@ import UserNotifications
 
     struct Exchange { let q: String; var say = "", show = "", ms = 0, stopped = false }
     /// A question only the person can answer. `en` and `hi` are how it is asked out loud.
-    struct Ask { let key, title, detail: String; var always = true, lasts = false, en = "", hi = "" }
+    struct Ask {
+        let key, title, detail: String
+        var always = true, lasts = false, en = "", hi = ""
+        var manual: Bool { key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+    }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 
     private var listening = false, busy = false, spoken = false, clean = true, turn = 0, started = Date(), phase = ""
     private var history: [Exchange] = [], cards: [Card] = [], cardClock: DispatchWorkItem?
     private var hindi = false, followUp = false, half = ""                              // the language of this exchange; whether it began without "Kairo"; a word still arriving
-    private var held: Set<String> = [] /* a plain yes to "may I read your clipboard" and the like lasts until Kairo quits; "always" lasts for good */, recent: [(String, Date)] = [], locked = false, facing = "", did: [String] = [], watch: Timer?
+    private var attachedKeys: [URL: String] = [:]
+    private var recent: [(String, Date)] = [], locked = false, facing = "", did: [String] = [], watch: Timer?
     private var files: [URL] = [], told = "", later: String?, clocks: [String: DispatchSourceTimer] = [:]
     private var link: (Bool, String) = (true, "Connecting"), names: [String: Label] = [:]
     var greetAloud = false
@@ -65,7 +70,7 @@ import UserNotifications
             pushSettings()
         }
     }
-    func quit() { cancelWork(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
+    func quit() { cancelWork(); dismissCards(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
 
     // MARK: Conversation
 
@@ -75,14 +80,15 @@ import UserNotifications
         if files.isEmpty, s, Speech.quick(text) == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() } // "okay", "thank you": heard, and there is nothing to do
         let route = store.settings.automatic ? AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
             continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60) : nil
-        let routine = route?.explicit == true ? nil : Routine.invocation(text)
+        let informational = Speech.blocksActions(text)
+        let routine = informational || route?.explicit == true ? nil : Routine.invocation(text)
         let quick = files.isEmpty && routine == nil && route?.tryInstant != false ? tools.instant(text) : nil
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine"))")
-        stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope()
+        stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
         turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; half = ""
         hindi = Speech.isHindi(text) || hindi && text.split(separator: " ").count < 3; voice.hindi = hindi
         // Only a request that can use tools can authorize a later action in another app.
-        if route == nil || route?.destination == .groq || quick != nil || routine != nil {
+        if !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
             recent = recent.filter { $0.1.timeIntervalSinceNow > -600 }.suffix(3) + [(text, Date())]
         }
         facing = Hands.target?.bundleIdentifier ?? ""
@@ -149,7 +155,10 @@ import UserNotifications
         let about = auto ? "" : Prompt.about(name: store.settings.name, memory: store.memory)
         let news = about == told ? nil : about
         told = about
-        brain.ask(Prompt.message(text, spoken: spoken, loose: loose, files: files, about: news, front: Hands.name(Hands.target), did: auto ? [] : did), turn: turn)
+        for file in files { if let key = attachedKeys[file] { scope.grant(key) } }
+        attachedKeys.removeAll()
+        let request = scope.informational ? "Explain only. No actions or private reads are authorized.\n" + text : text
+        brain.ask(Prompt.message(request, spoken: spoken, loose: loose, files: files, about: news, front: Hands.name(Hands.target), did: auto ? [] : did), turn: turn)
         did = []
         files = []; showFiles()
     }
@@ -161,10 +170,10 @@ import UserNotifications
             let r = await job.run(); guard t == turn, busy, !ActionScope.stopped else { return }
             guard r.ok else {
                 ui(["t": "tool", "id": "now", "done": true, "text": "\(job.now) \(job.what) did not work", "error": true])
-                if store.settings.automatic { return finishLocal("I couldn't verify that command. I didn't retry it.", failed: true) }
-                return think(text, false)
+                return finishLocal("I couldn't verify that command. Check the app before trying again. I didn't retry it.", failed: true)
             }
             let s = hindi ? Roman.from(r.hi) : r.en
+            scope.stop()
             busy = false
             if !store.settings.automatic { did.append("“\(text)”: \(r.en)") }
             history[i].say = s; history[i].ms = Int(Date().timeIntervalSince(started) * 1000)
@@ -192,11 +201,13 @@ import UserNotifications
         switch e {
         case .say(let d): caption(d); if store.settings.voiceOn { voice.feed(d) }
         case .show(let d): history[i].show += d; ui(["t": "show", "d": d])
-        case .tool(let id, let name, let input): let l = Label(name, input); names[id] = l; ui(["t": "tool", "id": id, "label": l.now, "detail": l.what])
+        case .tool(let id, let name, let input):
+            if ["WebSearch", "WebFetch"].contains(name) { scope.observeExternal() }
+            let l = Label(name, input); names[id] = l; ui(["t": "tool", "id": id, "label": l.now, "detail": l.what])
         case .toolDone(let id, let failed): if let l = names[id] { ui(["t": "tool", "id": id, "done": true, "text": failed ? l.failed : l.done, "error": failed]) }
         case .done(let stopped, let trouble):
             if store.settings.automatic && localJob == nil && !stopped && trouble == nil { lastCloudReply = Date() }
-            scope.stop(); caption("", last: true); tools.hands.rest(); if history[i].say.trimmed.isEmpty, history[i].show.trimmed.isEmpty { clean = false } // it was not meant for Kairo
+            scope.stop(); tools.shot = nil; tools.shotWindow = nil; tools.hands.resetDraft(); caption("", last: true); tools.hands.rest(); if history[i].say.trimmed.isEmpty, history[i].show.trimmed.isEmpty { clean = false } // it was not meant for Kairo
             busy = false; dismissCards(); history[i].ms = Int(Date().timeIntervalSince(started) * 1000); history[i].stopped = stopped; if stopped || trouble != nil { clean = false }
             Trace.note("done", "model \(history[i].ms)ms\(stopped ? " stopped" : "")\(trouble != nil ? " trouble" : "")")
             if stopped { voice.stop() } else { voice.flush() }
@@ -246,7 +257,7 @@ import UserNotifications
     }
     func stop() { stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
     func hush() { stopListening(); voice.stop(); spoken = false; ui(["t": "quiet"]); refresh(); rest() }
-    func fresh() { stop(); tools.cleared.removeAll(); turn += 1; busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
+    func fresh() { stop(); attachedKeys.removeAll(); turn += 1; busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
 
     private func level(_ l: Float, _ b: [Float]) { ui(["t": "level", "l": Double(l), "b": b.map { (Double($0) * 100).rounded() / 100 }]) }
     private func refresh() {
@@ -275,7 +286,7 @@ import UserNotifications
         ears.listen(patience: patience, hints: hints, loose: followUp); if store.settings.voiceOn { voice.preload() }; brain.warm()
     }
     /// A permission card can be answered out loud: "yes", "haan bhej do", "nahi", or what should be different.
-    private func hearAnswer() { if locked { return }; listening = true; ears.speaking(nil); refresh(); voice.chime(.listen); ears.listen(patience: 12, hints: hints, deaf: 0.2) }
+    private func hearAnswer() { if locked || cards.isEmpty { return }; listening = true; ears.speaking(nil); refresh(); voice.chime(.listen); ears.listen(patience: 12, hints: hints, deaf: 0.2) }
     /// Waiting for its name. Never behind a locked screen: whoever is in the room then may not be the person.
     private var awaits: Bool { store.settings.wake && !locked }
     private func lock(_ on: Bool) { locked = on; if on { stop(); ears.stop() } else if !busy, !listening { rest() } }
@@ -285,15 +296,18 @@ import UserNotifications
         if let c = cards.first {
             refresh(); if awaits { ears.standby(hints: hints) }
             guard !s.isEmpty else { return } // the card stays up for a click
-            let q = [c.ask.en, Roman.from(c.ask.hi)]; if q.contains(where: { Speech.echoes(s, $0) }) { return hearAnswer() }
-            let a = Speech.consent(s, to: ([c.ask.title, c.ask.detail] + q).joined(separator: " ")); if a == nil, Speech.isHush(s) { return stop() }
-            if a == nil, let side = tools.instant(s, aside: true) {
-                ActionScope.$current.withValue(scope) {
-                    Task { _ = await side.run(); if !ActionScope.stopped { voice.chime(.done) } }
-                }
-                return // "scroll up" to check something first, leaving the question visible
+            if Speech.isHush(s) { return stop() }
+            let q = [c.ask.en, Roman.from(c.ask.hi)]
+            if q.contains(where: { Speech.echoes(s, $0) }) { return hearAnswer() }
+            let decision = Speech.consent(s)
+            if decision == .no { return answer(c.id, "deny") }
+            if decision == .yes && !c.ask.manual {
+                voice.chime(.heard)
+                return answer(c.id, "once")
             }
-            voice.chime(.heard); return answer(c.id, a == .yes ? "once" : a == .always ? "always" : a == .no ? "deny" : "said", s)
+            ui(["t": "notice", "text": c.ask.manual ? "Review the full request on screen." : "Still waiting. Say yes or no, or say stop to change the request."])
+            if !c.ask.manual { hearAnswer() }
+            return
         }
         if s.isEmpty { spoken = false; refresh(); return rest() }
         // After an answer the microphone stays open for a moment. What it picks up then is often not meant for Kairo at all.
@@ -310,25 +324,37 @@ import UserNotifications
 
     // MARK: Permission cards
 
-    private func granted(_ a: Ask) -> Bool { a.always && store.settings.allowed[a.key] != nil || (a.always || a.lasts) && held.contains(a.key) }
+    private func granted(_ a: Ask) -> Bool { a.always && store.settings.allowed[a.key] != nil || a.lasts && scope.granted(a.key) }
     func approval(_ a: Ask) async -> MacTools.Verdict {
         guard !locked, busy, !ActionScope.stopped else { return .no }
+        #if !PROBE
+        guard ActionScope.current === scope else { return .no }
+        #endif
         if granted(a) { return .yes }
         return await withCheckedContinuation { k in cards.append(Card(ask: a, done: k)); if cards.count == 1 { showCard() } }
+    }
+    private func render(_ c: Card) {
+        ui(["t": "approve", "id": c.id, "title": c.ask.title, "detail": c.ask.detail,
+            "always": c.ask.always, "task": c.ask.lasts, "manual": c.ask.manual])
     }
     private func showCard() {
         guard let c = cards.first else { return }
         if granted(c.ask) { return answer(c.id, "once") } // allowed a moment ago, on the card before it
         if !onScreen() { present() }
-        ui(["t": "approve", "id": c.id, "title": c.ask.title, "detail": c.ask.detail, "always": c.ask.always])
-        if !spoken { voice.chime(.listen) } else if store.settings.voiceOn { voice.say(hindi ? c.ask.hi : c.ask.en) } else { hearAnswer() } // asked out loud when the request was
+        render(c)
+        if c.ask.manual || !spoken { voice.chime(.listen) } else if store.settings.voiceOn { voice.say(hindi ? c.ask.hi : c.ask.en) } else { hearAnswer() } // asked out loud when the request was
         let w = DispatchWorkItem { [weak self] in self?.answer(c.id, "silence") }; cardClock = w; DispatchQueue.main.asyncAfter(deadline: .now() + 90, execute: w)
     }
-    func answer(_ id: String, _ d: String, _ words: String = "") {
+    func answer(_ id: String, _ d: String) {
         guard let c = cards.first, c.id == id else { return }; cards.removeFirst(); cardClock?.cancel(); ui(["t": "approveGone", "id": id])
         if listening { listening = false; ears.stop(); if awaits { ears.standby(hints: hints) } }; voice.stop(); if store.settings.voiceOn, busy { voice.begin() }
-        if d == "always", c.ask.always { store.settings.allowed[c.ask.key] = Self.permission(c.ask); pushSettings() }; if c.ask.always || c.ask.lasts, ["once", "always"].contains(d) { held.insert(c.ask.key) }
-        refresh(); c.done.resume(returning: ["once", "always"].contains(d) ? .yes : d == "silence" ? .silence : d == "said" ? .said(words) : .no); showCard()
+        let permit = !locked && busy && scope.allows(d, task: c.ask.lasts, always: c.ask.always)
+        if permit && d == "always" { store.settings.allowed[c.ask.key] = Self.permission(c.ask); pushSettings() }
+        if permit && d == "task" { scope.grant(c.ask.key) }
+        if !permit { scope.blockActions() }
+        refresh()
+        c.done.resume(returning: permit ? .yes : d == "silence" ? .silence : .no)
+        showCard()
     }
     /// Did the person choose this app themselves, by having it in front when they asked or by naming it?
     func chose(_ id: String, _ name: String) -> Bool { id == facing || recent.contains { Speech.mentions($0.0, name) } }
@@ -369,7 +395,7 @@ import UserNotifications
 
     func attach(_ urls: [URL]) {
         let all = urls.map { $0.resolvingSymlinksInPath().standardizedFileURL }
-        for u in all where !files.contains(u) && files.count < 6 { files.append(u); tools.cleared.insert(u.path) }
+        for u in all where !files.contains(u) && files.count < 6 { files.append(u); attachedKeys[u] = try? FileAccess.key(u) }
         showFiles(); ui(["t": "view", "v": "focus"]); if !all.allSatisfy(files.contains) { ui(["t": "notice", "text": "Six files at a time is the most I can take.", "bad": true]) }
     }
     func attach(image b64: String) {
@@ -380,7 +406,7 @@ import UserNotifications
     /// Pasted pictures last as long as the conversation they were pasted into.
     private static let pasted = FileManager.default.temporaryDirectory.appendingPathComponent("Kairo")
     private func dropPasted() { try? FileManager.default.removeItem(at: Self.pasted) }
-    func detach(_ i: Int) { if files.indices.contains(i) { tools.cleared.remove(files.remove(at: i).path); showFiles() } }
+    func detach(_ i: Int) { if files.indices.contains(i) { attachedKeys[files.remove(at: i)] = nil; showFiles() } }
     private func showFiles() { ui(["t": "files", "list": files.map(\.lastPathComponent)]) }
 
     // MARK: Personal routines
@@ -493,7 +519,7 @@ import UserNotifications
 
     func addMemory(_ t: String) -> String { let id = "m" + UUID().uuidString.lowercased(); store.memory.append(Memory(id: id, text: t, at: Date())); pushSettings(); return id }
     func dropMemory(_ id: String) -> Bool { let n = store.memory.count; store.memory.removeAll { $0.id == id }; pushSettings(); return store.memory.count < n }
-    func revoke(_ key: String) { held.remove(key); store.settings.allowed[key] = nil; pushSettings() }
+    func revoke(_ key: String) { scope.revoke(key); store.settings.allowed[key] = nil; pushSettings() }
 
     // MARK: Who does the thinking
 
@@ -519,7 +545,7 @@ import UserNotifications
             alert.runModal()
             return
         }
-        stop(); tools.cleared = Set(files.map(\.path)); brain.quit()
+        stop(); brain.quit()
         localChat = LocalChat()
         lastCloudReply = nil
         var settings = store.settings
@@ -579,6 +605,7 @@ import UserNotifications
         greetAloud = false; phase = ""; ui(["t": "init", "greet": history.isEmpty ? greet : "", "speaking": aloud, "settings": payload()])
         ui(["t": "link", "s": link.1 == "Connecting" ? "" : link.0 ? "online" : "bad", "text": link.1]); showTimers(); showFiles()
         for (i, e) in history.enumerated() where i < history.count - 1 || !busy { ui(["t": "ask", "text": e.q]); ui(["t": "say", "d": e.say]); ui(["t": "show", "d": e.show]); ui(["t": "end", "ms": e.ms, "stopped": e.stopped]); ui(["t": "quiet"]) }
+        if let c = cards.first { render(c) }
         refresh(); if aloud { voice.say(greet) }
     }
 }
@@ -600,7 +627,7 @@ struct Label {
         case "WebFetch": t = l("Reading", host, "Read \(host)", "Could not read \(host)")
         case "open_app": t = l("Opening", s("name"), "Opened \(s("name"))", "Could not open \(s("name"))")
         case "quit_app": t = l("Quitting", s("name"), "Asked \(s("name")) to quit", "Could not quit \(s("name"))")
-        case "open_url": t = l("Opening", host, "Opened \(host)", "Could not open \(host)")
+        case "open_url": t = l("Opening", host, "Sent \(host) to the browser", "Could not open \(host)")
         case "weather": t = l("Checking the weather", s("place"), "Checked the weather in \(s("place"))", "No weather for \(s("place"))")
         case "calculate": t = l("Calculating", "", "Calculated", "The calculation failed")
         case "system_status": t = l("Checking this Mac", "", "Checked this Mac")
@@ -622,11 +649,11 @@ struct Label {
         case "draft_email": t = l("Drafting an email", s("subject"), "Drafted an email: \(s("subject"))", "Could not open a draft")
         case "list_shortcuts": t = l("Checking your shortcuts", "", "Checked your shortcuts")
         case "read_window": t = l("Reading the window", "", "Read the window", "Could not read the window")
-        case "click": t = l("Clicking", s("name"), "Clicked", "Did not click")
+        case "click": t = l("Clicking", s("name"), "Click requested", "Click unverified")
         case "message": t = l("Messaging", s("to"), "Send attempted", "Send incomplete")
-        case "type_text": t = l("Typing", s("text"), "Typed: \(s("text"))", "Did not type that")
-        case "press_keys": t = l("Pressing", s("keys"), "Pressed \(s("keys"))", "Did not press \(s("keys"))")
-        case "scroll": t = l("Scrolling", s("direction"), "Scrolled \(s("direction"))", "Did not scroll")
+        case "type_text": t = l("Typing", s("text"), "Typed: \(s("text"))", "Typing unverified")
+        case "press_keys": t = l("Pressing", s("keys"), "Sent \(s("keys"))", "Key press unverified")
+        case "scroll": t = l("Scrolling", s("direction"), "Scroll requested", "Scroll unverified")
         case "send": t = l("Sending", s("to"), "Send attempted", "Send incomplete")
         case "run_shortcut": t = l("Running", s("name"), "Ran \(s("name"))", "Did not run \(s("name"))")
         case "remember": t = l("Remembering", "", "Remembered: \(s("text"))", "Could not store that")

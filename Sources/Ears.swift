@@ -4,7 +4,7 @@ import Speech
 /// One stretch of speech being turned into text by Apple's on-device recogniser.
 final class Hearing {
     private let feedIn: AsyncStream<AnalyzerInput>.Continuation, analyzer: SpeechAnalyzer, format: AVAudioFormat
-    private var reader: Task<Void, Never>!, starter: Task<Void, Never>!
+    private var reader: Task<Bool, Never>!, starter: Task<Void, Never>!
     private let lock = NSLock(); private var settled = "", loose = ""
     private var text: String { lock.withLock { settled + loose } }
 
@@ -13,7 +13,7 @@ final class Hearing {
         let t = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
         let a = SpeechAnalyzer(modules: [t], options: .init(priority: .userInitiated, modelRetention: .processLifetime)); analyzer = a
         reader = Task { [weak self] in
-            do { for try await r in t.results { guard let self else { return }; let s = String(r.text.characters); self.lock.withLock { if r.isFinal { self.settled += s; self.loose = "" } else { self.loose = s } }; onText(self.text) } } catch {}
+            do { for try await r in t.results { guard let self else { return false }; let s = String(r.text.characters); self.lock.withLock { if r.isFinal { self.settled += s; self.loose = "" } else { self.loose = s } }; onText(self.text) }; return !Task.isCancelled } catch { return false }
         }
         starter = Task {
             let ctx = AnalysisContext(); ctx.contextualStrings[.general] = hints; try? await a.setContext(ctx)
@@ -25,13 +25,23 @@ final class Hearing {
         if let p = b.int16ChannelData { for i in 0..<s.count { p[0][i] = Int16(max(-1, min(1, s[i])) * 32767) } } else if let p = b.floatChannelData { for i in 0..<s.count { p[0][i] = s[i] } }
         feedIn.yield(AnalyzerInput(buffer: b))
     }
-    /// The settled transcript, or the best one so far if settling takes too long.
+    /// A timeout or provisional transcript cannot authorize an action.
     func finish() async -> String {
-        feedIn.finish(); let (done, go) = AsyncStream<Void>.makeStream()
-        Task { await self.starter.value; try? await self.analyzer.finalizeAndFinishThroughEndOfInput(); await self.reader.value; go.yield() }
-        let limit = Task { try? await Task.sleep(nanoseconds: 1_800_000_000); if !Task.isCancelled { self.cancel(); go.yield() } }
-        for await _ in done { break }; limit.cancel()
-        return text
+        feedIn.finish(); let (done, go) = AsyncStream<Bool>.makeStream()
+        Task {
+            await self.starter.value
+            do {
+                try await self.analyzer.finalizeAndFinishThroughEndOfInput()
+                go.yield(await self.reader.value)
+            } catch { go.yield(false) }
+        }
+        let limit = Task { try? await Task.sleep(nanoseconds: 1_800_000_000); if !Task.isCancelled { go.yield(false) } }
+        defer { limit.cancel(); go.finish() }
+        for await complete in done {
+            guard complete else { cancel(); return "" }
+            return lock.withLock { loose.isEmpty ? settled : "" }
+        }
+        return ""
     }
     func cancel() { feedIn.finish(); reader.cancel(); let a = analyzer; Task { await a.cancelAndFinishNow() } }
 }
@@ -123,7 +133,7 @@ final class Ears {
             case .clear: let rest = Speech.afterWake(t) ?? ""; mode = .command; woke = true; heard = true; voiced = true; began = clock; patience = 8; onMain { self.onWake(false); self.onPartial(rest) }
             case .over: interrupted()
             case .none: break }
-        case .command: let s = Speech.afterWake(t) ?? Speech.tidy(t); if voiced, !s.isEmpty || !woke { onMain { self.onPartial(s) } }
+        case .command: let s = Speech.spokenInput(t); if voiced, !s.isEmpty || !woke { onMain { self.onPartial(s) } }
         default: break
         }
     }
@@ -165,16 +175,16 @@ final class Ears {
             case .none: self.drop(); self.mode = .wake }
         } }
     }
-    /// How long a silence ends the sentence: at once after a whole command, patiently when more is plainly coming.
-    private func pause() -> Double { if judged.0 != text { judged = (text, Speech.complete(text) ? 0.5 : Speech.trailsOff(text) ? 1.8 : 1.0) }; return judged.1 }
+    /// How long a silence ends the sentence: wait longer when more is plainly coming.
+    private func pause() -> Double { if judged.0 != text { judged = (text, Speech.trailsOff(text) ? 1.8 : 1.0) }; return judged.1 }
     private func conclude() {
         guard let s = session else { return deliver("") }; session = nil
-        if Speech.complete(text) { s.cancel(); return deliver(text) } // a whole command already: no need to wait for the recogniser's last word on it
+        // Wait for the final transcript, including trailing corrections and negation.
         mode = .closing; let e = epoch
         Task { let t = await s.finish(); self.q.async { if self.epoch == e { self.deliver(t) } } }
     }
     private func deliver(_ t: String) {
-        let s = Speech.afterWake(t) ?? Speech.tidy(t)
+        let s = Speech.spokenInput(t)
         if woke, s.isEmpty { command(7, woke: false); onMain { self.onWake(true) }; return } // only "Kairo": now the question
         drop(); mode = .off; closeMic(); onMain { self.onFinal(s) }
     }
