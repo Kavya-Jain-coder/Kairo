@@ -78,7 +78,14 @@ macOS 26 or later on Apple silicon, and one way to think: Claude Code installed 
 
 ## Changing it
 
-`./build.sh install` rebuilds and installs (Xcode Command Line Tools are enough; quit Jarvis first).
+After cloning, download the Kokoro voice model (too large for git) from the [v1.0.0 release](https://github.com/Kavya-Jain-coder/Jarvis_for_everything/releases/tag/v1.0.0) into `Vendor/models/kokoro/model.onnx`:
+
+```bash
+curl -L -o Vendor/models/kokoro/model.onnx \
+  https://github.com/Kavya-Jain-coder/Jarvis_for_everything/releases/download/v1.0.0/model.onnx
+```
+
+Then `./build.sh install` rebuilds and installs (Xcode Command Line Tools are enough; quit Jarvis first).
 
 macOS ties permissions to who signed an app. `./build.sh key` makes a signing key that stays on this Mac, in `signing/`; every build after that is signed with it and keeps its permissions. Without that folder each build is a stranger to macOS, so the install clears the old permissions and macOS asks again. The price of the key: anything running as you on this Mac could sign a look-alike with it and get the same permissions. Delete `signing/` to go back.
 
