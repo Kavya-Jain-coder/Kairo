@@ -11,9 +11,12 @@ final class Hands {
     enum Gate: Equatable { case go, ask(String), never(String) }
 
     private let q = DispatchQueue(label: "jarvis.hands", qos: .userInitiated)
+    private var lastWindow: AXUIElement?
+    private weak var lastScope: ActionScope?
     private var items: [Item] = [], words: [(String, CGRect)] = [], pid: pid_t = 0, read = Date.distantPast // from the last look at a window
-    private var opened: [pid_t: AXUIElement] = [:], used: [pid_t: Date] = [:], since: [pid_t: Date] = [:], page = 0, halted = false
-    private(set) var typed = "" // what Jarvis last put into a field
+    private var opened: [pid_t: AXUIElement] = [:], used: [pid_t: Date] = [:], since: [pid_t: Date] = [:], page = 0
+    private var halted: Bool { ActionScope.stopped }
+    @MainActor private(set) var typed = "" // what Jarvis last put into a field
 
     // MARK: Permission
 
@@ -67,6 +70,7 @@ final class Hands {
         #if PROBE
         if Self.selfTest { return .current }
         #endif
+        try ActionScope.check()
         guard Self.allowed else { throw Fail("") }
         guard let t = Self.target, !t.isTerminated else { throw Fail("No app is open to work in. Open one first.") }
         let id = t.bundleIdentifier ?? "", name = Self.name(t) ?? "That app"
@@ -78,14 +82,23 @@ final class Hands {
     }
     private func still(_ p: pid_t) -> Bool {
         #if PROBE
-        if Self.selfTest { return true }
+        if Self.selfTest { return !halted }
         #endif
-        return NSWorkspace.shared.frontmostApplication?.processIdentifier == p
+        return !halted && NSWorkspace.shared.frontmostApplication?.processIdentifier == p
     }
-    private func work<T>(_ f: @escaping () throws -> T) async throws -> T { try await withCheckedThrowingContinuation { k in q.async { k.resume(with: Result { try f() }) } } }
-    @MainActor func app() async throws -> NSRunningApplication { let a = try await front(); halted = false; return a }
-    /// "Stop" was said: long typing ends at the next word.
-    func halt() { halted = true }
+    private func work<T>(_ f: @escaping () throws -> T) async throws -> T {
+        try ActionScope.check()
+        let scope = ActionScope.current
+        return try await withCheckedThrowingContinuation { k in
+            q.async {
+                // Dispatch queues do not inherit a Task's local values.
+                ActionScope.$current.withValue(scope) {
+                    k.resume(with: Result { try ActionScope.check(); return try f() })
+                }
+            }
+        }
+    }
+    @MainActor func app() async throws -> NSRunningApplication { try await front() }
     /// A browser that describes every page uses more memory, so after ten quiet minutes it may stop. Switching it back on takes it seconds, so not sooner.
     func rest() {
         q.asyncAfter(deadline: .now() + 600) { [self] in
@@ -155,7 +168,7 @@ final class Hands {
             var out = "", tries = 0
             repeat {
                 if tries > 0 { Thread.sleep(forTimeInterval: 0.4) }; tries += 1
-                guard let w = window(top) else { continue }; out = scan(w, top, name, limit, until: min(Date().addingTimeInterval(3), max(until, Date().addingTimeInterval(1))))
+                guard let w = window(top) else { continue }; lastWindow = w; lastScope = ActionScope.current; out = scan(w, top, name, limit, until: min(Date().addingTimeInterval(3), max(until, Date().addingTimeInterval(1))))
             } while Date() < until && !halted && (items.count < 3 && words.count < 4 || web && page == 0)
             pid = p; read = Date(); Trace.note("read", "\(name) \(Trace.ms(began)) tries=\(tries) items=\(items.count) words=\(words.count) page=\(page) chars=\(out.count)\(fresh ? " first" : "")\(web ? " browser" : "")")
             guard !out.isEmpty else { throw Fail("\(name) has no open window that can be read.") }; return out
@@ -232,7 +245,7 @@ final class Hands {
         let area = root.frame.width > 1 ? root.frame.insetBy(dx: -2, dy: -2) : .infinite
         func add(_ s: String) { if size + s.count > limit { cut = true; return }; lines.append(s); size += s.count + 1 }
         func walk(_ e: AXUIElement, _ depth: Int, _ over: String) {
-            guard depth < 60, seen < 5000, items.count < 260, !cut, Date() < until, let n = Self.node(e) else { return }; seen += 1
+            guard !halted, depth < 60, seen < 5000, items.count < 260, !cut, Date() < until, let n = Self.node(e) else { return }; seen += 1
             let isPage = n.role == "AXWebArea", before = items.count + words.count; defer { if isPage { page += items.count + words.count - before } }
             if n.role == "AXMenuBar" || n.role == "AXScrollBar" || n.role == "AXSplitter" || n.sub == "AXCloseButton" || n.sub == "AXMinimizeButton" || n.sub == "AXFullScreenButton" || n.sub == "AXZoomButton" { return }
             let shown = n.frame.width < 1 || n.frame.intersects(area); if !shown, depth > 1 { return }
@@ -268,11 +281,10 @@ final class Hands {
     func addressed(to who: String) async -> Bool {
         (try? await work { [self] in
             guard let f = focused(AXUIElementCreateApplication(pid)).flatMap(Self.node)?.frame, f.width > 1 else { return false }
-            let w = who.lowercased().swap("[^\\p{L}\\p{N}]+", " ").trimmed; guard !w.isEmpty else { return false }
             // Only the top of that column counts: that is where a chat says whose it is. The same name further down is just a word in somebody's message.
             let above = (words + items.map { ($0.name + " " + $0.value, $0.frame) }).filter { _, r in r.height > 1 && r.midY < f.minY && r.width < f.width * 1.6 && r.midX > f.minX - 60 && r.minX < f.maxX + 20 }
             guard let top = above.map(\.1.minY).min() else { return false }
-            return above.contains { t, r in r.minY < top + 70 && (" " + t.lowercased().swap("[^\\p{L}\\p{N}]+", " ").trimmed + " ").contains(" " + w + " ") }
+            return above.contains { t, r in r.minY < top + 70 && Draft.recipient(who, matches: t) }
         }) ?? false
     }
 
@@ -288,13 +300,13 @@ final class Hands {
 
     // MARK: Where the keyboard is
 
-    struct Focus { let role, name, value: String, editable, secret, search, terminal: Bool }
+    struct Focus { let element: AXUIElement; let role, name, value: String, editable, secret, search, terminal: Bool }
     func focus(_ a: NSRunningApplication) async throws -> Focus? {
         try await work { [self] in
             guard let e = focused(app(a)), let n = Self.node(e) else { return nil }
             let label = [n.title, n.about, n.hint, n.help].filter { !$0.isEmpty }.joined(separator: " "); var room: DarwinBoolean = false
             let can = Self.fields.contains(n.role) || (AXUIElementIsAttributeSettable(e, kAXSelectedTextAttribute as CFString, &room) == .success && room.boolValue) || Self.text(e, "AXDOMRole") == "textbox"
-            return Focus(role: n.role, name: label.flat.clipped(80), value: n.sub == "AXSecureTextField" ? "" : n.value, editable: can, secret: n.sub == "AXSecureTextField", search: n.sub == "AXSearchField" || n.role == "AXSearchField" || label.has("\\b(?:search|find|filter)\\b|address and search bar|address bar|खोज"), terminal: label.has("\\bterminal\\b"))
+            return Focus(element: e, role: n.role, name: label.flat.clipped(80), value: n.sub == "AXSecureTextField" ? "" : n.value, editable: can, secret: n.sub == "AXSecureTextField", search: n.sub == "AXSearchField" || n.role == "AXSearchField" || label.has("\\b(?:search|find|filter)\\b|address and search bar|address bar|खोज"), terminal: label.has("\\bterminal\\b"))
         }
     }
 
@@ -302,7 +314,8 @@ final class Hands {
 
     func item(_ n: Int, _ a: NSRunningApplication) async throws -> Item {
         try await work { [self] in
-            guard pid == a.processIdentifier, -read.timeIntervalSinceNow < 180 else { throw Fail("The list is out of date. Call read_window again and use its numbers.") }
+            guard lastScope === ActionScope.current, pid == a.processIdentifier, -read.timeIntervalSinceNow < 30,
+                  let lastWindow, let front = window(app(a)), CFEqual(lastWindow, front) else { throw Fail("The list is out of date. Call read_window again and use its numbers.") }
             guard items.indices.contains(n - 1) else { throw Fail("There is no item \(n) in the last list.") }; return items[n - 1]
         }
     }
@@ -310,8 +323,10 @@ final class Hands {
         if i.secret { throw Fail("That is a password field. Jarvis leaves those to the person.") }
         try await work { [self] in
             guard still(a.processIdentifier) else { throw Fail("The person switched to another app, so nothing was clicked.") }
-            guard let here = Self.node(i.el) else { throw Fail("That item is no longer there. Call read_window again.") }
+            guard lastScope === ActionScope.current, let lastWindow, let front = window(app(a)), CFEqual(lastWindow, front),
+                  let here = Self.node(i.el), here.sub != "AXSecureTextField" else { throw Fail("That item is no longer there. Call read_window again.") }
             let now = Self.label(i.el, here); if !i.editable, now != i.name { throw Fail("Item “\(i.name.clipped(60))” now reads “\(now.clipped(60))”, so it was not pressed. Call read_window again.") } // lists reuse their rows
+            try ActionScope.check()
             if how == "click" {
                 if i.editable { _ = Self.main { AXUIElementSetAttributeValue(i.el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }; Thread.sleep(forTimeInterval: 0.12); if (Self.get(i.el, kAXFocusedAttribute) as? Bool) == true { return } }
                 else {
@@ -332,7 +347,7 @@ final class Hands {
             #endif
             var e: AXUIElement?; guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &e) == .success, let e else { return "" }
             var o: pid_t = 0; AXUIElementGetPid(e, &o); if o == getpid(), !Self.selfTest { throw Fail("Jarvis's own window is there. It does not click on itself.") }
-            if o != a.processIdentifier, let b = NSRunningApplication(processIdentifier: o)?.bundleIdentifier, Self.isClosed(b) { throw Fail("That belongs to a part of macOS that Jarvis leaves to the person.") }
+            guard o == a.processIdentifier else { throw Fail("That point belongs to a different app. Look again.") }
             var at: AXUIElement? = e; for _ in 0..<4 { guard let x = at, let n = Self.node(x) else { break }; if n.sub == "AXSecureTextField" { throw Fail("That is a password field. Jarvis leaves those to the person.") }
                 if let s = [n.title, n.about, n.role == "AXStaticText" ? n.value : ""].first(where: { !$0.isEmpty }) { return s.flat }; at = Self.element(x, kAXParentAttribute) }
             return ""
@@ -342,10 +357,13 @@ final class Hands {
 
     private func mouse(_ p: CGPoint, _ a: NSRunningApplication, _ how: String) throws {
         let src = CGEventSource(stateID: .privateState), was = CGEvent(source: nil)?.location, right = how == "right"
-        for n in 1...(how == "double" ? 2 : 1) { for t in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
-            guard let e = CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: right ? .right : .left) else { throw Fail("The click could not be made.") }
-            e.setIntegerValueField(.mouseEventClickState, value: Int64(n)); e.flags = []; post(e); Thread.sleep(forTimeInterval: 0.045)
-        } }
+        for n in 1...(how == "double" ? 2 : 1) {
+            guard still(a.processIdentifier) else { throw Fail("Click stopped.") }
+            for t in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
+                guard let e = CGEvent(mouseEventSource: src, mouseType: t, mouseCursorPosition: p, mouseButton: right ? .right : .left) else { throw Fail("The click could not be made.") }
+                e.setIntegerValueField(.mouseEventClickState, value: Int64(n)); e.flags = []; post(e); Thread.sleep(forTimeInterval: 0.045)
+            }
+        }
         if let was { Thread.sleep(forTimeInterval: 0.05); CGWarpMouseCursorPosition(was) } // hand the pointer back
     }
 
@@ -354,7 +372,8 @@ final class Hands {
             guard still(a.processIdentifier) else { throw Fail("The person switched to another app.") }
             let f = window(app(a)).flatMap(Self.node)?.frame ?? .zero, m = CGEvent(source: nil)?.location ?? .zero, at = f.contains(m) || f.isEmpty ? m : CGPoint(x: f.midX, y: f.midY)
             let far = way == "top" || way == "bottom", sign: Int32 = way == "up" || way == "top" ? 1 : -1, steps = far ? 60 : max(1, Int(pages * 12)), tall = Int32(max(300, f.height) / 14)
-            for i in 0..<steps where !halted {
+            for i in 0..<steps {
+                guard still(a.processIdentifier) else { throw Fail("Scrolling stopped.") }
                 guard let e = CGEvent(scrollWheelEvent2Source: CGEventSource(stateID: .privateState), units: .pixel, wheelCount: 1, wheel1: sign * (far ? 4000 : max(6, tall)), wheel2: 0, wheel3: 0) else { return }
                 e.location = at; e.flags = []; post(e); Thread.sleep(forTimeInterval: far ? 0.012 : 0.010 + 0.0006 * Double(i)) // glides to a stop
             }
@@ -363,8 +382,10 @@ final class Hands {
 
     // MARK: Typing
 
+    @MainActor func resetDraft() { typed = "" }
+
     /// Types text where the keyboard is, and says what the field holds afterwards.
-    func type(_ text: String, _ a: NSRunningApplication, replace: Bool) async throws -> String {
+    @MainActor func type(_ text: String, _ a: NSRunningApplication, replace: Bool) async throws -> String {
         let id = a.bundleIdentifier ?? ""
         for i in 0..<40 { let f = try await focus(a); if f?.editable == true || f != nil && i >= 12 || halted { break }; try? await Task.sleep(nanoseconds: 80_000_000) } // a busy app takes a moment to say where its cursor is
         guard let f = try await focus(a) else { throw Fail("It is not clear where the keyboard is in this window, so nothing was typed. Click a text field first.") }
@@ -384,7 +405,7 @@ final class Hands {
             if !halted, still(a.processIdentifier) { flush() }; return n
         }
         try? await Task.sleep(nanoseconds: 180_000_000); let now = try await focus(a)?.value ?? ""
-        typed = text; if done < text.utf16.count { throw Fail("Typing stopped after \(done) characters because \(halted ? "the person said stop" : "another app came to the front").") }
+        try ActionScope.check(); typed = text; if done < text.utf16.count { throw Fail("Typing stopped after \(done) characters because \(halted ? "the person said stop" : "another app came to the front").") }
         let tail = String(text.flat.suffix(24)); if now.flat.contains(tail), !replace || now.flat.count <= text.flat.count + 2 { return "Typed. The field now reads: “\(now.flat.suffix(600))”" }
         return now.isEmpty ? "Typed, but this app does not let its text be read back, so check it with look_at_screen if it matters." : "Typed, but the field reads “\(now.flat.suffix(400))”. Check whether that is right."
     }

@@ -7,6 +7,22 @@
 set -euo pipefail
 cd "${0:A:h}"
 MODE=${1:-build}; OUT=build; FLAGS=(-O)
+# Fetch only when requested. Verify before installing and never overwrite a local model.
+if [[ $MODE == model ]]; then
+  MODEL=Vendor/models/kokoro/model.onnx
+  HASH=b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11
+  verify_model() { echo "$HASH  $1" | shasum -a 256 -c -; }
+  if [[ -e $MODEL ]]; then
+    verify_model "$MODEL" || { echo "Different model found. Keeping your file."; exit 1; }
+    exit 0
+  fi
+  PART=$(mktemp "$MODEL.XXXXXX")
+  trap 'rm -f "$PART"' EXIT
+  curl --fail --location --retry 2 --output "$PART" https://github.com/Kavya-Jain-coder/Jarvis_for_everything/releases/download/v1.0.0/model.onnx
+  verify_model "$PART"
+  mv -n "$PART" "$MODEL"
+  exit 0
+fi
 KC=$PWD/signing/jarvis.keychain-db
 if [[ $MODE == key ]]; then
   [[ -f $KC ]] && { echo "signing/ already holds a key."; exit 0 }

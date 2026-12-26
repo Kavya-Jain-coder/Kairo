@@ -176,6 +176,9 @@ final class Remote: Thinking {
         var waits = 0
         for _ in 0..<7 { // a service may turn a field down, or ask for a moment's patience; then the same is asked again
             try Task.checkCancellation()
+            if service.preset.key && key.isEmpty {
+                throw Failure("Open AI Service and enter the key for this address or unlock your login Keychain.")
+            }
             guard var r = service.request(service.wire == "anthropic" ? "/messages" : "/chat/completions", key: key) else { throw Failure("The address of the service is not valid.") }
             let short = lean && service.wire == "openai"; tools?.brief = short
             var body: [String: Any]
@@ -199,7 +202,7 @@ final class Remote: Thinking {
                 }
             }
             r.httpMethod = "POST"; r.httpBody = try JSONSerialization.data(withJSONObject: body); r.setValue("text/event-stream, application/json", forHTTPHeaderField: "accept")
-            let began = Date(), (bytes, resp) = try await session.bytes(for: r), http = resp as? HTTPURLResponse, code = http?.statusCode ?? 0
+            let began = Date(), (bytes, resp) = try await session.bytes(for: r, delegate: NoRedirects.shared), http = resp as? HTTPURLResponse, code = http?.statusCode ?? 0
             learn(http)
             guard code == 200 else {
                 var d = Data(); for try await b in bytes { d.append(b); if d.count > 6000 { break } }

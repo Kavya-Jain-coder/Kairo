@@ -19,7 +19,7 @@ final class MacTools {
     @MainActor weak var host: Jarvis?
     @MainActor var cleared: Set<String> = [] // files the person dropped on the window
     var brief = false // the service allows few words a minute: windows are reported in less detail
-    @MainActor var shot: CGRect? // the display in the last screenshot, for clicking on something seen in it
+    @MainActor var shot: ScreenTarget? // the display in the last screenshot, for clicking on something seen in it
     let hands = Hands()
     private let home = FileManager.default.homeDirectoryForCurrentUser.resolvingSymlinksInPath().path
     private lazy var events = EKEventStore()
@@ -40,7 +40,9 @@ final class MacTools {
         #endif
         guard let t = tools.first(where: { $0.name == name }) else { return ([["type": "text", "text": "No such tool."]], true) }
         do {
+            try ActionScope.check()
             let out = try await t.run(args)
+            try ActionScope.check()
             return (out.map { switch $0 { case .text(let s): return ["type": "text", "text": s]; case .image(let d): return ["type": "image", "data": d.base64EncodedString(), "mimeType": "image/jpeg"] } }, false)
         } catch let f as Fail {
             #if PROBE
@@ -93,7 +95,7 @@ final class MacTools {
     /// Shows a permission card, unless the person already said "always". `lasts`: one yes holds for the whole request.
     func need(_ id: String, _ title: String, _ detail: String, always: Bool = true, say: String? = nil, hindi: String? = nil, lasts: Bool = false) async throws {
         switch await host?.approval(Jarvis.Ask(key: id, title: title, detail: detail, always: always, lasts: lasts, en: say ?? title, hi: hindi ?? say ?? title)) ?? .no {
-        case .yes: return
+        case .yes: try ActionScope.check(); return
         case .said(let s): throw Fail("Not done yet. Asked for permission, the person answered: “\(s)”. Act on that. If it changes what they want, make the change first and then try this step again.")
         case .no: throw Fail("The person declined this. Carry on without it and do not ask again for the same thing.")
         case .silence: throw Fail("Nobody answered the permission card within 90 seconds, so it was not done.")
@@ -122,7 +124,11 @@ final class MacTools {
         throw Fail("\(app) refused: \(r.err.clipped(200))")
     }
     func str(_ a: Args, _ k: String) -> String { ((a[k] as? String) ?? "").trimmed }
-    func num(_ a: Args, _ k: String) -> Double? { (a[k] as? NSNumber)?.doubleValue ?? (a[k] as? String).flatMap(Double.init) }
+    func num(_ a: Args, _ k: String) -> Double? {
+        guard let n = (a[k] as? NSNumber)?.doubleValue ?? (a[k] as? String).flatMap(Double.init),
+              n.isFinite, abs(n) < Double(Int.max) else { return nil }
+        return n
+    }
     func flag(_ a: Args, _ k: String) -> Bool? { a[k] as? Bool }
 
     static func jpeg(_ img: CGImage, side: Int = 2000, quality: Double = 0.82) -> Data? {
@@ -158,13 +164,19 @@ final class MacTools {
         #if PROBE
         if Self.dry { return [.text("Opened \(u.deletingPathExtension().lastPathComponent).")] }
         #endif
+        try ActionScope.check()
         let app = try await NSWorkspace.shared.openApplication(at: u, configuration: NSWorkspace.OpenConfiguration())
         for _ in 0..<100 where NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier { try? await Task.sleep(nanoseconds: 50_000_000) } // in front before anything is typed
+        try ActionScope.check()
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
+            throw Fail("The requested app did not come to the front. Stop and ask the person to select it.")
+        }
         return [.text("Opened \(u.deletingPathExtension().lastPathComponent).")]
     }
     private func quitApp(_ a: Args) async throws -> [Out] {
         let u = Self.findApp(str(a, "name")), q = str(a, "name").lowercased()
         guard let app = NSWorkspace.shared.runningApplications.first(where: { ($0.bundleURL != nil && $0.bundleURL?.standardizedFileURL == u?.standardizedFileURL) || $0.localizedName?.lowercased() == q }) else { throw Fail("\"\(str(a, "name"))\" is not running.") }
+        try ActionScope.check()
         let name = app.localizedName ?? "The app"; if app.processIdentifier == getpid() { throw Fail("Jarvis does not quit itself. The person can press Command Q.") }
         app.terminate(); for _ in 0..<20 where !app.isTerminated { try? await Task.sleep(nanoseconds: 150_000_000) }
         return [.text(app.isTerminated ? "\(name) has quit." : "\(name) was asked to quit but is still open. It may be asking about unsaved work.")]
@@ -174,6 +186,7 @@ final class MacTools {
         #if PROBE
         if Self.dry { return [.text("Opened \(u.host!) in the browser.")] }
         #endif
+        try ActionScope.check()
         guard NSWorkspace.shared.open(u) else { throw Fail("The browser did not accept that address.") }
         return [.text("Opened \(u.host!) in the browser.")]
     }
@@ -261,6 +274,14 @@ final class MacTools {
         guard Sound.volume != nil else { throw Fail("The current sound output has no software volume control.") }
         if let l = num(a, "level") { Sound.set(Float(min(100, max(0, l)) / 100)); if l > 0 { Sound.mute(false) } }
         if let m = flag(a, "mute") { Sound.mute(m) }
+        if a["level"] != nil || a["mute"] != nil {
+            try await Task.sleep(nanoseconds: 120_000_000)
+            try ActionScope.check()
+            if let level = num(a, "level"), abs(Double(Sound.volume ?? -1) * 100 - min(100, max(0, level))) > 2 {
+                throw Fail("The output did not reach the requested volume.")
+            }
+            if let mute = flag(a, "mute"), mute != Sound.muted { throw Fail("The mute setting did not change.") }
+        }
         return [.text("Volume is \(Int(((Sound.volume ?? 0) * 100).rounded()))%\(Sound.muted ? ", muted" : "").")]
     }
     private func display(_ a: Args) async throws -> [Out] {
@@ -305,6 +326,7 @@ final class MacTools {
     // MARK: Timers, memory, Jarvis itself
 
     @MainActor private func timer(_ a: Args) async throws -> [Out] {
+        try ActionScope.check()
         guard let host else { throw Fail("Not ready.") }
         func line(_ t: Alarm) -> String { let s = Int(t.at.timeIntervalSinceNow.rounded()); return "\(t.id): \(t.label.isEmpty ? "timer" : t.label), \(s / 3600) h \(s / 60 % 60) min \(s % 60) s left, ends \(t.at.formatted(date: .omitted, time: .shortened))" }
         switch str(a, "action") {
@@ -342,16 +364,21 @@ final class MacTools {
             host?.wantScreen()
             throw Fail("macOS has not allowed Jarvis to see the screen yet. The switch is in System Settings > Privacy & Security > Screen & System Audio Recording, which is opening now; after it is turned on, macOS reopens Jarvis. Tell the person this in one short sentence and stop there.")
         }
+        let target = Hands.target
+        if let target, Hands.isClosed(target.bundleIdentifier ?? "") { throw Fail("This app is private. Switch apps first.") }
         let here = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? CGMainDisplayID()
         let all = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let d = all.displays.first(where: { $0.displayID == here }) ?? all.displays.first else { throw Fail("No display was found.") }; shot = CGDisplayBounds(d.displayID)
-        let f = SCContentFilter(display: d, excludingApplications: all.applications.filter { $0.processID == getpid() }, exceptingWindows: []), c = SCStreamConfiguration()
+        guard let d = all.displays.first(where: { $0.displayID == here }) ?? all.displays.first else { throw Fail("No display was found.") }
+        let f = SCContentFilter(display: d, excludingApplications: all.applications.filter { $0.processID == getpid() || Hands.isClosed($0.bundleIdentifier) }, exceptingWindows: []), c = SCStreamConfiguration()
         let k = min(2, 2000 / Double(max(d.width, d.height))); c.width = Int(Double(d.width) * k); c.height = Int(Double(d.height) * k); c.showsCursor = true
         guard let j = Self.jpeg(try await SCScreenshotManager.captureImage(contentFilter: f, configuration: c)) else { throw Fail("The screenshot could not be encoded.") }
+        try ActionScope.check()
+        guard let target, Hands.target?.processIdentifier == target.processIdentifier else { throw Fail("The active app changed. Look again.") }
+        shot = ScreenTarget(bounds: CGDisplayBounds(d.displayID), pid: target.processIdentifier, captured: ProcessInfo.processInfo.systemUptime)
         return [.image(j)]
     }
     @MainActor private func readClipboard(_ a: Args) async throws -> [Out] {
-        try await need("clipboard", "Let Jarvis read your clipboard?", "Whatever you last copied goes to Claude to answer this.", say: "May I read your clipboard?", hindi: "क्या मैं आपका clipboard पढ़ लूँ?")
+        try await need("clipboard", "Let Jarvis read your clipboard?", "Whatever you last copied goes to your chosen AI service to answer this.", say: "May I read your clipboard?", hindi: "क्या मैं आपका clipboard पढ़ लूँ?")
         let p = NSPasteboard.general
         if let s = p.string(forType: .string), !s.isEmpty { return [.text(s.clipped(60000))] }
         if let i = NSImage(pasteboard: p)?.cgImage(forProposedRect: nil, context: nil, hints: nil), let d = Self.jpeg(i) { return [.image(d)] }
@@ -363,7 +390,7 @@ final class MacTools {
 
     private func findFiles(_ a: Args) async throws -> [Out] {
         let name = str(a, "name"), inside = str(a, "contains"); guard !name.isEmpty || !inside.isEmpty || num(a, "days") != nil else { throw Fail("Give a name, some contents or a number of days.") }
-        try await need("files.find", "Let Jarvis search your files?", "Names and locations of files matching “\([name, inside].filter { !$0.isEmpty }.joined(separator: ", ").clipped(80))” go to Claude.", say: "May I search your files?", hindi: "क्या मैं आपकी files में search करूँ?")
+        try await need("files.find", "Let Jarvis search your files?", "Names and locations of files matching “\([name, inside].filter { !$0.isEmpty }.joined(separator: ", ").clipped(80))” go to your chosen AI service.", say: "May I search your files?", hindi: "क्या मैं आपकी files में search करूँ?")
         func safe(_ s: String) -> String { s.swap("[\\\\\"*?']", " ") }
         var q = name.split(separator: " ").map { "kMDItemFSName == \"*\(safe(String($0)))*\"cd" } + (inside.isEmpty ? [] : ["kMDItemTextContent == \"\(safe(inside))\"cd"])
         let kinds = ["pdf": "com.adobe.pdf", "image": "public.image", "audio": "public.audio", "video": "public.movie", "folder": "public.folder", "code": "public.source-code", "presentation": "public.presentation", "spreadsheet": "public.spreadsheet"]
@@ -391,7 +418,7 @@ final class MacTools {
     }
     private func readFile(_ a: Args) async throws -> [Out] {
         let u = try resolve(str(a, "path")), ok = await MainActor.run { cleared.contains(u.path) }
-        if !ok { try fit(u); try await need("files.read", "Let Jarvis read “\(u.lastPathComponent)”?", "Its contents go to Claude to answer this. \(u.deletingLastPathComponent().path.replacingOccurrences(of: home, with: "~"))", say: "May I read \(u.deletingPathExtension().lastPathComponent)?", hindi: "क्या मैं ये file पढ़ लूँ?") }
+        if !ok { try fit(u); try await need("files.read", "Let Jarvis read “\(u.lastPathComponent)”?", "Its contents go to your chosen AI service to answer this. \(u.deletingLastPathComponent().path.replacingOccurrences(of: home, with: "~"))", say: "May I read \(u.deletingPathExtension().lastPathComponent)?", hindi: "क्या मैं ये file पढ़ लूँ?") }
         let from = Int(max(0, num(a, "from") ?? 0)), type = UTType(filenameExtension: u.pathExtension) ?? .data
         var isDir: ObjCBool = false; if FileManager.default.fileExists(atPath: u.path, isDirectory: &isDir), isDir.boolValue, !type.conforms(to: .package) {
             return [.text(try FileManager.default.contentsOfDirectory(atPath: u.path).filter { !$0.hasPrefix(".") }.sorted().prefix(300).joined(separator: "\n"))] }

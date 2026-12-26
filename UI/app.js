@@ -85,7 +85,45 @@ const TIPS = ['What can you do?', 'Brief me on today’s top news', 'How is my M
 function tips() { $('#tips').replaceChildren(...TIPS.map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => submit(t); return b; })); }
 
 /* ---------- settings ---------- */
+const routineForm = $('#routine-form'), routineStatus = $('#routine-status');
+function editRoutine(r) {
+  routineForm.hidden = !r;
+  $('#routine-add').hidden = !!r;
+  routineStatus.textContent = '';
+  if (!r) return;
+  routineForm.dataset.id = r.name;
+  $('#routine-name').value = r.name;
+  $('#routine-steps').value = r.steps;
+  $('#routine-delete').hidden = !r.name;
+  $('#routine-delete').textContent = 'Delete';
+  $('#routine-name').focus();
+  routineForm.scrollIntoView({ block: 'nearest' });
+}
+function showRoutines(routines) {
+  $('#routine-list').replaceChildren(...routines.map(r => {
+    const li = el('li'), text = el('div'), edit = el('button', '', 'Edit'), run = el('button', '', 'Run');
+    text.append(el('strong', '', r.name), el('p', '', r.steps.split('\n').join(' · ')));
+    edit.setAttribute('aria-label', 'Edit ' + r.name);
+    run.setAttribute('aria-label', 'Run ' + r.name);
+    edit.onclick = () => editRoutine(r);
+    run.onclick = () => { toggleSettings(false); send({ t: 'runRoutine', id: r.name }); };
+    li.append(text, edit, run);
+    return li;
+  }));
+}
+$('#routine-add').onclick = () => editRoutine({ name: '', steps: '' });
+$('#routine-cancel').onclick = () => editRoutine(null);
+$('#routine-delete').onclick = e => {
+  if (e.target.textContent === 'Delete') { e.target.textContent = 'Confirm delete'; return; }
+  send({ t: 'removeRoutine', id: routineForm.dataset.id });
+  editRoutine(null);
+};
+routineForm.onsubmit = e => {
+  e.preventDefault();
+  send({ t: 'saveRoutine', id: routineForm.dataset.id, name: $('#routine-name').value.trim(), steps: $('#routine-steps').value });
+};
 function settings(s) {
+  if (s.routines) showRoutines(s.routines);
   S = { ...S, ...s };
   $('#mute').setAttribute('aria-pressed', S.voiceOn); $('#deep').setAttribute('aria-pressed', !!S.deep);
   for (const [id, k] of [['name', 'name'], ['sound', 'sound']]) if (document.activeElement !== $('#s-' + id)) $('#s-' + id).value = S[k] || '';
@@ -99,6 +137,12 @@ function toggleSettings(on) { const p = $('#settings'), open = on ?? !p.classLis
 
 /* ---------- events from Swift ---------- */
 const H = {
+  routineResult(e) {
+    if (e.saved) editRoutine(null);
+    routineStatus.classList.toggle('error', !!e.error);
+    routineStatus.textContent = e.error || 'Saved. Say “Run routine ' + e.saved + '”.';
+    routineStatus.scrollIntoView({ block: 'nearest' });
+  },
   init(e) { settings(e.settings); naming = !S.name; body.classList.remove('off'); Core.boot(); setMode('idle'); if (!naming) tips(); capPlain(e.greet || ''); cap.text = e.greet || ''; capPlain(''); capAdd(e.greet || ''); if (!S.voiceOn || !e.speaking) lightAll(); cap.text = ''; $('#input').focus(); },
   link(e) { $('#link').dataset.s = e.s; $('#link span').textContent = e.text; },
   state(e) { if (e.s === 'listening') capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },

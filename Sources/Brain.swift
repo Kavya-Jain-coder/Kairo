@@ -20,6 +20,7 @@ final class Brain {
         case done(stopped: Bool, trouble: Trouble?)
         case link(good: Bool, text: String)
     }
+    var onSend: (Int) -> Void = { _ in }
     var on: @MainActor (Event, Int) -> Void = { _, _ in }
 
     private let q = DispatchQueue(label: "jarvis.brain", qos: .userInitiated)
@@ -119,6 +120,7 @@ final class Brain {
         split = Splitter(); refused = false; lastError = ""; stopping = false; current = line
         guard ensure(), let input else { emit(.done(stopped: false, trouble: Self.find() == nil ? .missing : .other(errors))); return }
         busy = true
+        onSend(t)
         do { try input.write(contentsOf: line) } catch { died() }
     }
 
@@ -187,3 +189,16 @@ final class Brain {
 
     private func emit(_ e: Event) { let t = turn; onMain { self.on(e, t) } }
 }
+
+/// What Jarvis needs from whatever does the thinking.
+protocol Thinking: AnyObject {
+    var on: @MainActor (Brain.Event, Int) -> Void { get set }
+    func connect(_ mcp: URL)
+    func warm()
+    func think(deep on: Bool)
+    func ask(_ text: String, turn: Int)
+    func interrupt()
+    func reset()
+    func quit()
+}
+extension Brain: Thinking {}

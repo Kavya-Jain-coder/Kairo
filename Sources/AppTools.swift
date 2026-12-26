@@ -40,6 +40,9 @@ extension MacTools {
     @MainActor private func click(_ a: Args) async throws -> [Out] {
         let app = try await enter(), name = Hands.name(app) ?? "the app", how = ["double", "right"].contains(str(a, "kind")) ? str(a, "kind") : "click"
         func pass(_ label: String) async throws {
+            if label.trimmed.has("^(send|send message|भेजें)$"), Hands.isChat(app.bundleIdentifier ?? "") || ActionScope.current?.sendStarted == true {
+                throw Fail("Use the send tool for a draft. Never retry a send that was already attempted.")
+            }
             switch Hands.gate(press: label) {
             case .go: return
             case .never: throw Fail("“\(label.clipped(60))” is about paying. That step is always the person's own: tell them it is ready for them to press.")
@@ -54,13 +57,16 @@ extension MacTools {
             try await hands.press(i, app, how: how); if i.editable, how == "click" { return [.text("The keyboard is now in “\(i.name)”.")] }
             return [.text("Clicked “\(i.name.clipped(100))”." + (await view(app, after: 0.45)))]
         }
-        guard let x = num(a, "x"), let y = num(a, "y"), (0...1).contains(x), (0...1).contains(y), let f = shot else { throw Fail("Give `name`, an item number from read_window, or x and y between 0 and 1 after look_at_screen.") }
+        guard let x = num(a, "x"), let y = num(a, "y"), (0...1).contains(x), (0...1).contains(y), let image = shot, image.usable(by: app.processIdentifier, at: ProcessInfo.processInfo.systemUptime) else { throw Fail("Give `name`, an item number from read_window, or x and y between 0 and 1 after look_at_screen.") }
+        shot = nil
+        let f = image.bounds
         let p = CGPoint(x: f.minX + f.width * x, y: f.minY + f.height * y), under = try await hands.under(p, app), label = under.isEmpty ? str(a, "label").flat.clipped(80) : under
         if how != "right" {
             guard !label.isEmpty else { throw Fail("Say what is there: give `label`, the words on or beside the thing at that spot, as you see them in the screenshot.") }
-            let asks = Hands.gate(press: label) != .go; try await pass(label)
-            if asks, !under.isEmpty { guard try await hands.under(p, app) == under else { throw Fail("The window changed while the person was deciding, so nothing was clicked. Look again.") } }
+            try await pass(label)
         }
+        guard image.usable(by: app.processIdentifier, at: ProcessInfo.processInfo.systemUptime),
+              try await hands.under(p, app) == under else { throw Fail("The target changed. Look again.") }
         try await hands.click(at: p, app, how: how); return [.text("Clicked “\(label.clipped(100))”." + (await view(app, after: 0.45)))]
     }
 
@@ -77,6 +83,9 @@ extension MacTools {
     @MainActor private func pressKeys(_ a: Args) async throws -> [Out] {
         let app = try await enter(), k = str(a, "keys"), id = app.bundleIdentifier ?? "", name = Hands.name(app) ?? "the app", f = try? await hands.focus(app)
         if f?.terminal == true { throw Fail("The keyboard is in a terminal. Jarvis never types there.") }
+        if let parsed = Hands.parse(k), ["return", "enter"].contains(parsed.key), ActionScope.current?.sendStarted == true {
+            throw Fail("A send was already attempted. Leave the chat for the person to check.")
+        }
         switch Hands.gate(keys: k) {
         case .never(let what): throw Fail("Jarvis never presses \(k): it means \(what).")
         case .ask(let what): try await confirm("Press \(k) in \(name)?", "This could \(what).", "Shall I press \(k.replacingOccurrences(of: "+", with: " ")) in \(name)? It could \(what).", "\(name) में \(k.replacingOccurrences(of: "+", with: " ")) दबा दूँ?")
@@ -95,6 +104,7 @@ extension MacTools {
 
     /// Finds the person, opens the chat, types, and hands over to `send`, which asks before anything leaves.
     @MainActor private func message(_ a: Args) async throws -> [Out] {
+        guard ActionScope.current?.sendStarted != true else { throw Fail("Send was already attempted. Stop and ask the person to check.") }
         let body = (a["text"] as? String ?? "").trimmed, to = str(a, "to").trimmed, wanted = str(a, "app").trimmed
         guard !body.isEmpty else { throw Fail("There is no message text.") }; guard body.count <= 4000 else { throw Fail("That is too long for one message.") }
         if !wanted.isEmpty { let (o, bad) = await call("open_app", ["name": wanted]); if bad { throw Fail(o.compactMap { $0["text"] as? String }.joined(separator: " ")) } }
@@ -121,23 +131,47 @@ extension MacTools {
             try await hands.press(box, app, how: "click"); f = try await hands.focus(app)
         }
         guard let f, f.editable, !f.search, !f.secret else { throw Fail("I could not put the keyboard into the message box in \(name). Click it, then call message again without `to`.") }
-        _ = try await hands.type(body, app, replace: !f.value.isEmpty)
-        return try await send(["to": to])
+        if !to.isEmpty {
+            _ = try await hands.look(app, patient: false)
+            guard await hands.addressed(to: to) else { throw Fail("I could not verify the exact chat name. Ask the person to select it.") }
+        }
+        guard f.value.isEmpty || Draft.matches(f.value, body) else {
+            throw Fail("There is already a different draft. Leave it intact and ask the person to review it.")
+        }
+        if f.value.isEmpty { _ = try await hands.type(body, app, replace: false) }
+        return try await sendDraft(app, to: to, expected: body)
     }
 
     @MainActor private func send(_ a: Args) async throws -> [Out] {
-        let app = try await enter(), id = app.bundleIdentifier ?? "", name = Hands.name(app) ?? "the app"
-        guard let f = try await hands.focus(app), f.editable, !f.secret else { throw Fail("The keyboard is not in a message box. Click the message box first.") }
+        let app = try await enter()
+        return try await sendDraft(app, to: str(a, "to"), expected: nil)
+    }
+
+    @MainActor private func sendDraft(_ app: NSRunningApplication, to given: String, expected: String?) async throws -> [Out] {
+        let id = app.bundleIdentifier ?? ""
+        guard let f = try await hands.focus(app), f.editable, !f.secret, !f.terminal else { throw Fail("The keyboard is not in a message box. Click the message box first.") }
         if f.search { throw Fail("The keyboard is in the search field, not in the message box.") }
-        let body = f.value.isEmpty ? hands.typed : f.value; guard !body.trimmed.isEmpty else { throw Fail("The message box is empty. Type the message first.") }
-        let title = String(try await hands.look(app).prefix(300)), given = str(a, "to").clipped(60), to = given.isEmpty ? (await hands.heading() ?? "").clipped(60) : given // no name given: the one the open chat shows
-        let sure = await hands.addressed(to: to)
-        try await confirm("Send this to \(to.isEmpty ? "the open chat" : to)?", "“\(body.trimmed.clipped(700))”" + (sure ? "" : "\n\nI could not see that name above the message box, so check the open chat first."), to.isEmpty ? "Shall I send this?" : "Shall I send this to \(to)?", to.isEmpty ? "ये भेज दूँ?" : "\(to) को ये भेज दूँ?")
-        guard let now = try await hands.focus(app), now.value == f.value, now.name == f.name else { throw Fail("The window changed while the person was deciding, so nothing was sent. Read it again.") }
-        if sure { _ = try await hands.look(app); guard await hands.addressed(to: to) else { throw Fail("A different chat is open now, so nothing was sent. Read the window again.") } }
+        let body = f.value
+        guard Draft.matches(body, expected ?? body) else {
+            throw Fail("The draft could not be verified. Leave sending to the person and do not retry.")
+        }
+        let title = String(try await hands.look(app).prefix(300))
+        let to = given.isEmpty ? (await hands.heading() ?? "") : given
+        guard !to.isEmpty, await hands.addressed(to: to) else {
+            throw Fail("I could not verify the recipient. Leave the draft for the person. Do not use a different way to send it.")
+        }
+        try await confirm("Send this to \(to)?", "“\(body.trimmed.clipped(700))”", "Shall I send this to \(to)?", "\(to) को ये भेज दूँ?")
+        _ = try await hands.look(app, patient: false)
+        guard await hands.addressed(to: to), let now = try await hands.focus(app),
+              CFEqual(f.element, now.element), now.editable, !now.search, !now.secret, !now.terminal,
+              now.value == f.value, now.name == f.name else { throw Fail("The window changed while the person was deciding, so nothing was sent. Read it again.") }
+        try ActionScope.check()
+        guard ActionScope.current?.reserveSend() != false else { throw Fail("Send was already attempted. Do not retry.") }
         try await hands.keys(id == "com.apple.mail" ? "cmd+shift+d" : id == "com.microsoft.Outlook" || Hands.isBrowser(id) && title.has("gmail|outlook") ? "cmd+return" : "return", 1, app)
-        try? await Task.sleep(nanoseconds: 600_000_000); let after = (try? await hands.focus(app))??.value ?? ""
-        return [.text(!f.value.isEmpty && after == f.value ? "Return was pressed, but the text is still in the box, so it was probably not sent. Look for a send button in \(name)." : "Sent.")]
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        let after = try? await hands.focus(app)
+        let value = after.flatMap { CFEqual($0.element, f.element) && $0.editable && !$0.secret ? $0.value : nil }
+        return [.text(Draft.outcome(before: body, after: value))]
     }
 
     // MARK: Done at once, without asking Claude

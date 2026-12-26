@@ -68,11 +68,28 @@
     <label class="row sw"><span>Floating icon<small>Stays above every app. Click it to talk, drag it anywhere, right-click it for more.</small></span><input type="checkbox" id="s-widget"></label>
     <label class="row sw"><span>Wake on “Jarvis”<small>The microphone stays on while this is enabled. Audio is matched on this Mac and never leaves it.</small></span><input type="checkbox" id="s-wake"></label>
     <label class="row sw"><span>Keep listening after each answer<small>For eight seconds, so the next command needs no “Jarvis”.</small></span><input type="checkbox" id="s-follow"></label>
+    <section id="routines" aria-labelledby="routine-title">
+      <h3 id="routine-title">Voice routines</h3>
+      <p>Say “Jarvis, run routine Study time” to run your steps on this Mac. Press ⌃⌥. to stop.</p>
+      <ul id="routine-list"></ul>
+      <button id="routine-add" type="button">+ New routine</button>
+      <form id="routine-form" hidden>
+        <label>Name<input id="routine-name" autocomplete="off" placeholder="Study time" maxlength="40" required></label>
+        <label>Steps<textarea id="routine-steps" aria-describedby="routine-hint" rows="4" placeholder="Open Notes&#10;Volume 25&#10;Timer 25 min" spellcheck="false" required></textarea></label>
+        <p id="routine-hint">One step per line, up to eight. Use Open with an app name, Volume 0–100, Mute, Unmute or Timer 1–180 min.</p>
+        <div class="routine-bar">
+          <button id="routine-delete" type="button">Delete</button>
+          <button id="routine-cancel" type="button">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+      <p role="status" id="routine-status"></p>
+    </section>
     <h3>Mac</h3>
     <div class="row perm" id="p-brain"><span>Thinks with<small id="brain-now"></small></span><button type="button">Change</button></div>
     <div class="row perm" id="p-mic"><span>Microphone</span><button type="button">Turn on</button></div>
-    <div class="row perm" id="p-hands"><span>Typing and clicking in other apps<small>Works in the app in front when you ask. What it reads there goes to Claude. It asks before anything is sent or deleted.</small></span><button type="button">Turn on</button></div>
-    <div class="row perm" id="p-screen"><span>Seeing the screen<small>For apps and pages it cannot read any other way: one picture of the screen goes to Claude. After you turn it on, macOS reopens Jarvis.</small></span><button type="button">Turn on</button></div>
+    <div class="row perm" id="p-hands"><span>Typing and clicking in other apps<small>Works in the app in front when you ask. What it reads there goes to your chosen AI service. It asks before anything is sent or deleted.</small></span><button type="button">Turn on</button></div>
+    <div class="row perm" id="p-screen"><span>Seeing the screen<small>For apps and pages it cannot read any other way: one picture of the screen goes to your chosen AI service. After you turn it on, macOS reopens Jarvis.</small></span><button type="button">Turn on</button></div>
     <label class="row sw"><span>Open at login</span><input type="checkbox" id="s-login"></label>
     <div id="s-allow"></div>
     <h3>What Jarvis remembers</h3>

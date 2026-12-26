@@ -2,7 +2,7 @@ import AppKit
 
 /// Choosing who does the thinking, and handing over a key. A window of macOS's own, so that a key never passes
 /// through the page that shows answers.
-@MainActor final class BrainPanel: NSObject {
+@MainActor final class BrainPanel: NSObject, NSTextFieldDelegate {
     private let alert = NSAlert(), pick = NSPopUpButton(), key = NSSecureTextField(), address = NSTextField(), model = NSComboBox(), note = NSTextField(wrappingLabelWithString: ""), find = NSButton(title: "Find models", target: nil, action: nil)
     private var rows: [String: NSView] = [:], was: Service
 
@@ -16,6 +16,7 @@ import AppKit
         for p in Service.presets { pick.addItem(withTitle: p.name) }
         pick.selectItem(at: Service.presets.firstIndex { $0.id == s.id } ?? 0); pick.target = self; pick.action = #selector(chosen)
         find.target = self; find.action = #selector(look); find.bezelStyle = .rounded; model.completes = true; model.placeholderString = "Press Find models, or type its name"
+        address.delegate = self
         address.placeholderString = "https://…/v1"; note.font = .systemFont(ofSize: 11.5); note.textColor = .secondaryLabelColor; note.preferredMaxLayoutWidth = 440
         func row(_ id: String, _ title: String, _ views: [NSView]) -> NSView {
             let l = NSTextField(labelWithString: title); l.alignment = .right; l.widthAnchor.constraint(equalToConstant: 64).isActive = true
@@ -29,29 +30,37 @@ import AppKit
     }
 
     private var preset: Service.Preset { Service.presets[max(0, pick.indexOfSelectedItem)] }
-    private var typedKey: String { key.stringValue.trimmed.isEmpty ? Keys.get(preset.id) : key.stringValue.trimmed }
+    private var typedKey: String { key.stringValue.trimmed.isEmpty ? Keys.get(choice) : key.stringValue.trimmed }
     private var choice: Service { Service(id: preset.id, wire: preset.wire, base: preset.wire == "cli" ? "" : address.stringValue.trimmed.swap("/+$", "").swap("/(?:chat/completions|messages|models)$", ""), model: preset.wire == "cli" ? "" : model.stringValue.trimmed) }
 
     private func fill(keep: Bool) {
         let p = preset, mine = keep && p.id == was.id
         rows["key"]?.isHidden = !p.key; rows["address"]?.isHidden = p.wire == "cli"; rows["model"]?.isHidden = p.wire == "cli"
         address.stringValue = mine && !was.base.isEmpty ? was.base : p.base; address.isEditable = p.id == "custom" || p.id == "ollama"; address.isBezeled = address.isEditable; address.drawsBackground = address.isEditable
-        key.stringValue = ""; key.placeholderString = Keys.get(p.id).isEmpty ? "Paste your key" : "A key is saved. Leave empty to keep it"
+        key.stringValue = ""; key.placeholderString = Keys.get(choice).isEmpty ? "Paste your key" : "Saved in Keychain for this address"
         model.removeAllItems(); model.stringValue = mine ? was.model : ""
         say(p.wire == "cli" ? "Uses whoever is signed in to Claude Code on this Mac. There is nothing to enter."
-            : p.id == "ollama" ? "Models that run on this Mac itself. Nothing is sent anywhere, and small models follow commands less reliably."
-            : (p.keys.isEmpty ? "" : "Keys: \(p.keys). ") + "The key stays on this Mac, in a file only your account can read. What you ask, and what Jarvis reads to answer, goes to this service and is charged to that key." + (p.id == "anthropic" ? " Claude Opus 5.6 needs an account that keeps data for 30 days." : ""), bad: false)
+            : p.id == "ollama" ? "Local model only. Web searches and weather still use the internet."
+            : (p.keys.isEmpty ? "" : "Keys: \(p.keys). ") + "Saved in your login Keychain. What you ask, and what Jarvis reads to answer, goes to this service and is charged to that key." + (p.id == "anthropic" ? " Claude Opus 5.6 needs an account that keeps data for 30 days." : ""), bad: false)
     }
     private func say(_ s: String, bad: Bool) { note.stringValue = s; note.textColor = bad ? .systemOrange : .secondaryLabelColor }
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField, field === address else { return }
+        key.stringValue = ""
+        key.placeholderString = "Paste a key or leave blank to use this address’s saved key"
+        model.removeAllItems()
+        model.stringValue = ""
+    }
     @objc private func chosen() { fill(keep: true) }
     @objc private func look() {
-        let s = choice, k = typedKey; guard URL(string: s.base)?.host != nil else { return say("Enter the address of the service first.", bad: true) }
+        let s = choice, k = typedKey; guard s.validEndpoint else { return say("Use HTTPS or a local loopback address. Ollama must be local.", bad: true) }
         if preset.key, k.isEmpty { return say("Paste your key first.", bad: true) }
         find.isEnabled = false; say("Asking the service…", bad: false)
         Task { @MainActor in
             defer { find.isEnabled = true }
             do {
                 let list = try await s.models(key: k); guard !list.isEmpty else { return say("The service listed no models.", bad: true) }
+                guard choice.base == s.base, choice.id == s.id else { return }
                 let typed = model.stringValue; model.removeAllItems(); model.addItems(withObjectValues: list)
                 model.stringValue = list.contains(typed) ? typed : s.wire == "anthropic" ? (list.first { $0 == Brain.model } ?? list[0]) : list[0]
                 say("\(list.count) models. Choose one that can use tools (most recent large ones can)." + (s.wire == "anthropic" ? " Claude Opus 5.6 needs an account that keeps data for 30 days." : ""), bad: false)
@@ -76,7 +85,7 @@ import AppKit
             guard alert.runModal() == .alertFirstButtonReturn else { return nil }
             let s = choice, typed = key.stringValue.trimmed
             if s.wire == "cli" { return (Service(), nil) }
-            if URL(string: s.base)?.host == nil { say("Enter the address of the service: it starts with https:// and usually ends in /v1.", bad: true); continue }
+            if !s.validEndpoint { say("Use HTTPS or a local loopback address. Ollama must be local.", bad: true); continue }
             if preset.key, typedKey.isEmpty { say("Paste your key first.", bad: true); continue }
             if s.model.isEmpty { say("Choose a model: press Find models, or type its name.", bad: true); continue }
             return (s, typed.isEmpty ? nil : typed)

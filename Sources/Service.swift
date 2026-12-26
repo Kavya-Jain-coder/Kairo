@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Where the thinking is done. Jarvis can think with the Claude plan of whoever is signed in to Claude Code on this Mac,
 /// or with any service the person has a key for: Anthropic's own API, or anything that speaks the widely copied
@@ -27,7 +30,7 @@ struct Service: Codable, Equatable {
         Preset(id: "deepseek", name: "DeepSeek", wire: "openai", base: "https://api.deepseek.com/v1", key: true, keys: "platform.deepseek.com"),
         Preset(id: "xai", name: "xAI", wire: "openai", base: "https://api.x.ai/v1", key: true, keys: "console.x.ai"),
         Preset(id: "together", name: "Together", wire: "openai", base: "https://api.together.xyz/v1", key: true, keys: "api.together.ai"),
-        Preset(id: "ollama", name: "Ollama, on this Mac (no key, nothing leaves the Mac)", wire: "openai", base: "http://localhost:11434/v1", key: false, keys: ""),
+        Preset(id: "ollama", name: "Ollama, on this Mac (no key)", wire: "openai", base: "http://localhost:11434/v1", key: false, keys: ""),
         Preset(id: "custom", name: "Another service (OpenAI-compatible address)", wire: "openai", base: "", key: true, keys: "")
     ]
     var preset: Preset { Self.presets.first { $0.id == id } ?? Self.presets[0] }
@@ -37,8 +40,12 @@ struct Service: Codable, Equatable {
     /// How the model should introduce itself if asked.
     var who: String { wire == "cli" ? "Claude, made by Anthropic" : "the model “\(label)”, reached \(source.swap("your own key", "the person's own key").swap("your service", "their own service"))" }
 
+    var validEndpoint: Bool {
+        id == preset.id && wire == preset.wire && Endpoint.accepts(id: id, base: base, preset: preset.base)
+    }
+
     func request(_ path: String, key: String) -> URLRequest? {
-        guard let u = URL(string: base.swap("/+$", "") + path) else { return nil }
+        guard validEndpoint, let u = URL(string: base.swap("/+$", "") + path) else { return nil }
         var r = URLRequest(url: u); r.setValue("application/json", forHTTPHeaderField: "content-type")
         if wire == "anthropic" { r.setValue(key, forHTTPHeaderField: "x-api-key"); r.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version") }
         else if !key.isEmpty { r.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
@@ -48,38 +55,18 @@ struct Service: Codable, Equatable {
     func models(key: String) async throws -> [String] {
         guard var r = request("/models" + (wire == "anthropic" ? "?limit=100" : ""), key: key) else { throw Remote.Failure("That address is not valid.") }
         r.timeoutInterval = 15
-        let (d, resp) = try await URLSession.shared.data(for: r); let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let (d, resp) = try await URLSession.shared.data(for: r, delegate: NoRedirects.shared); let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else { throw Remote.Failure(Remote.reason(d, code, self)) }
         let list = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["data"] as? [[String: Any]] ?? ((try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]]) ?? []
         return list.compactMap { $0["id"] as? String }.filter { !$0.has("embed|whisper|tts|dall-e|image|moderation|rerank|audio|realtime|transcribe|speech|guard|aqa") }
     }
 }
 
-/// The person's keys, in a file of their own that only their account can read. Never in settings, never in a log, never shown to a model.
-enum Keys {
-    private static let file = "keys.json"
-    private static func all() -> [String: String] { (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: Store.dir.appendingPathComponent(file)))) ?? [:] }
-    static func get(_ id: String) -> String {
-        #if PROBE
-        if let k = ProcessInfo.processInfo.environment["JARVIS_KEY"] { return k }
-        #endif
-        return all()[id] ?? ""
-    }
-    static func set(_ id: String, _ key: String) {
-        var a = all(); a[id] = key.trimmed.isEmpty ? nil : key.trimmed; guard let d = try? JSONEncoder().encode(a) else { return }
-        var u = Store.save(d, file); var v = URLResourceValues(); v.isExcludedFromBackup = true; try? u.setResourceValues(v)
+/// Authentication headers must never be forwarded to another URL.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    static let shared = NoRedirects()
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
-
-/// What Jarvis needs from whatever does the thinking.
-protocol Thinking: AnyObject {
-    var on: @MainActor (Brain.Event, Int) -> Void { get set }
-    func connect(_ mcp: URL)
-    func warm()
-    func think(deep on: Bool)
-    func ask(_ text: String, turn: Int)
-    func interrupt()
-    func reset()
-    func quit()
-}
-extension Brain: Thinking {}

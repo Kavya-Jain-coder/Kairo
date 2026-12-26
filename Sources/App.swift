@@ -20,6 +20,7 @@ final class Strip: NSView {
     let jarvis = Jarvis()
     private(set) var window: NSWindow!, bridge: Bridge! // `window` is whichever one holds the HUD now
     let widget = Widget()
+    private var stopKey: EventHotKeyRef?
     private var roomy: NSWindow!, small: NSPanel!, box: NSView!, strip: Strip!, item: NSStatusItem!, key: EventHotKeyRef?, tick: Timer?
     private var visiting = false, wasOpen = false // up as a small panel over another app, and whether the full window was open before
     private let tele = Telemetry(), teleQ = DispatchQueue(label: "jarvis.telemetry", qos: .utility)
@@ -144,6 +145,10 @@ final class Strip: NSView {
         case "revoke": jarvis.revoke(id)
         case "permit": jarvis.permit(m["k"] as? String ?? "")
         case "brain": jarvis.chooseBrain()
+        case "saveRoutine":
+            jarvis.saveRoutine(id, m["name"] as? String ?? "", m["steps"] as? String ?? "")
+        case "removeRoutine": jarvis.removeRoutine(id)
+        case "runRoutine": jarvis.runRoutine(id)
         case "cancelTimer": jarvis.cancelAlarm(id)
         case "detach": jarvis.detach(m["i"] as? Int ?? -1)
         case "image": jarvis.attach(image: m["data"] as? String ?? "")
@@ -208,7 +213,21 @@ final class Strip: NSView {
     }
     private func makeHotKey() { // Control-Option-J anywhere; this API needs no extra permission
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in onMain { (NSApp.delegate as? AppDelegate)?.talk() }; return noErr }, 1, &spec, nil, nil)
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var hotKey = EventHotKeyID(signature: 0, id: 0)
+            guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                    nil, numericCast(MemoryLayout<EventHotKeyID>.size), nil, &hotKey) == noErr,
+                  hotKey.signature == 0x4A525653 else { return OSStatus(eventNotHandledErr) }
+            let stop = hotKey.id == 2
+            onMain {
+                guard let app = NSApp.delegate as? AppDelegate else { return }
+                if stop { app.jarvis.stop() } else { app.talk() }
+            }
+            return noErr
+        }, 1, &spec, nil, nil)
+        let status = RegisterEventHotKey(UInt32(kVK_ANSI_Period), UInt32(controlKey | optionKey),
+                                         EventHotKeyID(signature: 0x4A525653, id: 2), GetApplicationEventTarget(), 0, &stopKey)
+        if status != noErr { NSLog("Control-Option-Period is not available (%d)", status) }
         let r = RegisterEventHotKey(UInt32(kVK_ANSI_J), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x4A525653, id: 1), GetApplicationEventTarget(), 0, &key)
         if r != noErr { NSLog("Control-Option-J is not available (%d)", r) }
     }

@@ -1,0 +1,52 @@
+"""Exercise the actual local settings page with an in-memory Swift bridge."""
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import os
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"), headless=True)
+    for width, height in [(380, 530), (1240, 800)]:
+        page = browser.new_page(viewport={"width": width, "height": height})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.add_init_script("""window.events = [];
+            window.webkit = {messageHandlers:{jarvis:{postMessage:m=>events.push(m)}}}""")
+        ui = Path(__file__).resolve().parents[1] / "UI"
+        page.route("https://jarvis.test/**", lambda route: route.fulfill(path=ui / route.request.url.split("jarvis.test/")[1]))
+        page.goto("https://jarvis.test/index.html")
+        page.evaluate("""() => {
+            J.on({t:'init',settings:{name:'Test',routines:[],voiceOn:false}});
+            J.on({t:'view',v:'settings'});
+        }""")
+        page.set_default_timeout(5000)
+        page.locator("#routine-add").click()
+        page.locator("#routine-name").fill("Study time")
+        page.locator("#routine-steps").fill("Open Notes\nVolume 25\nTimer 25 min")
+        page.locator("#routine-form .primary").click()
+        saved = page.evaluate("events.at(-1)")
+        assert saved == {"t": "saveRoutine", "id": "", "name": "Study time", "steps": "Open Notes\nVolume 25\nTimer 25 min"}
+        page.evaluate("J.on({t:'routineResult',error:'Check your steps.'})")
+        assert page.locator("#routine-status").inner_text() == "Check your steps."
+        assert page.locator("#routine-name").input_value() == "Study time"
+        page.evaluate("""() => {
+            J.on({t:'settings',settings:{routines:[events.at(-1)]}});
+            J.on({t:'routineResult', saved:'Study time'});
+        }""")
+        assert not page.locator("#routine-form").is_visible()
+        page.get_by_role("button", name="Edit Study time").click()
+        assert page.locator("#routine-steps").input_value() == saved["steps"]
+        assert page.evaluate("document.querySelector('#settings .body').scrollWidth <= document.querySelector('#settings .body').clientWidth")
+        page.locator("#routine-cancel").click()
+        page.get_by_role("button", name="Run Study time").click()
+        assert page.evaluate("events.at(-1)") == {"t": "runRoutine", "id": "Study time"}
+        page.evaluate("J.on({t:'view',v:'settings'})")
+        page.get_by_role("button", name="Edit Study time").click()
+        page.locator("#routine-delete").click()
+        assert page.evaluate("events.at(-1).t") != "removeRoutine"
+        page.locator("#routine-delete").click()
+        assert page.evaluate("events.at(-1)") == {"t": "removeRoutine", "id": "Study time"}
+        assert not errors, errors
+        assert not page.evaluate("events.some(e => e.t === 'log')")
+        print(f"Passed routine editor at {width} × {height}")
+        page.close()
+    browser.close()

@@ -11,7 +11,8 @@ A personal assistant for this Mac that floats above every app, listens, and work
 | Rest the pointer on it, then **Type** | Write a command instead |
 | Drag it | Put it anywhere; it stays there |
 | Right-click it | Open the full window, change settings, hide it, quit |
-| Say **“bas”** or **“stop”** | End what it is doing |
+| Say **“Jarvis, stop”** or press **⌃⌥.** | Interrupt the current task from any app |
+| Say **“Jarvis, run routine Study time”** | Run a routine saved in Settings |
 
 **Done at once, without Claude:** opening and closing apps and sites (“ek kaam karo, Chrome kholo” works too), tabs and windows (“naya tab”, “tab band karo”, “agla tab”, “peeche jao”, “refresh karo”), scrolling, copy, paste, undo, volume, music, searching (“Google par … search karo”), playing on YouTube (“YouTube par lofi music chalao”), the time and the date.
 
@@ -20,6 +21,26 @@ A personal assistant for this Mac that floats above every app, listens, and work
 **Three switches only you can turn on**, all in System Settings > Privacy & Security: *Microphone*, to hear you; *Accessibility*, to type and click in other apps; *Screen & System Audio Recording*, to see pages and apps it cannot read any other way. Jarvis asks for them once, and its Settings show whether they are on.
 
 **What it asks first.** Only what cannot be taken back: before it sends, posts, submits, deletes or calls, it shows you what and to whom. Say “haan” or “nahi”, or what to change, or click. Reading your clipboard or your files asks once each time Jarvis is started. Working in the app in front and looking at the screen do not ask: the macOS switches above are your yes. **What it never does:** pay, type passwords, or touch terminals, System Settings and password managers.
+
+## Voice routines
+
+Open **Settings → Voice routines → New routine**. Name it **Study time** and enter one step per line.
+
+```text
+Open Notes
+Volume 25
+Timer 25 min
+```
+
+Save and choose **Run** or say **“Jarvis, run routine Study time”** or **“Jarvis, Study time routine chalao”**. The steps run locally without a model call. The activity feed shows progress. The routine name becomes the timer label, so it can appear in later timer queries.
+
+You can use up to eight steps. Use **Open** with an installed app name, **Volume** with a percentage from 0 to 100, **Mute**, **Unmute**, or **Timer** with 1 to 180 minutes. Jarvis checks the whole plan before starting. It stops on the first failure. It does not undo completed steps. Press **Control–Option–Period** to stop pending work. A step already handed to macOS may still complete. Locking the screen also interrupts the current task.
+
+## Messaging and screen controls
+
+Jarvis checks the chat heading and the full draft before sending. If the app does not expose enough information or there is an unrelated draft, it leaves sending to you. Review the recipient before confirming, especially when two people share a name. The message and send tools share one send attempt per request. A cleared draft does not prove delivery.
+
+Numbered items expire after 30 seconds and must come from the same turn, app and window. Screenshot coordinates expire after 30 seconds and are single use. Jarvis filters its own windows and known restricted apps from screenshots. Other visible information can still appear in the image.
 
 ## Who does the thinking
 
@@ -30,10 +51,14 @@ Right-click the icon and choose **AI Service…**, or use **Thinks with** in Set
 | **Claude, on your Claude plan** | Claude Code installed and signed in. Nothing to enter. This is what Jarvis was built and tested with |
 | **Claude, with an Anthropic API key** | A key from platform.claude.com. Claude Opus 5.6 needs an account that keeps data for 30 days |
 | **OpenAI, Google Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Together** | That service's key. Paste it, press *Find models*, pick one |
-| **Ollama, on this Mac** | Ollama running. No key, nothing leaves the Mac |
+| **Ollama, on this Mac** | Ollama on a loopback address. No API key. Web and weather tools still use the internet |
 | **Another service** | Its address (the part ending in `/v1`) and key, if it speaks the "chat completions" format |
 
-Model names are never guessed: *Find models* asks the service which ones your key may use. Pick one that can use tools; with one that cannot, Jarvis still answers but cannot act, and says so. A key is kept in `~/Library/Application Support/Jarvis/keys.json`, a file only your account can read, and is sent only to the service it belongs to. What you ask, and what Jarvis reads to answer, goes to the service you chose and is charged to your key there.
+Model names are never guessed: *Find models* asks the service which ones your key may use. Pick one that can use tools; with one that cannot, Jarvis still answers but cannot act, and says so. Keys are stored in your macOS login Keychain under `local.jarvis.assistant.api`. Custom keys are specific to their full server address. Remote endpoints require HTTPS. HTTP is allowed for loopback servers. Model requests do not follow redirects.
+
+Jarvis moves a saved preset key from `~/Library/Application Support/Jarvis/keys.json` to Keychain when first needed and removes the matching legacy entry after verifying the write. Old custom keys had no saved server association, so re-enter yours for the correct address. Unused or unmatched entries may remain in the old file. Keep it until you have checked your services. To remove a saved key, use Keychain Access and check for a matching legacy entry as well.
+
+What you ask, and what Jarvis reads to answer, goes to the service you chose and is charged to your key there.
 
 Things to know:
 - How well Jarvis follows commands, speaks Hindi and resists text that tries to trick it depends on the model. Small models are noticeably worse at all three. What cannot be taken back is still asked about first, whatever the model.
@@ -78,19 +103,28 @@ macOS 26 or later on Apple silicon, and one way to think: Claude Code installed 
 
 ## Changing it
 
-After cloning, download the Kokoro voice model (too large for git) from the [v1.0.0 release](https://github.com/Kavya-Jain-coder/Jarvis_for_everything/releases/tag/v1.0.0) into `Vendor/models/kokoro/model.onnx`:
+On an Apple silicon Mac running macOS 26 or newer with Xcode Command Line Tools installed, run these commands in the project folder.
 
 ```bash
-curl -L -o Vendor/models/kokoro/model.onnx \
-  https://github.com/Kavya-Jain-coder/Jarvis_for_everything/releases/download/v1.0.0/model.onnx
+./build.sh model
+./build.sh
 ```
 
-Then `./build.sh install` rebuilds and installs (Xcode Command Line Tools are enough; quit Jarvis first).
+The first command downloads the 310 MiB Kokoro model from [the project release](https://github.com/Kavya-Jain-coder/Jarvis_for_everything/releases/tag/v1.0.0) and checks its SHA-256 digest. An existing model is checked and left in place. Without this model, the voice falls back to macOS speech. The second command builds and verifies `build/Jarvis.app`. Quit the running copy before trying this build. Use `./build.sh install` when ready to replace the installed app.
+
+### Checks
+
+Run `./Tests/run.sh` with Swift 6.2 and Node.js installed. It parses both Swift build configurations, runs the offline command, routine, settings, consent, cancellation, draft and endpoint checks, and checks the UI scripts. Run `python3 Tests/ui.py` with Python Playwright and its Chromium browser installed to test the settings editor. The GitHub Actions workflow also builds and verifies both the app and the probe on macOS.
+
+For a live Mac check, run the Study time example, stop it, and verify that pending steps do not start. Try a test draft with a consenting contact and decline the confirmation. Check that a second draft cannot overwrite the first. Verify that a locked screen ends a pending approval. For a previously saved API key, use **Find models** and confirm the new Keychain item before retiring any old credentials.
 
 macOS ties permissions to who signed an app. `./build.sh key` makes a signing key that stays on this Mac, in `signing/`; every build after that is signed with it and keeps its permissions. Without that folder each build is a stranger to macOS, so the install clears the old permissions and macOS asks again. The price of the key: anything running as you on this Mac could sign a look-alike with it and get the same permissions. Delete `signing/` to go back.
 
 | File | What it holds |
 |---|---|
+| `Sources/Routine.swift` | Local voice routine grammar and validation |
+| `Sources/ActionScope.swift` | Cancellation, screen target freshness and draft checks |
+| `Sources/Keys.swift`, `Endpoint.swift` | Keychain storage and provider address checks |
 | `Sources/Prompt.swift` | Personality and rules |
 | `Sources/MacTools.swift` | Everything it can do on the Mac |
 | `Sources/Hands.swift`, `AppTools.swift` | Reading windows, clicking, typing, sending; what is asked and what is refused |
@@ -107,7 +141,7 @@ macOS ties permissions to who signed an app. `./build.sh key` makes a signing ke
 
 If it feels slow or cannot work in an app: `open -n /Applications/Jarvis.app --args --check ~/Desktop/jarvis-check.txt` writes whether the three switches are on and how long reading each open app takes (counts and times only), and `log show --last 10m --predicate 'subsystem == "local.jarvis.assistant"'` shows which steps ran and how long each took.
 
-To uninstall, delete `/Applications/Jarvis.app`, `~/Library/Application Support/Jarvis` and this folder. Past conversations are in the folder ending `Jarvis-brain` in `~/.claude/projects`.
+To uninstall, remove Jarvis entries under `local.jarvis.assistant.api` from Keychain Access, then delete `/Applications/Jarvis.app`, `~/Library/Application Support/Jarvis` and this folder. Past conversations are in the folder ending `Jarvis-brain` in `~/.claude/projects`.
 
 ## Credits
 

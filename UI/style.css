@@ -102,3 +102,24 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: n
   #approve { flex-wrap: wrap; justify-content: flex-end; } #approve div { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; transition-duration: .01s !important; } }
+
+/* Local routines */
+#routines { font-size: 13px; }
+#routines p { font-size: 12.5px; line-height: 1.5; color: var(--mid); overflow-wrap: anywhere; }
+#routines li, .routine-bar { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
+#routines li { border-bottom: 1px solid var(--hair); }
+#routines li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#routines button { color: var(--beam); padding: 5px 7px; border-radius: 6px; cursor: pointer; }
+#routines button:hover { background: var(--wash); }
+#routine-add { margin: 8px 0 0 -7px; }
+#routine-form { margin-top: 12px; }
+#routine-form label { display: block; margin-top: 8px; }
+#routine-form input, #routine-form textarea {
+  display: block; width: 100%; padding: 8px 10px; margin: 4px 0;
+  background: var(--wash); border: 1px solid var(--hair); border-radius: 7px;
+  font-size: 14px; -webkit-user-select: text; user-select: text; resize: vertical;
+}
+.routine-bar { justify-content: flex-end; flex-wrap: wrap; }
+#routines .primary { padding-inline: 16px; background: var(--beam); color: var(--void); font-weight: 600; }
+#routines #routine-delete { margin-right: auto; }
+#routines #routine-delete, #routines .error { color: var(--alert); }

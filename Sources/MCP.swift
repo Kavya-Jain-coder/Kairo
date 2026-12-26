@@ -8,6 +8,9 @@ final class MCPServer {
     private let key = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     private var listener: NWListener?, port: UInt16 = 0
 
+    private var turn = -1
+    func bind(_ id: Int) { q.async { self.turn = id } }
+
     init(_ tools: MacTools) { self.tools = tools }
 
     /// Calls back with the config file that tells Claude Code how to reach this server.
@@ -55,7 +58,17 @@ final class MCPServer {
             case "ping": result([:] as [String: Any])
             case "tools/list": result(["tools": self.tools.catalogue])
             case "tools/call":
-                Task { let (content, failed) = await self.tools.call(params["name"] as? String ?? "", params["arguments"] as? [String: Any] ?? [:]); self.q.async { result(["content": content, "isError": failed] as [String: Any]) } }
+                let id = self.turn
+                Task { @MainActor in
+                    guard let scope = self.tools.host?.scopeForClaude(id) else {
+                        self.q.async { result(["content": [["type": "text", "text": "Request ended."]], "isError": true] as [String: Any]) }
+                        return
+                    }
+                    let (content, failed) = await ActionScope.$current.withValue(scope) {
+                        await self.tools.call(params["name"] as? String ?? "", params["arguments"] as? [String: Any] ?? [:])
+                    }
+                    self.q.async { result(["content": content, "isError": failed] as [String: Any]) }
+                }
             default: reply(200, ["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Unknown method"] as [String: Any]])
             }
         }

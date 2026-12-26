@@ -32,7 +32,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>So Jarvis can control music and write notes when you ask.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>So Jarvis can answer questions about your schedule and add events you ask for. Events it reads are sent to Claude.</string>
+	<string>So Jarvis can answer questions about your schedule and add events you ask for. Events it reads are sent to the AI service you choose.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>So Jarvis can find and read files you ask about.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
@@ -44,7 +44,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>So you can talk to Jarvis. Speech is turned into text on this Mac and the audio is never stored or sent.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>So Jarvis can read and add reminders when you ask. Reminders it reads are sent to Claude.</string>
+	<string>So Jarvis can read and add reminders when you ask. Reminders it reads are sent to the AI service you choose.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>So Jarvis can understand what you say. Recognition runs on this Mac.</string>
 	<key>NSSupportsAutomaticTermination</key>
