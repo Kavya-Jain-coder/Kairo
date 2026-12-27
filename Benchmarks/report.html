@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kairo · Voice benchmark</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081720;color:#ecf7fa;font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{margin:auto;max-width:1020px;padding:40px 5vw}header{display:flex;align-items:center;gap:13px;text-transform:uppercase;letter-spacing:.18em;font-weight:600;font-size:12px;color:#7de1cf}
+svg{width:46px}h1{font-size:clamp(32px,6vw,50px);letter-spacing:-.045em;margin:27px 0 5px;line-height:1.12}
+p{margin:12px 0 22px;color:#b3c9d4;max-width:74ch}h2{font-size:20px;letter-spacing:-.02em;margin:32px 0 8px}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px}
+article{padding:20px 16px;background:#112933;border-radius:14px}strong{display:block;font-size:28px;letter-spacing:-.04em;font-weight:650}small,th{color:#b3c9d4;font-size:13px;font-weight:500}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:11px 7px;border-bottom:1px solid #27414b;white-space:nowrap}th:first-child,td:first-child{text-align:left;padding-left:0}
+section{overflow:auto}td{font-size:14px}.good{color:#79e6cb}.bad{color:#ffb585}
+select{font:inherit;padding:8px 10px;color:inherit;border-radius:8px;background:#19313e;border:1px solid #3c5964;margin-right:6px}
+label{display:inline-block;padding-top:8px;margin-right:8px}input{accent-color:#78dfcd}footer{color:#9cb9c6;font-size:13px;margin-top:20px}
+</style>
+<main>
+<header><svg viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M3 13v6m8-12v18m8-22v26m8-19v12m8-16v20m8-14v8"/></svg>Kairo &nbsp; / &nbsp; Voice benchmark</header>
+<h1 id="title"></h1><p id="note"></p>
+<div id="stats"></div>
+<h2>Results by language</h2><section><table id="summary"></table></section>
+<p id="timing"></p>
+<h2>Individual checks</h2>
+<select id="language" aria-label="Language"><option value="">All languages</option><option value="en">English</option><option value="hi">Hindi</option><option value="mix">Hinglish</option></select>
+<select id="group" aria-label="Test group"><option value="">All checks</option></select>
+<label><input type="checkbox" id="miss"> Misses only</label>
+<section><table id="details"></table></section>
+<footer>Results describe a fixed test set. They do not measure false activations per hour, speaker identity, or end-to-end task completion. No commands were executed.</footer>
+</main>
+<script>
+const data=/*RESULTS*/null;
+const $=id=>document.getElementById(id), rows=data.rows;
+const modes={command:'Commands',negative:'Negation',consent:'Permission',wake:'Wake word',follow:'Follow-ups'};
+const langs={en:'English',hi:'Hindi',mix:'Hinglish'};
+const hits=a=>a.filter(r=>r.passed).length, fraction=a=>a.length?hits(a)+' / '+a.length:'—';
+const text=data.mode==='text';
+$('title').textContent=({text:'Transcript checks',synthetic:'Synthetic voice replay',recorded:'Recorded voice replay'})[data.mode];
+$('note').textContent=text?'Expected decisions compared with the local command parser. These checks start from written text and skip speech recognition.':'Apple Speech · '+data.locale+' · '+rows.length+' of 300 clips tested. Empty recognition results count as misses. Replay bypasses the microphone and voice activity detector.';
+function stat(label,value,fail){const a=document.createElement('article'),v=document.createElement('strong'),l=document.createElement('small');v.textContent=value;v.className=fail?'bad':'good';l.textContent=label;a.append(v,l);$('stats').append(a)}
+stat('Decisions matched',fraction(rows),hits(rows)!==rows.length);
+function risk(label,subset,wrong){const n=subset.filter(wrong).length;stat(label,subset.length?n+' / '+subset.length:'—',n>0)}
+risk('False approvals',rows.filter(r=>r.mode==='consent'&&r.expected!=='yes'),r=>['yes','always'].includes(r.actual));
+risk('False wakes',rows.filter(r=>r.expected==='sleep'),r=>r.actual==='wake');
+risk('Unguarded negatives',rows.filter(r=>r.mode==='negative'),r=>r.actual==='unguarded');
+stat('Wake words detected',fraction(rows.filter(r=>r.expected==='wake')),rows.some(r=>r.expected==='wake'&&!r.passed));
+function row(parent,values,header=false,style=''){const tr=$(parent).insertRow();for(const v of values){const c=document.createElement(header?'th':'td');c.textContent=v;tr.append(c)}tr.className=style}
+row('summary',['Language',...Object.values(modes),'All'],true);
+for(const [key,v] of Object.entries(langs)){const a=rows.filter(r=>r.language===key);row('summary',[v,...Object.keys(modes).map(k=>fraction(a.filter(r=>r.mode===k))),fraction(a)])}
+function time(k){const a=rows.map(r=>r[k]).sort((a,b)=>a-b),p=f=>a[Math.ceil(f*a.length)-1].toFixed(2);return 'median '+p(.5)+' ms · 95th percentile '+p(.95)+' ms'}
+$('timing').textContent='Parser time — '+time('parserMS')+'. '+(text?'': 'Speech finalization after the last audio frame — '+time('finishMS')+'.');
+for(const [k,v] of Object.entries(modes))$('group').add(new Option(v,k));
+function draw(){$('details').replaceChildren();row('details',['Sample','Check','Expected','Observed','Result'],true);let count=0;for(const r of rows){if(($('miss').checked&&r.passed)||($('language').value&&r.language!==$('language').value)||($('group').value&&r.mode!==$('group').value))continue;row('details',[r.id,modes[r.mode],r.expected,r.actual,r.passed?'Match':'Miss'],false,r.passed?'':'bad');count++}if(!count)row('details',['No matching rows'])}
+for(const id of ['miss','language','group'])$(id).onchange=draw; draw();
+</script></html>

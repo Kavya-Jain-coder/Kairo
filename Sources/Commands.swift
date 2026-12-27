@@ -124,14 +124,53 @@ extension Speech {
     static func blocksActions(_ raw: String) -> Bool {
         let s = raw.lowercased().swap("['’‘]", "").swap("[^\\p{L}\\p{M}\\p{N}]+", " ").trimmed
         if s.has(#"\b(?:dont|don t|not|no|never|didnt|didn t|wont|wouldnt|shouldnt|cannot|cant|mustnt|mat|nahi+n?|nhi|nai|nahin|na karo|na khol\w*|na bhej\w*|नहीं|नही|मत|ना|रुको|ruko|rehne do|rahne do|hold on|wait|maybe|perhaps|shayad|शायद)\b"#) { return true }
+        if s.has(#"\b(?:क्या|kya) .*\b(?:खोलो|खोलिए|खोल|करो|दबाओ|भेजो|safe|सुरक्षित|ठीक|सही|चाहिए|चाहिये|chahiye)\b"#) { return true }
         if s.has(#"\b(?:how (?:do|can|would|should|to|could)|should i|can i|could i|is it (?:safe|ok|okay|possible|right)|what if|what happens|did i|did you|i said|i asked|kaise|कैसे|क्या होगा|kya hoga|suppose|for example)\b"#) { return true }
-        return raw.contains("?") && s.has(#"\b(?:open|close|quit|launch|send|click|press|delete|paste|type|submit|khol\w*|bhej\w*|खोलो|भेजो)\b"#) && !s.has(#"^(?:kairo )?(?:can|could|would|will) you "#)
+        return raw.contains("?") && s.has(#"\b(?:open|close|quit|launch|send|click|press|delete|paste|type|submit|khol\w*|bhej\w*|खोलो|खोलिए|खोल|करो|दबाओ|भेजो)\b"#) && !s.has(#"^(?:kairo )?(?:can|could|would|will) you "#)
+    }
+
+    /// Normalize command vocabulary only. Never translate consent, a message
+    /// body or a search query, or delete an unfamiliar word to get a match.
+    private static let hindiCommands: [String: String] = [
+        "अभी":"abhi", "अब":"ab", "कृपया":"please", "एक":"ek", "को":"ko", "यह":"yeh",
+        "खोलो":"kholo", "खोल":"khol", "खोलिए":"kholiye", "दो":"do", "करो":"karo",
+        "कर":"kar", "करिए":"kijiye", "कीजिए":"kijiye", "दबाओ":"dabao", "जाओ":"jao",
+        "नोट्स":"Notes", "सफारी":"Safari", "क्रोम":"Chrome", "कैलकुलेटर":"Calculator",
+        "कैलेंडर":"Calendar", "फाइंडर":"Finder", "फ़ाइंडर":"Finder", "ऐप्पल":"Apple",
+        "मेल":"Mail", "मैप्स":"Maps", "फ़ोटोज़":"Photos", "फोटोज":"Photos",
+        "म्यूज़िक":"Music", "म्यूजिक":"Music", "यूट्यूब":"YouTube", "व्हाट्सऐप":"WhatsApp",
+        "व्हाट्सएप":"WhatsApp", "वॉट्सऐप":"WhatsApp", "स्पॉटिफाई":"Spotify",
+        "समय":"time", "टाइम":"time", "बताओ":"batao", "कितने":"kitne", "बजे":"baje",
+        "आज":"aaj", "कौन":"kaun", "सा":"sa", "दिन":"din", "की":"ki", "तारीख":"tarikh",
+        "तारीख़":"tarikh", "क्या":"kya", "है":"hai", "हैं":"hain", "हुआ":"hua",
+        "नीचे":"neeche", "ऊपर":"upar", "थोड़ा":"thoda", "सबसे":"sabse", "स्क्रॉल":"scroll",
+        "आवाज़":"awaaz", "आवाज":"awaaz", "वॉल्यूम":"volume", "बढ़ाओ":"badhao", "तेज़":"tez",
+        "तेज":"tez", "कम":"kam", "घटाओ":"ghatao", "बंद":"band", "चालू":"chalu", "म्यूट":"mute",
+        "गाना":"gaana", "चलाओ":"chalao", "रोको":"roko", "बजाओ":"bajao",
+        "अगला":"agla", "पिछला":"pichla", "नया":"naya", "नई":"nayi", "टैब":"tab",
+        "विंडो":"window", "पीछे":"peeche", "आगे":"aage", "पेज":"page", "रिफ्रेश":"refresh",
+        "फुल":"full", "स्क्रीन":"screen", "ज़ूम":"zoom", "जूम":"zoom", "इन":"in", "आउट":"out",
+        "कॉपी":"copy", "यहाँ":"yahan", "यहां":"yahan", "पेस्ट":"paste", "सब":"sab", "चुनो":"select",
+        "वापस":"wapas", "लो":"lo", "सेव":"save", "एस्केप":"escape", "एंटर":"enter"
+    ]
+
+    private static func commandWords(_ text: String) -> String? {
+        if !text.has(#"\p{Devanagari}"#) { return text }
+        let input = bare(text)
+        var result = [String]()
+        for token in input.split(whereSeparator: \.isWhitespace) {
+            let word = String(token)
+            if let known = hindiCommands[word] { result.append(known) }
+            else if !word.has(#"\p{Devanagari}"#) { result.append(word) }
+            else { return nil }
+        }
+        return result.joined(separator: " ")
     }
 
     /// Small commands that are done on the spot. nil: this needs thinking.
     static func quick(_ s: String) -> Quick? {
-        guard !blocksActions(s) else { return nil }
-        let b = bare(s), t = plain(s); guard !t.isEmpty, t.count <= 140 else { return nil }
+        guard !blocksActions(s), let command = commandWords(s) else { return nil }
+        let b = bare(command), t = plain(command); guard !t.isEmpty, t.count <= 140 else { return nil }
         if t.has("^\(acks)$") { return .nothing }
         if t.count < 60 {
             if let q = quicks.first(where: { t.has("^(?:\($0.0))$") })?.1 { return q }
@@ -139,7 +178,7 @@ extension Speech {
             if t.has("^(?:\(clock))$") { return .tell("time") }; if t.has("^(?:\(day))$") { return .tell("date") }
         }
         if let n = opens(b) { return .open(n) }
-        if let f = hunt(t) { return f }
+        if command == s, let f = hunt(t) { return f }
         if let n = closes(b) { return .close(n) }
         return nil
     }
@@ -154,7 +193,7 @@ extension Speech {
     }
     /// Keep the wake-free filter and Automatic AI routing in agreement.
     static func isContinuation(_ words: String) -> Bool {
-        words.has(#"^(?:continue|the other one|the (?:first|second|third) one|do it|try again|make it shorter|next one|go ahead|dusra wala|pehla wala|aage badho)$"#)
+        words.has(#"^(?:continue|the other one|the (?:first|second|third) one|do it|try again|make it shorter|next one|go ahead|dusra wala|pehla wala|aage badho|दूसरा वाला|पहला वाला|आगे बढ़ो)$"#)
     }
 
     /// Could this be meant for Kairo at all? Used for what the microphone picks up after an answer, when nobody said its name.
@@ -207,10 +246,10 @@ struct FollowUpWindow {
         let s = text.trimmed
         if s.isEmpty || Speech.isHush(s) { return .stop }
         let words = Speech.plain(s)
-        if words.has(#"^(?:thanks|thank you(?: so much)?|shukriya|done|ho gaya|bas itna hi|that's (?:it|all)|kuch nahi|nothing)$"#) { return .stop }
+        if s.has(#"^(?:धन्यवाद|शुक्रिया|हो गया)[।.!]?$"#) || words.has(#"^(?:thanks|thank you(?: so much)?|shukriya|done|ho gaya|bas itna hi|that's (?:it|all)|kuch nahi|nothing)$"#) { return .stop }
         let quick = Speech.quick(s)
         if quick != .nothing && (explicit || answeringQuestion || quick != nil ||
-            Speech.addressed(s) || Speech.isContinuation(words)) { return .submit }
+            Speech.addressed(s) || Speech.isContinuation(Speech.bare(s))) { return .submit }
         let left = deadline - now
         return left >= 0.5 ? .resume(left) : .stop
     }

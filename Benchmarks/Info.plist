@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.kairo.benchmark</string>
+<key>CFBundleName</key><string>Kairo Voice Benchmark</string>
+<key>NSMicrophoneUsageDescription</key><string>Record a five-second benchmark example when you press Return. The recording stays on this Mac.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Evaluate local speech samples with the on-device recognizer.</string>
+</dict></plist>

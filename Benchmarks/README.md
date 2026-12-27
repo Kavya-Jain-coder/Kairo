@@ -1,0 +1,53 @@
+# Test Kairo on your Mac
+
+Run these commands from your Kairo checkout. The benchmark uses the app’s command parser and, for audio, its Apple Speech recognizer. It has no AI client or Mac action tools. It cannot send a message, type a shortcut or approve a real action. Quit Kairo before recording so the running app cannot act on your voice.
+
+## Check the written phrases
+
+```bash
+./Benchmarks/run.sh text
+open build/bench/text.html
+```
+
+[commands.tsv](commands.tsv) has 100 examples each in English, Hindi and Hinglish. Each language has 50 instant commands, 12 refusals or questions, 16 permission replies, 12 wake checks and 10 follow-ups. Look up each report ID in that file. A follow-up assumes a successful spoken turn three seconds ago, with no pending question. The negative checks require the action guard, instant route and routine parser to agree. An unguarded negative indicates a missing guard even if the phrase would fail later.
+
+The original parser at d02b856 matched 245 of these 300 cases. The updated parser matched 300 after changes based on the same examples. This is a regression suite. To estimate accuracy on new speakers, evaluate fresh phrases and recordings separately before tuning. Run this suite after edits. A text mismatch fails the command and the macOS CI check.
+
+## Replay generated speech
+
+The Phase 3 download contains an Examples folder with 300 synthetic WAV clips made with eSpeak NG. Some mixed-language words use phonetic spellings. These clips offer a repeatable check of recognition and command selection. They cannot represent all accents, rooms or spontaneous speech.
+
+```bash
+./Benchmarks/run.sh synthetic "$HOME/Downloads/Kairo-Phase3/Examples"
+open build/bench/synthetic.html
+```
+
+Apple Silicon and macOS 26 or later are required. The first run may download Apple’s speech assets. Kairo selects a single supported locale using the same preferences as the app. Check the locale in the report. Replay runs at normal speed and takes several minutes. It uses mono 16 kHz WAV files named by example ID. It bypasses live microphone capture, background noise detection and wake timing. No microphone permission is needed for replay.
+
+## Try your own voice
+
+Quit Kairo, choose a quiet room and record only your own voice. Start with one example.
+
+```bash
+./Benchmarks/run.sh record hi-003
+./Benchmarks/run.sh recorded
+open build/bench/recorded.html
+```
+
+Press Return to start a five-second take and allow microphone access if prompted. Read the phrase after “Recording now”. Press Return to keep the take, or type a letter and press Return to discard it. At the next prompt, enter s to skip or q to quit. Use `record en`, `record hi` or `record mix` for a language. Running `record` alone offers all phrases and skips saved IDs.
+
+Audio stays in the ignored folder `build/bench/recordings`. Delete a WAV there to retake it. An interrupted recording may leave a temporary WAV there. Recorded mode scores only completed IDs. Never commit or share personal clips without permission. Each run replaces that mode’s JSON and HTML reports under `build/bench`. Reports store IDs, classifications and timings, with no raw transcripts. They open offline.
+
+Empty recognition counts as a miss. Inspect the **Misses** filter even on a successful replay. Incorrect approvals, unguarded negatives and a run with no recognized speech return a nonzero status. Parser time measures classification only. Speech finalization measures the delay after the last audio frame. Neither includes action execution. Wake checks cover individual snippets. Measuring false wakes per hour, human approval errors and completed tasks requires separate live tests.
+
+## Profile the running app
+
+Open the installed Kairo app. Keep the same settings for an idle run and a second run while asking harmless questions such as “What time is it?” The app remains live during profiling and will respond normally.
+
+```bash
+./Benchmarks/profile.sh 60
+```
+
+Each run writes a separate folder under `build/bench`. The summary includes average CPU (one core equals 100%), average and sampled peak resident memory, and successful command completion times when accessible in the macOS log. Timings run from command handling to result, excluding speech recognition and playback. Samples include only the main Kairo process. WebKit helpers, system speech services and Ollama may consume additional resources.
+
+For a rough battery comparison, use longer equal runs such as 1800 seconds, unplug throughout, match brightness and background load, and compare with an equally long interval with Kairo quit. Read the battery percentage manually for that last interval. The percentage covers the whole Mac, has coarse resolution and cannot isolate Kairo’s energy use. Repeat before drawing conclusions.

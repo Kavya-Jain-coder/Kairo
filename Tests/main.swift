@@ -35,6 +35,18 @@ check(Speech.quick("Open Notes") == .open("Notes"), "first-run app command")
 check(Speech.quick("Kairo, Notes kholo.") == .open("Notes"), "first-run voice command")
 check(Speech.afterWake("Please open Notes") == nil, "wake word required")
 check(Speech.quick("ek kaam karo Chrome kholo") == .open("Chrome"), "Hinglish app")
+check(Speech.quick("काइरो, क्रोम खोलो।") == .open("Chrome"), "Hindi wake and instant command")
+check(Speech.quick("Chrome खोलो") == .open("Chrome"), "mixed-script command")
+check(Speech.quick("कृपया नया टैब") == .keys("newtab"), "polite Hindi shortcut")
+check(Speech.quick("समय क्या है?") == .tell("time"), "Hindi time question")
+for phrase in ["क्रोम मत खोलो", "नोट्स नहीं खोलो", "क्या क्रोम खोलना सुरक्षित है",
+               "काइरो, क्या क्रोम खोलो", "एंटर दबाओ?", "नोट्स खोल दो?", "शायद कॉपी करो"] {
+    check(Speech.blocksActions(phrase) && Speech.quick(phrase) == nil, "guard Hindi actions \(phrase)")
+}
+for phrase in ["गलतीसे क्रोम खोलो", "search समय", "व्हाट्सऐप पर हाँ भेज दो", "नोट्स खोलो फिर कॉपी करो"] {
+    check(Speech.quick(phrase) == nil, "preserve original Hindi input \(phrase)")
+}
+check(Speech.isHush("बस करो") && Speech.consent("बस करो") != .yes, "Hindi stop cannot approve")
 check(Speech.quick("naya tab") == .keys("newtab"), "new tab")
 check(Speech.quick("Mummy ko WhatsApp par message karo ki main aa raha hoon") == nil, "messaging needs reasoning")
 check(Speech.isHush("bas karo"), "local stop")

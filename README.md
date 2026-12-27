@@ -67,6 +67,8 @@ Say **“yes”** or **“haan”** to allow one use, or **“no”** or **“ab
 
 **To interrupt a task**, press **Control + Option + Period** or say **“Kairo, stop.”** An action already handed to macOS can still finish.
 
+Kairo also recognizes common commands in Devanagari, including **“समय बताओ”**, **“क्रोम खोलो”** and **“नया टैब खोलो”**. Speech recognition depends on your Mac’s installed languages. The [voice and performance guide](Benchmarks/README.md) shows how to test 300 examples, try your own voice and measure Kairo on your Mac.
+
 ## Add AI
 
 You can skip this section for [saved routines](#study-time) and built-in commands. Kairo defaults to Claude Code for other questions. If you don't use Claude Code, right-click the floating icon and choose **AI Service…** or open **Settings → Mac → Thinks with → Change**.

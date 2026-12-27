@@ -182,7 +182,7 @@ enum Speech {
     // "Kairo" counts only when it opens a sentence, so talking *about* Kairo does not wake it.
     // Speech recognition can split Kai-ro or transcribe it in Devanagari.
     private static let names = #"(?:kai[\s-]?ro|kyro|काइरो|काईरो|कैरो)(?:['’]s)?\b[\s,.!?:;।-]*"#
-    private static let call = try! NSRegularExpression(pattern: "(?:^|[.!?…।]\\s+)\\s*(?:(?:hey|he|hay|ey|ay|eh|hi|hello|r|re|ar|oh|yes|yeah|no|nahin?|thanks|thank you|ok|okay|yo|so|and|um|uh|please|good\\s+(?:morning|afternoon|evening|night)|are|arre|arey|oye|sun|suno|achh?a|accha|haan|bhai|aur|toh?|namaste)[\\s,]+)*" + names, options: [.caseInsensitive])
+    private static let call = try! NSRegularExpression(pattern: "(?:^|[.!?…।]\\s+)\\s*(?:(?:hey|he|hay|ey|ay|eh|hi|hello|r|re|ar|oh|yes|yeah|no|nahin?|thanks|thank you|ok|okay|yo|so|and|um|uh|please|good\\s+(?:morning|afternoon|evening|night)|are|arre|arey|oye|sun|suno|achh?a|accha|haan|bhai|aur|toh?|namaste|नमस्ते)[\\s,]+)*" + names, options: [.caseInsensitive])
     private static let anywhere = try! NSRegularExpression(pattern: "\\b" + names, options: [.caseInsensitive])
 
     /// Everything said after the wake word, or nil if it was not called. `first`: only if the call opens the whole text.
@@ -205,7 +205,7 @@ enum Speech {
     }
     /// Handled here, with no round trip: "stop", "be quiet", "never mind".
     static func isHush(_ s: String) -> Bool {
-        (afterWake(s, first: true) ?? s).has("^\\W*(?:(?:hey|ok|okay|arr?e|achh?a)\\W+)?(?:kairo\\W+)?(?:please\\W+)?(?:stop(?: it| talking| listening| that)?|रुको|चुप|quiet|be quiet|silence|shut up|cancel(?: that| karo| kar do)?|never ?mind|enough|that's enough|forget it|bas(?: karo| kar| ho gaya)?|chup(?: ho ?jao| raho| karo)?|ruko|ruk ja(?:o)?|band karo|re?hne do|chh?od(?:o| do))(?:\\W+(?:please|now|kairo|thanks|thank you|yaar|bhai|abhi|ab))*\\W*$")
+        (afterWake(s, first: true) ?? s).has("^\\W*(?:(?:hey|ok|okay|arr?e|achh?a)\\W+)?(?:kairo\\W+)?(?:please\\W+)?(?:stop(?: it| talking| listening| that)?|रुको|बस करो|बस|चुप|quiet|be quiet|silence|shut up|cancel(?: that| karo| kar do)?|never ?mind|enough|that's enough|forget it|bas(?: karo| kar| ho gaya)?|chup(?: ho ?jao| raho| karo)?|ruko|ruk ja(?:o)?|band karo|re?hne do|chh?od(?:o| do))(?:\\W+(?:please|now|kairo|thanks|thank you|yaar|bhai|abhi|ab))*\\W*$")
     }
     /// The speaker probably has not finished: wait a little longer before answering.
     static func trailsOff(_ s: String) -> Bool {

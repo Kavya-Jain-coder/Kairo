@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mkdir -p build/bench
+extra=()
+if [[ $(uname -s) == Darwin ]]; then
+  extra+=(-target arm64-apple-macosx26.0 Sources/Hearing.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker Benchmarks/Info.plist)
+fi
+swiftc -swift-version 5 -O -parse-as-library Sources/{Text,Commands,AutoRoute,Routine}.swift Benchmarks/{Score,Audio,Report,Runner}.swift \
+  "${extra[@]}" -o build/bench/kairo-bench
+if [[ $(uname -s) == Darwin ]]; then codesign -s - -f build/bench/kairo-bench; fi
+exec build/bench/kairo-bench "$@"

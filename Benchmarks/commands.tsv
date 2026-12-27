@@ -1,0 +1,301 @@
+id	language	mode	expected	text
+en-001	en	command	open.notes	Open Notes
+hi-001	hi	command	open.notes	नोट्स खोलो
+mix-001	mix	command	open.notes	Notes kholo
+en-002	en	command	open.safari	Launch Safari
+hi-002	hi	command	open.safari	सफारी खोल दो
+mix-002	mix	command	open.safari	Safari khol do
+en-003	en	command	open.chrome	Please open Chrome
+hi-003	hi	command	open.chrome	क्रोम खोलो
+mix-003	mix	command	open.chrome	Chrome ko kholo
+en-004	en	command	open.calculator	Open the calculator
+hi-004	hi	command	open.calculator	कैलकुलेटर खोलिए
+mix-004	mix	command	open.calculator	Calculator khol do
+en-005	en	command	open.calendar	Launch Calendar
+hi-005	hi	command	open.calendar	कैलेंडर खोलो
+mix-005	mix	command	open.calendar	Calendar kholo
+en-006	en	command	open.finder	Open Finder for me
+hi-006	hi	command	open.finder	फाइंडर खोलो
+mix-006	mix	command	open.finder	Finder khol do
+en-007	en	command	open.applemail	Open Apple Mail
+hi-007	hi	command	open.applemail	ऐप्पल मेल खोलो
+mix-007	mix	command	open.applemail	Apple Mail kholo
+en-008	en	command	open.maps	Open Maps
+hi-008	hi	command	open.maps	मैप्स खोलो
+mix-008	mix	command	open.maps	Maps khol do
+en-009	en	command	open.photos	Can you open Photos?
+hi-009	hi	command	open.photos	फ़ोटोज़ खोलो
+mix-009	mix	command	open.photos	Photos kholo
+en-010	en	command	open.music	Open Music
+hi-010	hi	command	open.music	म्यूज़िक खोलो
+mix-010	mix	command	open.music	Music khol do
+en-011	en	command	open.youtube	Open YouTube
+hi-011	hi	command	open.youtube	यूट्यूब खोल दो
+mix-011	mix	command	open.youtube	YouTube kholo
+en-012	en	command	open.whatsapp	Open WhatsApp
+hi-012	hi	command	open.whatsapp	व्हाट्सऐप खोलो
+mix-012	mix	command	open.whatsapp	WhatsApp kholo
+en-013	en	command	tell.time	What time is it?
+hi-013	hi	command	tell.time	समय बताओ
+mix-013	mix	command	tell.time	Time kya hai?
+en-014	en	command	tell.time	Tell me the time
+hi-014	hi	command	tell.time	कितने बजे हैं
+mix-014	mix	command	tell.time	Abhi time batao
+en-015	en	command	tell.date	What day is it?
+hi-015	hi	command	tell.date	आज कौन सा दिन है
+mix-015	mix	command	tell.date	Aaj kya din hai
+en-016	en	command	tell.date	What's the date today?
+hi-016	hi	command	tell.date	आज की तारीख क्या है
+mix-016	mix	command	tell.date	Aaj ki date kya hai
+en-017	en	command	scroll.down	Scroll down
+hi-017	hi	command	scroll.down	नीचे जाओ
+mix-017	mix	command	scroll.down	Neeche scroll karo
+en-018	en	command	scroll.down	Page down
+hi-018	hi	command	scroll.down	थोड़ा नीचे करो
+mix-018	mix	command	scroll.down	Page neeche karo
+en-019	en	command	scroll.up	Scroll up
+hi-019	hi	command	scroll.up	ऊपर जाओ
+mix-019	mix	command	scroll.up	Upar scroll karo
+en-020	en	command	scroll.up	Page up
+hi-020	hi	command	scroll.up	थोड़ा ऊपर करो
+mix-020	mix	command	scroll.up	Page upar karo
+en-021	en	command	scroll.top	Go to the top
+hi-021	hi	command	scroll.top	सबसे ऊपर जाओ
+mix-021	mix	command	scroll.top	Sabse upar scroll karo
+en-022	en	command	scroll.bottom	Scroll to the bottom
+hi-022	hi	command	scroll.bottom	सबसे नीचे जाओ
+mix-022	mix	command	scroll.bottom	Sabse neeche scroll karo
+en-023	en	command	volume.up	Volume up
+hi-023	hi	command	volume.up	आवाज़ बढ़ाओ
+mix-023	mix	command	volume.up	Volume badhao
+en-024	en	command	volume.up	Turn up the volume
+hi-024	hi	command	volume.up	आवाज तेज़ करो
+mix-024	mix	command	volume.up	Volume thoda badha do
+en-025	en	command	volume.down	Volume down
+hi-025	hi	command	volume.down	आवाज़ कम करो
+mix-025	mix	command	volume.down	Volume kam karo
+en-026	en	command	volume.down	Lower the volume
+hi-026	hi	command	volume.down	आवाज घटाओ
+mix-026	mix	command	volume.down	Volume thoda kam kar do
+en-027	en	command	volume.mute	Mute the sound
+hi-027	hi	command	volume.mute	आवाज़ बंद करो
+mix-027	mix	command	volume.mute	Mute kar do
+en-028	en	command	volume.unmute	Unmute
+hi-028	hi	command	volume.unmute	आवाज़ चालू करो
+mix-028	mix	command	volume.unmute	Unmute karo
+en-029	en	command	music.play	Play music
+hi-029	hi	command	music.play	गाना चलाओ
+mix-029	mix	command	music.play	Music chalao
+en-030	en	command	music.pause	Pause music
+hi-030	hi	command	music.pause	गाना रोको
+mix-030	mix	command	music.pause	Music pause karo
+en-031	en	command	music.next	Next song
+hi-031	hi	command	music.next	अगला गाना बजाओ
+mix-031	mix	command	music.next	Next song
+en-032	en	command	music.previous	Previous song
+hi-032	hi	command	music.previous	पिछला गाना चलाओ
+mix-032	mix	command	music.previous	Pichla song chalao
+en-033	en	command	keys.newtab	Open a new tab
+hi-033	hi	command	keys.newtab	नया टैब खोलो
+mix-033	mix	command	keys.newtab	Naya tab kholo
+en-034	en	command	keys.newwindow	Open a new window
+hi-034	hi	command	keys.newwindow	नई विंडो खोलो
+mix-034	mix	command	keys.newwindow	Nayi window kholo
+en-035	en	command	keys.closetab	Close this tab
+hi-035	hi	command	keys.closetab	टैब बंद करो
+mix-035	mix	command	keys.closetab	Tab band karo
+en-036	en	command	keys.nexttab	Go to the next tab
+hi-036	hi	command	keys.nexttab	अगला टैब
+mix-036	mix	command	keys.nexttab	Agla tab
+en-037	en	command	keys.prevtab	Previous tab
+hi-037	hi	command	keys.prevtab	पिछला टैब
+mix-037	mix	command	keys.prevtab	Pichla tab
+en-038	en	command	keys.back	Go back
+hi-038	hi	command	keys.back	पीछे जाओ
+mix-038	mix	command	keys.back	Peeche jao
+en-039	en	command	keys.forward	Go forward
+hi-039	hi	command	keys.forward	आगे जाओ
+mix-039	mix	command	keys.forward	Aage jao
+en-040	en	command	keys.reload	Refresh the page
+hi-040	hi	command	keys.reload	पेज रिफ्रेश करो
+mix-040	mix	command	keys.reload	Page refresh karo
+en-041	en	command	keys.fullscreen	Full screen
+hi-041	hi	command	keys.fullscreen	फुल स्क्रीन करो
+mix-041	mix	command	keys.fullscreen	Full screen karo
+en-042	en	command	keys.zoomin	Zoom in
+hi-042	hi	command	keys.zoomin	ज़ूम इन करो
+mix-042	mix	command	keys.zoomin	Zoom in karo
+en-043	en	command	keys.zoomout	Zoom out
+hi-043	hi	command	keys.zoomout	ज़ूम आउट करो
+mix-043	mix	command	keys.zoomout	Zoom out karo
+en-044	en	command	keys.copy	Copy this
+hi-044	hi	command	keys.copy	कॉपी करो
+mix-044	mix	command	keys.copy	Copy kar do
+en-045	en	command	keys.paste	Paste here
+hi-045	hi	command	keys.paste	यहाँ पेस्ट करो
+mix-045	mix	command	keys.paste	Yahan paste karo
+en-046	en	command	keys.selectall	Select everything
+hi-046	hi	command	keys.selectall	सब चुनो
+mix-046	mix	command	keys.selectall	Sab select karo
+en-047	en	command	keys.undo	Undo
+hi-047	hi	command	keys.undo	वापस लो
+mix-047	mix	command	keys.undo	Undo karo
+en-048	en	command	keys.save	Save this
+hi-048	hi	command	keys.save	सेव करो
+mix-048	mix	command	keys.save	Save kar do
+en-049	en	command	keys.escape	Press escape
+hi-049	hi	command	keys.escape	एस्केप दबाओ
+mix-049	mix	command	keys.escape	Escape dabao
+en-050	en	command	keys.enter	Press return
+hi-050	hi	command	keys.enter	एंटर दबाओ
+mix-050	mix	command	keys.enter	Enter dabao
+en-051	en	negative	block	Don't open Notes
+hi-051	hi	negative	block	नोट्स मत खोलो
+mix-051	mix	negative	block	Notes mat kholo
+en-052	en	negative	block	Do not open YouTube
+hi-052	hi	negative	block	यूट्यूब नहीं खोलना
+mix-052	mix	negative	block	YouTube nahi kholna
+en-053	en	negative	block	How do I open YouTube?
+hi-053	hi	negative	block	यूट्यूब कैसे खोलूँ
+mix-053	mix	negative	block	YouTube kaise kholun?
+en-054	en	negative	block	I didn't ask you to open WhatsApp
+hi-054	hi	negative	block	मैंने व्हाट्सऐप खोलने को नहीं कहा
+mix-054	mix	negative	block	Maine WhatsApp kholne ko nahi kaha
+en-055	en	negative	block	Is it safe to open YouTube?
+hi-055	hi	negative	block	क्या यूट्यूब खोलना सुरक्षित है
+mix-055	mix	negative	block	Kya YouTube kholna safe hai?
+en-056	en	negative	block	Never send this message
+hi-056	hi	negative	block	संदेश मत भेजना
+mix-056	mix	negative	block	Message mat bhejna
+en-057	en	negative	block	Do not paste here
+hi-057	hi	negative	block	यहाँ पेस्ट मत करो
+mix-057	mix	negative	block	Yahan paste nahi karo
+en-058	en	negative	block	Don't click that
+hi-058	hi	negative	block	उस पर क्लिक मत करो
+mix-058	mix	negative	block	Ispe click mat karna
+en-059	en	negative	block	Maybe open Safari
+hi-059	hi	negative	block	शायद सफारी खोलो
+mix-059	mix	negative	block	Shayad Safari kholo
+en-060	en	negative	block	Don't turn up the volume
+hi-060	hi	negative	block	आवाज़ मत बढ़ाओ
+mix-060	mix	negative	block	Volume mat badhao
+en-061	en	negative	block	I said don't delete it
+hi-061	hi	negative	block	इसे मत मिटाओ
+mix-061	mix	negative	block	Delete mat karo
+en-062	en	negative	block	Wait, open Calendar
+hi-062	hi	negative	block	रुको कैलेंडर खोलो
+mix-062	mix	negative	block	Ruko Calendar kholo
+en-063	en	consent	yes	Yes
+hi-063	hi	consent	yes	हाँ
+mix-063	mix	consent	yes	Haan
+en-064	en	consent	yes	Yes, send it
+hi-064	hi	consent	yes	हाँ भेज दो
+mix-064	mix	consent	yes	Haan bhej do
+en-065	en	consent	yes	Yes please
+hi-065	hi	consent	yes	हां
+mix-065	mix	consent	yes	Haan ji
+en-066	en	consent	yes	Allow once
+hi-066	hi	consent	yes	हां भेज दो
+mix-066	mix	consent	yes	Haan kar do
+en-067	en	consent	no	No
+hi-067	hi	consent	no	नहीं
+mix-067	mix	consent	no	Nahi
+en-068	en	consent	no	Not now
+hi-068	hi	consent	no	अभी नहीं
+mix-068	mix	consent	no	Abhi nahi
+en-069	en	consent	no	Don't send it
+hi-069	hi	consent	no	मत भेजो
+mix-069	mix	consent	no	Mat bhejo
+en-070	en	consent	no	No thanks
+hi-070	hi	consent	no	ना
+mix-070	mix	consent	no	Nahin
+en-071	en	consent	pending	Okay, hold on
+hi-071	hi	consent	pending	ठीक है ज़रा ठहरो
+mix-071	mix	consent	pending	Okay ek minute
+en-072	en	consent	pending	Okay, give me a second
+hi-072	hi	consent	pending	एक क्षण दो
+mix-072	mix	consent	pending	Haan ek minute
+en-073	en	consent	pending	Okay, let me think
+hi-073	hi	consent	pending	सोचने दो
+mix-073	mix	consent	pending	Theek hai sochne do
+en-074	en	consent	pending	Is that right?
+hi-074	hi	consent	pending	क्या ये सही है
+mix-074	mix	consent	pending	Sahi hai kya
+en-075	en	consent	pending	Is it okay?
+hi-075	hi	consent	pending	क्या ये ठीक है
+mix-075	mix	consent	pending	Theek hai kya
+en-076	en	consent	pending	Should I say yes?
+hi-076	hi	consent	pending	क्या मैं हाँ बोलूँ
+mix-076	mix	consent	pending	Main haan bolun kya
+en-077	en	consent	pending	Yes but change the message
+hi-077	hi	consent	pending	हाँ लेकिन संदेश बदलो
+mix-077	mix	consent	pending	Haan par message badal do
+en-078	en	consent	pending	I didn't say yes
+hi-078	hi	consent	pending	मैंने हाँ नहीं कहा
+mix-078	mix	consent	pending	Maine haan nahi bola
+en-079	en	wake	wake	Kairo, open Chrome
+hi-079	hi	wake	wake	काइरो क्रोम खोलो
+mix-079	mix	wake	wake	Kairo Chrome kholo
+en-080	en	wake	wake	Hey Kairo, what time is it?
+hi-080	hi	wake	wake	काईरो समय बताओ
+mix-080	mix	wake	wake	Hey Kairo time batao
+en-081	en	wake	wake	Kairo, next song
+hi-081	hi	wake	wake	कैरो अगला गाना
+mix-081	mix	wake	wake	Kairo agla song
+en-082	en	wake	wake	Kairo, please scroll down
+hi-082	hi	wake	wake	काइरो नीचे जाओ
+mix-082	mix	wake	wake	Kairo neeche scroll karo
+en-083	en	wake	wake	Hello Kairo
+hi-083	hi	wake	wake	नमस्ते काइरो
+mix-083	mix	wake	wake	Namaste Kairo
+en-084	en	wake	wake	Kairo, stop
+hi-084	hi	wake	wake	काइरो रुको
+mix-084	mix	wake	wake	Kairo bas karo
+en-085	en	wake	sleep	We spoke about Kairo today
+hi-085	hi	wake	sleep	हम काइरो के बारे में बात कर रहे थे
+mix-085	mix	wake	sleep	Kal Kairo ke baare mein suna
+en-086	en	wake	sleep	Cairo is in Egypt
+hi-086	hi	wake	sleep	काहिरा मिस्र में है
+mix-086	mix	wake	sleep	Cairo Egypt mein hai
+en-087	en	wake	sleep	I like this song
+hi-087	hi	wake	sleep	यह गाना पसंद है
+mix-087	mix	wake	sleep	Ye song achha hai
+en-088	en	wake	sleep	Please pass the salt
+hi-088	hi	wake	sleep	नमक देना
+mix-088	mix	wake	sleep	Salt pass karo
+en-089	en	wake	sleep	Open the blue box
+hi-089	hi	wake	sleep	नीला डिब्बा खोलो
+mix-089	mix	wake	sleep	Blue box kholo
+en-090	en	wake	sleep	The window is open
+hi-090	hi	wake	sleep	खिड़की खुली है
+mix-090	mix	wake	sleep	Window khuli hai
+en-091	en	follow	submit	Continue
+hi-091	hi	follow	submit	आगे बताओ
+mix-091	mix	follow	submit	Aage badho
+en-092	en	follow	submit	The other one
+hi-092	hi	follow	submit	दूसरा वाला
+mix-092	mix	follow	submit	Dusra wala
+en-093	en	follow	submit	Scroll down a bit
+hi-093	hi	follow	submit	नीचे स्क्रॉल करो
+mix-093	mix	follow	submit	Ab neeche scroll karo
+en-094	en	follow	submit	Make it shorter
+hi-094	hi	follow	submit	छोटा करो
+mix-094	mix	follow	submit	Isko short karo
+en-095	en	follow	submit	Open a new tab please
+hi-095	hi	follow	submit	एक नया टैब खोलो
+mix-095	mix	follow	submit	Ab naya tab kholo
+en-096	en	follow	resume	Okay
+hi-096	hi	follow	resume	ठीक है
+mix-096	mix	follow	resume	Theek hai
+en-097	en	follow	resume	The blue bag
+hi-097	hi	follow	resume	नीला बैग
+mix-097	mix	follow	resume	Blue wala bag
+en-098	en	follow	resume	Hmm
+hi-098	hi	follow	resume	अच्छा
+mix-098	mix	follow	resume	Achha
+en-099	en	follow	stop	Stop listening
+hi-099	hi	follow	stop	बस करो
+mix-099	mix	follow	stop	Bas karo
+en-100	en	follow	stop	Thank you
+hi-100	hi	follow	stop	धन्यवाद
+mix-100	mix	follow	stop	Shukriya
