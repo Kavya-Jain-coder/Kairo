@@ -82,12 +82,12 @@ for asset in silero_vad.onnx kokoro/voices.bin kokoro/tokens.txt kokoro/lexicon-
   [[ -s "$resources/models/$asset" ]] || fail "Missing voice asset $asset."
 done
 cmp "$model" "$resources/models/kokoro/model.onnx"
-lipo -verify_arch arm64 "$app/Contents/MacOS/Kairo"
+lipo "$app/Contents/MacOS/Kairo" -verify_arch arm64
 # Sign nested code first. The local signing folder never enters this build.
 sign=(--force --options runtime --sign -)
 if [[ $mode == release ]]; then sign=(--force --options runtime --timestamp --sign "$identities"); fi
 for lib in "$app"/Contents/Frameworks/*.dylib; do
-  lipo -verify_arch arm64 "$lib"
+  lipo "$lib" -verify_arch arm64
   codesign "${sign[@]}" "$lib"
 done
 codesign "${sign[@]}" --entitlements Distribution/Kairo.entitlements "$app"

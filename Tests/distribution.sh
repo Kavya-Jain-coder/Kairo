@@ -43,6 +43,10 @@ tool=${0##*/}
 echo "$tool $*" >> "$LOG"
 case "$tool" in
   uname) if [[ $1 == -s ]]; then echo Darwin; else echo arm64; fi ;;
+  lipo)
+    # Apple lipo consumes every argument following -verify_arch as an architecture.
+    [[ $# == 3 && -f "$1" && $2 == -verify_arch && $3 == arm64 ]] || exit 2
+    if [[ $CASE == wrong-arch && $1 == */Frameworks/b.dylib ]]; then exit 1; fi ;;
   security)
     echo '1) FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF "Apple Development: Test"'
     if [[ $CASE != missing ]]; then echo '2) AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA "Developer ID Application: Test (TEAM)"'; fi
@@ -87,7 +91,12 @@ if grep -q submit "$LOG"; then exit 1; fi
 echo edit >> Sources/sample
 run dirty preview stop
 echo test > Sources/sample
+run wrong-arch preview stop
+if grep -q '^hdiutil create' "$LOG"; then exit 1; fi
 run preview preview ok
+for binary in MacOS/Kairo Frameworks/a.dylib Frameworks/b.dylib; do
+  grep -Fq "/Contents/$binary -verify_arch arm64" "$LOG"
+done
 if grep -Eq 'security |notarytool|stapler|spctl' "$LOG"; then exit 1; fi
 ls "$target"-Preview-*/*-Preview.dmg >/dev/null
 echo wrong > Vendor/models/kokoro/model.onnx
