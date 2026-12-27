@@ -223,7 +223,7 @@ enum Speech {
     static func opens(_ s: String) -> String? {
         guard !blocksActions(s) else { return nil }
         let t = bare(s)
-        for p in ["^(?:open(?:s|ed)?|launch)\\s+(?:up\\s+)?(?:the\\s+|my\\s+|mera\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?$", "^(?:mera\\s+|meri\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?(?:\\s+ko)?\\s+(?:k(?:h)?ol(?:o|na|iye|do)?(?:\\s+(?:do|de|dena|dijiye|na))?|open\\s+(?:karo|kar\\s?do|kardo|kar|karna|kijiye|kar\\s+dena|kar\\s+dijiye))$"] {
+        for p in ["^(?:open(?:s|ed)?|launch)\\s+(?:up\\s+)?(?:the\\s+|my\\s+|mera\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?$", "^(?:mera\\s+|meri\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?(?:\\s+ko)?(?:\\s+ek baar)?\\s+(?:k(?:h)?ol(?:o|na|iye|do)?(?:\\s+(?:do|de|dena|dijiye|na))?|open\\s+(?:karo|kar\\s?do|kardo|kar|karna|kijiye|kar\\s+dena|kar\\s+dijiye))$"] {
             if let r = try? NSRegularExpression(pattern: p, options: .caseInsensitive), let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let g = Range(m.range(at: 1), in: t) {
                 let n = String(t[g]).trimmed; if n.lowercased() == "app" { return "WhatsApp" } // "Kairo, WhatsApp" said fast is heard as "Kairo app"
                 return n.has("\\b(?:and|aur|then|phir|with|in|mein|me|pe|par)\\b|^(?:(?:the|a|an|new|naya|nayi|koi|ek|this|that|ye|yeh|wo|woh|my|mera|meri)\\s+)*(?:apps?|application|it|this|that|ye|yeh|wo|woh|isko|ise|usko|use|window|tab|file|folder|page|link|menu|chat|door|darwaza|email|mail|message|document|account|up)$") ? nil : n
@@ -254,7 +254,7 @@ enum Speech {
         add("(?:mute<kar>|mute\\s+<vol>|<vol>\\s+(?:off|band|mute)<kar>)", .volume("mute"))
         add("(?:pause<kar>|pause\\s+<song>|(?:stop|band karo)\\s+<song>|<song>\\s+(?:ko\\s+)?(?:pause<kar>|rok(?:o| ?do)|roko|stop<kar>|band<kar>|bandh<kar>))", .music("pause"))
         add("(?:resume<kar>|(?:resume|continue)\\s+<song>|play\\s+(?:some\\s+)?<song>|play(?:\\s+karo)?|(?:(?:koi|ek|kuch)\\s+(?:achh?a\\s+|accha\\s+)?)?<song>\\s+(?:ko\\s+)?(?:play<kar>|resume<kar>|chala(?:o| ?do)|baja(?:o| ?do)|laga(?:o| ?do)|suna(?:o| ?do)|chalu<kar>))", .music("play"))
-        add("(?:play\\s+)?(?:the\\s+)?next(?:\\s+<song>)?<kar>|skip(?:\\s+(?:this|<song>))?<kar>|(?:agla|dusra|doosra)\\s+<song>(?:\\s+(?:chala|laga|baja)(?:o| ?do))?|(?:<song>\\s+)(?:change<kar>|badl(?:o| ?do)|badal(?:o| ?do))", .music("next"))
+        add("(?:play\\s+)?(?:the\\s+)?next(?:\\s+<song>)?<kar>|skip(?:\\s+(?:this|<song>))?<kar>|(?:agla|dusra|doosra|next wala)\\s+<song>(?:\\s+(?:chala|laga|baja)(?:o| ?do))?|(?:<song>\\s+)(?:change<kar>|badl(?:o| ?do)|badal(?:o| ?do))", .music("next"))
         add("(?:play\\s+)?(?:the\\s+)?previous(?:\\s+<song>)?<kar>|(?:pichh?la|pehle wala)\\s+<song>(?:\\s+(?:chala|laga|baja)(?:o| ?do))?", .music("previous"))
         return all
     }()

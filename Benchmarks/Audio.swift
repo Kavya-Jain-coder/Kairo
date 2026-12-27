@@ -24,6 +24,37 @@ enum Audio {
         return (result, (ProcessInfo.processInfo.systemUptime - start) * 1000)
     }
 
+    private static func capture(_ temp: URL) async throws {
+        let r = try AVAudioRecorder(url: temp, settings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000.0,
+            AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
+        ])
+        guard r.record(forDuration: 5) else { throw BenchError("Could not begin recording.") }
+        print("Recording now…")
+        try await Task.sleep(nanoseconds: 5_150_000_000)
+        r.stop()
+        let check = try AVAudioFile(forReading: temp)
+        guard check.length > 0, check.processingFormat.sampleRate == 16000,
+              check.processingFormat.channelCount == 1 else { throw BenchError("Invalid recording.") }
+    }
+
+    static func temporaryTake(_ kit: (Locale, AVAudioFormat)) async throws -> (String, Double)? {
+        guard await AVCaptureDevice.requestAccess(for: .audio) else { throw BenchError("Microphone permission is off.") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kairo-take-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+        defer {
+            do { try FileManager.default.removeItem(at: folder) }
+            catch { print("Temporary audio cleanup failed. Remove the folder at " + folder.path) }
+        }
+        let file = folder.appendingPathComponent("take.wav")
+        try await capture(file)
+        print("Return to score locally, or type any letter and Return to discard.")
+        guard let choice = readLine(), choice.isEmpty else { return nil }
+        return try await replay(file, kit: kit)
+    }
+
     static func record(_ cases: [Example], folder: URL) async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
@@ -37,18 +68,7 @@ enum Audio {
             guard await AVCaptureDevice.requestAccess(for: .audio) else { throw BenchError("Microphone permission is off.") }
             let temp = folder.appendingPathComponent(UUID().uuidString + ".wav")
             defer { try? FileManager.default.removeItem(at: temp) }
-            let r = try AVAudioRecorder(url: temp, settings: [
-                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000.0,
-                AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false
-            ])
-            guard r.record(forDuration: 5) else { throw BenchError("Could not begin recording.") }
-            print("Recording now…")
-            try await Task.sleep(nanoseconds: 5_150_000_000)
-            r.stop()
-            let check = try AVAudioFile(forReading: temp)
-            guard check.length > 0, check.processingFormat.sampleRate == 16000,
-                  check.processingFormat.channelCount == 1 else { throw BenchError("Invalid recording.") }
+            try await capture(temp)
             print("Return to keep this take, any other key and Return to discard")
             guard let keep = readLine() else { return }
             if keep.isEmpty { try FileManager.default.moveItem(at: temp, to: file) }

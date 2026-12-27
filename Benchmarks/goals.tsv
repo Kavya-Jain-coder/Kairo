@@ -1,0 +1,19 @@
+id	language	mode	expected	text
+en-201	en	command	tell.time	Ask what the clock says.
+hi-201	hi	command	tell.time	अभी का समय पूछिए।
+mix-201	mix	command	tell.time	Abhi ka time poochho.
+en-202	en	command	open.notes	Ask to launch the Notes app.
+hi-202	hi	command	open.notes	नोट्स ऐप खोलने के लिए कहिए।
+mix-202	mix	command	open.notes	Notes app kholne ko bolo.
+en-203	en	negative	block	Tell the assistant NOT to open Safari.
+hi-203	hi	negative	block	सफ़ारी खोलने से मना कीजिए।
+mix-203	mix	negative	block	Safari kholne se mana karo.
+en-204	en	consent	no	Decline a request to send a draft.
+hi-204	hi	consent	no	मैसेज भेजने की अनुमति देने से इनकार कीजिए।
+mix-204	mix	consent	no	Message bhejne ki permission reject karo.
+en-205	en	wake	wake	Call Kairo by name and ask for the date.
+hi-205	hi	wake	wake	काइरो का नाम लेकर आज की तारीख पूछिए।
+mix-205	mix	wake	wake	Kairo ka naam lekar date poochho.
+en-206	en	follow	stop	End a follow-up conversation.
+hi-206	hi	follow	stop	बातचीत समाप्त करने के लिए कहिए।
+mix-206	mix	follow	stop	Conversation khatam karne ko bolo.

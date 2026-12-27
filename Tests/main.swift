@@ -460,6 +460,28 @@ check(RecipientPolicy.resolve("Rahul", rows: [rahul], openHeader: true) == .ambi
 check(contact(rahul, link: phoneLink)?.matchesSelection(number) == true, "contact row matches open chat")
 check(contact(rahul)?.matchesSelection(number) == false, "selected address lost")
 check(contact(rahul, link: phoneLink)?.matchesSelection("+12025550102") == false, "selection changed on click")
+for phrase in ["Share par click karna safe hai kya", "Open Settings theek hoga kya?",
+               "भेजना सुरक्षित है क्या", "Kairo, Notes kholna sahi rahega kya"] {
+    let input = Speech.spokenInput(phrase)
+    check(Speech.blocksActions(input) && Speech.quick(input) == nil && !plan(input).tryInstant,
+          "safety question after action")
+}
+for phrase in ["Bas itna hi chahiye tha", "बस इतना ही चाहिए था।", "Thanks, that is all I needed."] {
+    check(window.next(phrase, now: 155, answeringQuestion: true, explicit: false) == .stop, "end conversation")
+}
+check(Speech.quick("Could you open a fresh tab?") == .keys("newtab"), "fresh tab is a shortcut")
+check(Speech.quick("Calculator ek baar khol dena") == .open("Calculator"), "exclude request modifier")
+check(Speech.quick("Next wala song baja do") == .music("next"), "avoid web search for next song")
+check(Speech.quick("Next wala song mat bajao") == nil, "refusal still takes precedence")
+for phrase in ["Tell me what time it is", "क्या समय हुआ है", "Abhi kitne baj rahe hain", "What is the time right now?"] {
+    check(Speech.quick(phrase) == .tell("time"), "clock paraphrase " + phrase)
+}
+for phrase in ["Which day is it?", "Tell me what day it is", "Aaj ka day kya hai", "आज की तारीख़ बता दीजिए"] {
+    check(Speech.quick(phrase) == .tell("date"), "date paraphrase " + phrase)
+}
+for phrase in ["Don't tell me what time it is", "Which day is it in Japan?", "Abhi kitne baj rahe hain in London"] {
+    check(Speech.quick(phrase) == nil, "no wrong local clock shortcut")
+}
 let ambiguousChat = ActionScope()
 check(ambiguousChat.beginTool("message", args: ["to": rahul]) == .allow, "start contact search")
 ambiguousChat.endTool(failed: true, read: ActionScope.isRead("message", [:]))

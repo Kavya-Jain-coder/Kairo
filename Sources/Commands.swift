@@ -48,7 +48,7 @@ extension Speech {
         let parts: [String: String] = ["kar": kar, "khol": khol, "band": band, "this": this, "go": go, "dabao": dabao]
         var all: [(String, String)] = []
         func add(_ id: String, _ p: String) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((id, t)) }
-        add("newtab", "(?:ek\\s+)?(?:naya|nayi|naye|new)\\s+tab<khol>|open\\s+(?:a\\s+)?new\\s+tab|new\\s+tab\\s+open<kar>")
+        add("newtab", "(?:ek\\s+)?(?:naya|nayi|naye|new)\\s+tab<khol>|open\\s+(?:a\\s+)?(?:new|fresh)\\s+tab|new\\s+tab\\s+open<kar>")
         add("reopentab", "<band>\\s+(?:kiya hua\\s+|hua\\s+)?tab\\s+(?:wapas|vapas|dobara|phir se)(?:\\s+(?:kholo|khol ?do|lao|le aao))?|reopen\\s+(?:the\\s+)?(?:closed\\s+|last\\s+)?tab|tab\\s+wapas\\s+(?:kholo|lao)")
         add("closetab", "<this>(?:tab|window)(?:\\s+ko)?\\s+<band><kar>|close\\s+<this>(?:tab|window)|<this>(?:tab|window)\\s+hata(?:o| ?do)")
         add("nexttab", "(?:agl[aei]|next|dusr[aei]|doosr[aei])\\s+tab<go>|go to (?:the )?next tab|switch tabs?|tab\\s+(?:change|badlo|badal ?do|switch)<kar>")
@@ -125,9 +125,11 @@ extension Speech {
         #"what(?:[' ]?s| is) (?:the (?:current )?time|current time)(?: right now)?"#,
         #"what(?:[' ]?s| is) time right now"#,
         #"what time is it(?: right now)?"#,
-        #"tell me the time(?: right now)?"#
+        #"tell me the time(?: right now)?"#,
+        #"tell me (?:what time it is|the current time)(?: right now)?"#,
+        #"(?:abhi )?(?:kya (?:time|samay|waqt) hua hai|kitne baj rahe (?:hai|hain))"#
     ].joined(separator: "|")
-    private static let day: String = "aaj\\s+(?:ki\\s+)?(?:kya\\s+)?(?:date|tareekh|tarikh|taareekh)(?:\\s+kya)?(?:\\s+hai)?|aaj\\s+(?:kaun\\s*sa|konsa|kya)\\s+din\\s+hai|what(?:'s| is)\\s+(?:the\\s+|today's\\s+)?(?:date|day)(?:\\s+today)?|what\\s+day\\s+is\\s+it(?:\\s+today)?|(?:aaj\\s+ki\\s+)?(?:date|tareekh)\\s+(?:batao|bata ?do)"
+    private static let day: String = "(?:what|which) day is it(?: today)?|tell me (?:what|which) day it is|aaj (?:ka )?day kya hai|(?:aaj ki )?(?:date|tareekh|tarikh) bata dijiye|aaj\\s+(?:ki\\s+)?(?:kya\\s+)?(?:date|tareekh|tarikh|taareekh)(?:\\s+kya)?(?:\\s+hai)?|aaj\\s+(?:kaun\\s*sa|konsa|kya)\\s+din\\s+hai|what(?:'s| is)\\s+(?:the\\s+|today's\\s+)?(?:date|day)(?:\\s+today)?|(?:aaj\\s+ki\\s+)?(?:date|tareekh)\\s+(?:batao|bata ?do)"
 
     /// Check the original sentence before wake-word or politeness removal.
     /// Explanations and negations must never become commands by dropping their prefix.
@@ -135,6 +137,8 @@ extension Speech {
         let s = raw.lowercased().swap("['’‘]", "").swap("[^\\p{L}\\p{M}\\p{N}]+", " ").trimmed
         if s.has(#"\b(?:dont|don t|not|no|never|didnt|didn t|wont|wouldnt|shouldnt|cannot|cant|mustnt|mat|nahi+n?|nhi|nai|nahin|na karo|na khol\w*|na bhej\w*|नहीं|नही|मत|ना|रुको|ruko|rehne do|rahne do|hold on|wait|maybe|perhaps|shayad|शायद)\b"#) { return true }
         if s.has(#"\b(?:क्या|kya) .*\b(?:खोलो|खोलिए|खोल|करो|दबाओ|भेजो|safe|सुरक्षित|ठीक|सही|चाहिए|चाहिये|chahiye)\b"#) { return true }
+        // In Hinglish the safety question often comes after the action.
+        if s.has(#"\b(?:safe|sahi|theek|thik|सुरक्षित|सही|ठीक) (?:hai|hoga|rahega|है|होगा|रहेगा) (?:kya|क्या)\b"#) { return true }
         // Only the full clock question is exempt from the "is it right" safety question rule.
         if s.contains("what time is it right now"), plain(raw) == "what time is it right now" { return false }
         if s.has(#"\b(?:how (?:do|can|would|should|to|could)|should i|can i|could i|is it (?:safe|ok|okay|possible|right)|what if|what happens|did i|did you|i said|i asked|kaise|कैसे|क्या होगा|kya hoga|suppose|for example)\b"#) { return true }
@@ -152,7 +156,7 @@ extension Speech {
         "मेल":"Mail", "मैप्स":"Maps", "फ़ोटोज़":"Photos", "फोटोज":"Photos",
         "म्यूज़िक":"Music", "म्यूजिक":"Music", "यूट्यूब":"YouTube", "व्हाट्सऐप":"WhatsApp",
         "व्हाट्सएप":"WhatsApp", "वॉट्सऐप":"WhatsApp", "स्पॉटिफाई":"Spotify",
-        "समय":"time", "टाइम":"time", "बताओ":"batao", "कितने":"kitne", "बजे":"baje",
+        "बता":"bata", "दीजिए":"dijiye", "समय":"time", "टाइम":"time", "बताओ":"batao", "कितने":"kitne", "बजे":"baje",
         "आज":"aaj", "कौन":"kaun", "सा":"sa", "दिन":"din", "की":"ki", "तारीख":"tarikh",
         "तारीख़":"tarikh", "क्या":"kya", "है":"hai", "हैं":"hain", "हुआ":"hua",
         "नीचे":"neeche", "ऊपर":"upar", "थोड़ा":"thoda", "सबसे":"sabse", "स्क्रॉल":"scroll",
@@ -258,6 +262,8 @@ struct FollowUpWindow {
         let s = text.trimmed
         if s.isEmpty || Speech.isHush(s) { return .stop }
         let words = Speech.plain(s)
+        let ending = s.lowercased().swap("['’]", "").swap("[^\\p{L}\\p{M}\\p{N}]+", " ").trimmed
+        if ending.has(#"^(?:(?:thanks |thank you )?(?:that is|thats) all i (?:needed|wanted)|bas itna hi (?:tha|chahiye tha)|बस इतना ही(?: था| चाहिए था)?)$"#) { return .stop }
         if s.has(#"^(?:धन्यवाद|शुक्रिया|हो गया)[।.!]?$"#) || words.has(#"^(?:thanks|thank you(?: so much)?|shukriya|done|ho gaya|bas itna hi|that's (?:it|all)|kuch nahi|nothing)$"#) { return .stop }
         let quick = Speech.quick(s)
         if quick != .nothing && (explicit || answeringQuestion || quick != nil ||

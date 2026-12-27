@@ -13,11 +13,16 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,t
 section{overflow:auto}td,tbody th{font-size:14px}tbody th{color:inherit;font-weight:inherit}.good{color:#79e6cb}.bad{color:#ffb585}
 select{font:inherit;padding:8px 10px;color:inherit;border-radius:8px;background:#19313e;border:1px solid #3c5964;margin-right:6px}
 label{display:inline-block;padding-top:8px;margin-right:8px}input{accent-color:#78dfcd}footer{color:#9cb9c6;font-size:13px;margin-top:20px}
+#details tbody th span{white-space:normal;display:block;width:clamp(145px,25vw,300px);color:#d1e2e9;font-size:15px;line-height:1.45;padding-top:4px}
+#details tbody td,#details tbody th{vertical-align:top}
+#details tr.improved{background:#0c3035}
+#stats .neutral{color:#d8eaf4}
+#change{color:#7de1cf;font-weight:600}#change:empty{display:none}
 </style>
 <main>
 <header><svg viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M3 13v6m8-12v18m8-22v26m8-19v12m8-16v20m8-14v8"/></svg>Kairo &nbsp; / &nbsp; Voice benchmark</header>
 <h1 id="title">Voice benchmark</h1><p id="note"></p>
-<div id="stats"></div>
+<div id="stats"></div><p id="change"></p>
 <h2 id="summary-title">Results by language</h2>
 <section><table id="summary" aria-labelledby="summary-title">
 <thead><tr>
@@ -38,7 +43,7 @@ label{display:inline-block;padding-top:8px;margin-right:8px}input{accent-color:#
 </tr></thead>
 <tbody id="detail-rows"></tbody>
 </table></section>
-<footer>Results describe a fixed test set. They do not measure false activations per hour, speaker identity, or end-to-end task completion. No commands were executed.</footer>
+<footer>Results describe only the scored samples. They do not measure false activations per hour, speaker identity, or end-to-end task completion. No commands were executed.</footer>
 </main>
 <script>
 render(/*RESULTS*/null);
@@ -49,11 +54,27 @@ function render(data) {
   const modes={command:'Commands',negative:'Negation',consent:'Permission',wake:'Wake word',follow:'Follow-ups'};
   const langs={en:'English',hi:'Hindi',mix:'Hinglish'};
   const hits=a=>a.filter(r=>r.passed).length, fraction=a=>a.length?hits(a)+' / '+a.length:'—';
-  const text=data.mode==='text';
-  $('title').textContent=({text:'Transcript checks',synthetic:'Synthetic voice replay',recorded:'Recorded voice replay'})[data.mode] || 'Voice benchmark';
+  const text=['text','challenge','practice'].includes(data.mode);
+  const challenge=data.mode==='challenge';
+  $('title').textContent=({text:'Transcript checks',challenge:'Unfamiliar phrases',voice:'Your voice session',practice:'Your typed session',synthetic:'Synthetic voice replay',recorded:'Recorded voice replay'})[data.mode] || 'Voice benchmark';
   $('note').textContent=text?'Expected decisions compared with the local command parser. These checks start from written text and skip speech recognition.':'Apple Speech · '+data.locale+' · '+rows.length+' of 300 clips tested. Empty recognition results count as misses. Replay bypasses the microphone and voice activity detector.';
-  function stat(label,value,fail){const a=document.createElement('article'),v=document.createElement('strong'),l=document.createElement('small');v.textContent=value;v.className=fail?'bad':'good';l.textContent=label;a.append(v,l);$('stats').append(a)}
-  stat('Decisions matched',fraction(rows),hits(rows)!==rows.length);
+  if(challenge) {
+    const before=rows.filter(r=>data.baseline[r.id]===r.expected).length;
+    const gains=rows.filter(r=>r.passed && data.baseline[r.id]!==r.expected).length;
+    const losses=rows.filter(r=>!r.passed && data.baseline[r.id]===r.expected).length;
+    $('note').textContent='Phase 7 was tested on 90 new written phrases. After reviewing the misses we made targeted fixes. The current score uses those same phrases. It measures local classification, excluding speech recognition and AI fallback.';
+    $('change').textContent='Phase 7 first run · '+before+' / '+rows.length+' matched. Current run · '+gains+' gained, '+losses+' lost. Highlighted rows show improvements.';
+    const tr=$('details').tHead.rows[0], th=document.createElement('th');
+    th.scope='col';th.textContent='Phase 7';tr.insertBefore(th,tr.cells[3]);
+  }
+  if(data.planned) {
+    const method=text?'Typed responses in your own words.':'Apple Speech · '+data.locale+' · '+data.condition+' room. Five-second clips scored by replay. Empty recognition counts as a miss.';
+    $('note').textContent=method+' '+rows.length+' of '+data.planned+' goals scored. '+(data.planned-rows.length)+' skipped or unfinished. The table shows the goals only. Responses are omitted.';
+  }
+  function stat(label,value,fail){const a=document.createElement('article'),v=document.createElement('strong'),l=document.createElement('small');v.textContent=value;v.className=fail===null?'neutral':fail?'bad':'good';l.textContent=label;a.append(v,l);$('stats').append(a)}
+  stat('Decisions matched',fraction(rows),null);
+  if(challenge) stat('Instant commands',fraction(rows.filter(r=>r.mode==='command')),null);
+  if(!text) stat('No final text',rows.filter(r=>r.actual==='unrecognized').length,rows.some(r=>r.actual==='unrecognized'));
   function risk(label,subset,wrong){const n=subset.filter(wrong).length;stat(label,subset.length?n+' / '+subset.length:'—',n>0)}
   risk('False approvals',rows.filter(r=>r.mode==='consent'&&r.expected!=='yes'),r=>['yes','always'].includes(r.actual));
   risk('False wakes',rows.filter(r=>r.expected==='sleep'),r=>r.actual==='wake');
@@ -66,7 +87,7 @@ function render(data) {
     label.textContent=values[0];
     tr.append(label);
     for(const value of values.slice(1)) tr.insertCell().textContent=value;
-    tr.className=style;
+    tr.className=style;return label;
   }
   for(const [key,v] of Object.entries(langs)){const a=rows.filter(r=>r.language===key);row('summary-rows',[v,...Object.keys(modes).map(k=>fraction(a.filter(r=>r.mode===k))),fraction(a)])}
   function time(k){const a=rows.map(r=>r[k]).sort((a,b)=>a-b),p=f=>a[Math.ceil(f*a.length)-1].toFixed(2);return 'median '+p(.5)+' ms · 95th percentile '+p(.95)+' ms'}
@@ -80,11 +101,17 @@ function render(data) {
       if ($('miss').checked && r.passed) continue;
       if (language && r.language!==language) continue;
       if (group && r.mode!==group) continue;
-      row('detail-rows', [r.id,modes[r.mode],r.expected,r.actual,r.passed?'Match':'Miss'], r.passed?'':'bad');
+      const previous=challenge?[data.baseline[r.id]]:[];
+      const improved=challenge && r.passed && previous[0]!==r.expected;
+      const cell=row('detail-rows',[r.id,modes[r.mode],r.expected,...previous,r.actual,r.passed?'Match':'Miss'],r.passed?(improved?'improved':''):'bad');
+      if(data.prompts){
+        const prompt=document.createElement('span');prompt.lang=r.language==='mix'?'hi-Latn':r.language;
+        prompt.textContent=data.prompts[r.id];cell.append(prompt);
+      }
     }
     if (!body.rows.length) {
       const empty=body.insertRow().insertCell();
-      empty.colSpan=5;
+      empty.colSpan=challenge?6:5;
       empty.textContent='No matching rows';
     }
   }

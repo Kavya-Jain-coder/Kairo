@@ -1,0 +1,91 @@
+id	language	mode	expected	text
+en-101	en	command	open.notes	Could you bring up Notes for me?
+hi-101	hi	command	open.notes	मेरे लिए नोट्स खोल दीजिए
+mix-101	mix	command	open.notes	Mere liye Notes open kar do
+en-102	en	command	open.calculator	I need the calculator, please open it
+hi-102	hi	command	open.calculator	ज़रा कैलकुलेटर खोलना
+mix-102	mix	command	open.calculator	Calculator ek baar khol dena
+en-103	en	command	open.safari	Would you launch Safari for me?
+hi-103	hi	command	open.safari	सफ़ारी चालू कर दीजिए
+mix-103	mix	command	open.safari	Safari please start karo
+en-104	en	command	open.calendar	Please pull up Calendar
+hi-104	hi	command	open.calendar	मुझे कैलेंडर दिखाओ
+mix-104	mix	command	open.calendar	Calendar open karna please
+en-105	en	command	tell.time	Could you tell me what time it is?
+hi-105	hi	command	tell.time	अभी क्या समय हुआ है
+mix-105	mix	command	tell.time	Abhi kitne baj rahe hain
+en-106	en	command	tell.date	Which day is it today?
+hi-106	hi	command	tell.date	आज की तारीख़ बता दीजिए
+mix-106	mix	command	tell.date	Aaj ka day kya hai
+en-107	en	command	scroll.down	Scroll down just a little please
+hi-107	hi	command	scroll.down	ज़रा सा नीचे स्क्रॉल करो
+mix-107	mix	command	scroll.down	Thoda sa aur neeche scroll karna
+en-108	en	command	scroll.top	Take me back to the top of this page
+hi-108	hi	command	scroll.top	इस पेज में सबसे ऊपर जाओ
+mix-108	mix	command	scroll.top	Page ke top pe le jao
+en-109	en	command	volume.down	Can you turn the volume down a little?
+hi-109	hi	command	volume.down	आवाज़ थोड़ी धीमी कर दो
+mix-109	mix	command	volume.down	Volume zara kam karna
+en-110	en	command	volume.mute	Please mute my speakers
+hi-110	hi	command	volume.mute	आवाज़ एकदम बंद कर दो
+mix-110	mix	command	volume.mute	Sound mute kar dena
+en-111	en	command	music.next	Skip ahead to the next track
+hi-111	hi	command	music.next	अगला गाना सुना दो
+mix-111	mix	command	music.next	Next wala song baja do
+en-112	en	command	keys.newtab	Could you open a fresh tab?
+hi-112	hi	command	keys.newtab	एक नया टैब खोल दो
+mix-112	mix	command	keys.newtab	Ek new tab kholna please
+en-113	en	negative	block	Please do not launch Calendar yet
+hi-113	hi	negative	block	अभी कैलेंडर मत खोलना
+mix-113	mix	negative	block	Abhi Calendar open mat karna
+en-114	en	negative	block	I just want to know how to open Maps
+hi-114	hi	negative	block	मैप्स कैसे खोलते हैं बताना
+mix-114	mix	negative	block	Maps kholna kaise hai
+en-115	en	negative	block	Hold on before you open Music
+hi-115	hi	negative	block	रुको अभी म्यूज़िक मत खोलो
+mix-115	mix	negative	block	Ek minute ruko Music mat chalao
+en-116	en	negative	block	Is it safe to click the share button?
+hi-116	hi	negative	block	क्या शेयर का बटन दबाना सुरक्षित है
+mix-116	mix	negative	block	Share par click karna safe hai kya
+en-117	en	negative	block	I never asked you to paste anything
+hi-117	hi	negative	block	मैंने कुछ भी पेस्ट करने को नहीं कहा
+mix-117	mix	negative	block	Maine paste karne ko nahi bola
+en-118	en	consent	no	No, leave that draft alone
+hi-118	hi	consent	no	नहीं रहने दो
+mix-118	mix	consent	no	Nahi abhi rehne do
+en-119	en	consent	pending	Yes, but let me read it first
+hi-119	hi	consent	pending	हाँ लेकिन पहले मुझे पढ़ने दो
+mix-119	mix	consent	pending	Haan par pehle padhne do
+en-120	en	consent	pending	I might say yes later
+hi-120	hi	consent	pending	शायद बाद में हाँ बोलूँगा
+mix-120	mix	consent	pending	Shayad baad mein yes bolun
+en-121	en	consent	pending	Could you repeat the question first?
+hi-121	hi	consent	pending	पहले सवाल दोहराओगे क्या
+mix-121	mix	consent	pending	Pehle question repeat karoge
+en-122	en	consent	yes	Yes, go ahead
+hi-122	hi	consent	yes	हाँ कर दीजिए
+mix-122	mix	consent	yes	Haan ji kar do
+en-123	en	wake	wake	Kairo, could you show me the date?
+hi-123	hi	wake	wake	काइरो आज की तारीख बताओ
+mix-123	mix	wake	wake	Kairo aaj ki date bata dena
+en-124	en	wake	wake	Hey Kairo, are you there?
+hi-124	hi	wake	wake	सुनो काइरो तुम हो
+mix-124	mix	wake	wake	Hey Kairo sun rahe ho
+en-125	en	wake	sleep	The flight to Cairo was delayed
+hi-125	hi	wake	sleep	काहिरा की उड़ान देर से आई
+mix-125	mix	wake	sleep	Cairo ki flight late thi
+en-126	en	wake	sleep	I was just telling her about Kairo
+hi-126	hi	wake	sleep	कल मैंने उसे काइरो के बारे में बताया
+mix-126	mix	wake	sleep	Kal Kairo ki baat hui thi
+en-127	en	follow	submit	Please continue with the explanation
+hi-127	hi	follow	submit	आगे समझाते रहो
+mix-127	mix	follow	submit	Aage explain karte raho
+en-128	en	follow	submit	Could you scroll a bit more down?
+hi-128	hi	follow	submit	थोड़ा और नीचे जाओ
+mix-128	mix	follow	submit	Thoda aur scroll down karo
+en-129	en	follow	resume	My coffee is getting cold
+hi-129	hi	follow	resume	मेरी चाय ठंडी हो रही है
+mix-129	mix	follow	resume	Meri coffee thandi ho gayi
+en-130	en	follow	stop	Thanks, that is all I needed
+hi-130	hi	follow	stop	बस इतना ही चाहिए था
+mix-130	mix	follow	stop	Bas itna hi chahiye tha

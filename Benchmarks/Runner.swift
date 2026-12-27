@@ -18,7 +18,11 @@ enum Runner {
         let mode = args.first ?? "text"
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let userAudio = root.appendingPathComponent("build/bench/recordings")
-        let all = try Example.load("Benchmarks/commands.tsv")
+        if mode == "voice" || mode == "practice" {
+            try await Session.run(mode, options: Array(args.dropFirst()))
+            return
+        }
+        let all = try Example.load(mode == "challenge" ? .challenge : .commands)
         var examples = all
         var locale = "none"
         var folder: URL?
@@ -26,7 +30,8 @@ enum Runner {
         var kit: (Locale, AVAudioFormat)?
         #endif
         switch mode {
-        case "text" where args.count <= 1: break
+        case "text", "challenge":
+            guard args.count <= 1 else { throw BenchError("Unexpected text benchmark option.") }
         case "record", "recorded", "synthetic":
             #if os(macOS)
             if args.count > 2 { throw BenchError("Use one option after the mode.") }
@@ -60,7 +65,7 @@ enum Runner {
             #else
             throw BenchError("Audio tests require macOS 26 or later.")
             #endif
-        default: throw BenchError("Choose text, synthetic <folder>, record [en|hi|mix|id], or recorded.")
+        default: throw BenchError("Choose text, challenge, practice, voice, synthetic <folder>, record [en|hi|mix|id], or recorded.")
         }
         var results = [ResultRow]()
         for sample in examples {
@@ -74,16 +79,21 @@ enum Runner {
                 finish = audio.1
             }
             #endif
-            let start = ProcessInfo.processInfo.systemUptime
-            let label = sample.classify(input)
-            let elapsed = (ProcessInfo.processInfo.systemUptime - start) * 1000
-            let row = ResultRow(sample, label, elapsed, finish)
+            let row = ResultRow.score(sample, input, finish)
             results.append(row)
             if !row.passed { print("MISS \(sample.id)   \(sample.expected) → \(row.actual)") }
-            if mode != "text" && results.count % 10 == 0 { print("\(results.count) / \(examples.count)") }
+            if folder != nil && results.count % 10 == 0 { print("\(results.count) / \(examples.count)") }
         }
-        let report = Report(mode: mode, locale: locale, rows: results)
+        var report = Report(mode: mode, locale: locale, rows: results)
+        if mode == "challenge" {
+            report.prompts = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.text) })
+            try report.loadBaseline()
+        }
         try report.save()
+        if mode == "challenge" {
+            try report.checkBaseline()
+            return
+        }
         if results.allSatisfy({ $0.actual == "unrecognized" }) {
             throw BenchError("No speech was recognized. Check the speech assets and recordings.")
         }

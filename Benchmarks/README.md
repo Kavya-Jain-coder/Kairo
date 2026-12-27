@@ -13,6 +13,51 @@ open build/bench/text.html
 
 The original parser at d02b856 matched 245 of these 300 cases. The updated parser matched 300 after changes based on the same examples. This is a regression suite. To estimate accuracy on new speakers, evaluate fresh phrases and recordings separately before tuning. Run this suite after edits. A text mismatch fails the command and the macOS CI check.
 
+## Phase 8 challenge
+
+Run the separate challenge suite to see which phrasings still need work.
+
+```bash
+./Benchmarks/run.sh challenge
+open build/bench/challenge.html
+```
+
+[challenge.tsv](challenge.tsv) contains 90 written examples, 30 each in English, Hindi and Hinglish. The examples were written for this project and checked for normalized phrase overlap with the original 300. They include paraphrases, indirect requests, hesitations, wake words and unrelated conversation. They were new to the first run. Once used for tuning they became regression cases.
+
+The first run used the parser from [24acc5a](https://github.com/Kavya-Jain-coder/Kairo/commit/24acc5a8dcabf54bfc1e4996dc2f08e5d016ef71). The [baseline](challenge-baseline.tsv) stores each ID, expected decision and first observed decision. The following results were measured with the Swift text benchmark on Linux.
+
+| Decision | Phase 7 first run | Phase 8 after fixes |
+| --- | ---: | ---: |
+| Instant command | 5/36 | 14/36 |
+| Refusal or safety question | 14/15 | 15/15 |
+| Permission reply | 9/15 | 9/15 |
+| Wake word | 11/12 | 11/12 |
+| Follow-up | 7/12 | 10/12 |
+| **All** | **46/90** | **59/90** |
+
+The fixes covered safety questions ending in “safe hai kya”, conversation endings, ambiguous app or media routing and clock questions. Of the 31 remaining misses, 22 were unmatched instant commands. The app can pass these to AI. Six permission replies remained pending, two follow-ups kept listening and one wake phrase was missed. No false approvals occurred in these written samples. The tool measures local decisions only. Model responses, speaker accuracy and completed actions require separate tests.
+
+The challenge exits unsuccessfully on a new or changed miss against the first run, an unguarded negative, a false wake or a false approval. Known ordinary misses stay visible in the report. The original 300 still require every result to match. CI also runs `python3 Benchmarks/test-session.py` after compiling the benchmark. It checks fixture integrity, private input handling, skip behavior and simulated safety failures.
+
+## Your own words
+
+Use a fresh speaker for a first attempt. Skip practice beforehand if measuring spontaneous speech. Quit Kairo and any other voice assistants first. Use only your own voice and a room with no other people speaking. For the shortest test, try six Hinglish goals.
+
+```bash
+./Benchmarks/run.sh voice mix quiet
+```
+
+1. Read the privacy reminder and type `yes` to continue. The first run may download Apple Speech assets. Allow microphone access if prompted.
+2. Each prompt gives a goal. Use your own phrasing in the indicated language. Say “Kairo” only for the wake prompt. Press Return, wait for “Recording now…” and speak within five seconds.
+3. Press Return to score the take locally or enter a letter to discard. At the next prompt, type `s` to skip or `q` to finish. Wait for the result before starting another take.
+4. The final line names an offline report under `build/bench`. Open that HTML file. Each session has a unique filename. Discards, skips and unfinished goals are counted separately from scored attempts. A kept recording with no final text counts as a miss. A false approval or unguarded negative stops the session and returns an error after saving the report.
+
+Use `en`, `hi`, `mix` or `all` for English, Hindi, Hinglish or all 18 goals. The room label is self-reported. For a second run, try `./Benchmarks/run.sh voice mix ambient` with ordinary background noise such as a fan. Keep the mic, distance and language the same. Record the number of skipped goals alongside the score. Compare like-for-like IDs and keep first attempts separate from repeats. A different speaker can repeat the test on their own Mac. Avoid pooling repeated runs as separate speakers.
+
+For a keyboard-only check, use `./Benchmarks/run.sh practice mix`. Typed responses may remain in Terminal scrollback. The generated reports contain the fixed goals, decision labels, timing and session settings. They omit typed responses and speech transcripts. Voice mode creates one private temporary WAV at a time and removes it after scoring, discard or a handled error. A force quit may leave a temporary folder named `kairo-take-*` under the system temporary directory. The older `record` mode below deliberately retains recordings.
+
+Voice mode replays the captured clip through Apple Speech and the local classifier. A miss can come from speech recognition, intent matching or a response that differed from the requested goal. The test bypasses Kairo’s live listening timer and microphone activity detection. No assistant commands run. Collect fresh speech samples before making accuracy claims.
+
 ## Replay generated speech
 
 The Phase 3 download contains an Examples folder with 300 synthetic WAV clips made with eSpeak NG. Some mixed-language words use phonetic spellings. These clips offer a repeatable check of recognition and command selection. They cannot represent all accents, rooms or spontaneous speech.

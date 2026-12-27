@@ -8,7 +8,19 @@ struct BenchError: LocalizedError {
 struct Example {
     let id, language, mode, expected, text: String
 
-    static func load(_ path: String) throws -> [Example] {
+    enum Suite: String {
+        case commands, challenge, goals
+        var counts: [String: Int] {
+            switch self {
+            case .commands: return ["command":50, "negative":12, "consent":16, "wake":12, "follow":10]
+            case .challenge: return ["command":12, "negative":5, "consent":5, "wake":4, "follow":4]
+            case .goals: return ["command":2, "negative":1, "consent":1, "wake":1, "follow":1]
+            }
+        }
+    }
+
+    static func load(_ suite: Suite) throws -> [Example] {
+        let path = "Benchmarks/" + suite.rawValue + ".tsv"
         let lines = try String(contentsOfFile: path, encoding: .utf8).split(whereSeparator: \.isNewline)
         guard lines.first == "id\tlanguage\tmode\texpected\ttext" else { throw BenchError("Invalid benchmark header.") }
         var ids = Set<String>(), phrases = Set<String>(), rows = [Example]()
@@ -24,10 +36,20 @@ struct Example {
         }
         for language in ["en","hi","mix"] {
             let subset = rows.filter { $0.language == language }
-            for (mode, count) in ["command":50, "negative":12, "consent":16, "wake":12, "follow":10] {
+            for (mode, count) in suite.counts {
                 guard subset.filter({ $0.mode == mode }).count == count else {
                     throw BenchError("Wrong number of \(language) \(mode) examples.")
                 }
+            }
+        }
+        if suite != .commands {
+            let original = try load(.commands)
+            func normalized(_ s: String) -> String { Routine.normalize(s.precomposedStringWithCanonicalMapping) }
+            let old = Set(original.map { normalized($0.text) })
+            let previousIDs = Set(original.map(\.id))
+            guard rows.allSatisfy({ !previousIDs.contains($0.id) && !old.contains(normalized($0.text)) }),
+                  Set(rows.map { normalized($0.text) }).count == rows.count else {
+                throw BenchError("Repeated ID or phrase in the new suite.")
             }
         }
         return rows

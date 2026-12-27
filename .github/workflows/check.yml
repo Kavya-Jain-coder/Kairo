@@ -12,7 +12,9 @@ jobs:
       - name: Run Swift checks
         run: ./Tests/run.sh
       - name: Check multilingual commands and compile the audio benchmark
-        run: ./Benchmarks/run.sh text
+        run: |
+          ./Benchmarks/run.sh text
+          python3 Benchmarks/test-session.py
       - name: Compile and verify both builds with Swift warnings treated as errors
         env:
           KAIRO_STRICT_BUILD: "1"
