@@ -2,6 +2,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 import os
+import sys
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"), headless=True)
@@ -84,14 +85,17 @@ with sync_playwright() as pw:
         page.evaluate("""draft => KairoUI.on({t:'approve',id:'one',title:'Send this to Riya?',detail:draft})""", draft)
         detail = page.locator("#ap-detail")
         once = page.locator("#approve .go")
-        assert detail.text_content() == draft and once.is_disabled()
+        assert detail.input_value() == draft and once.is_disabled()
+        assert detail.evaluate("el => el.readOnly && document.activeElement === el")
+        assert page.get_by_role("textbox", name="Send this to Riya?").count() == 1
         assert not page.locator("[data-d=task]").is_visible()
         assert not page.locator("[data-d=always]").is_visible()
         assert detail.evaluate("p => p.scrollHeight > p.clientHeight && p.scrollWidth <= p.clientWidth")
         page.wait_for_timeout(500)
         page.keyboard.press("Enter")
         assert not page.evaluate("events.some(e => e.t === 'approve')")
-        detail.evaluate("p => p.scrollTop = p.scrollHeight")
+        page.keyboard.press("Meta+ArrowDown" if sys.platform == "darwin" else "Control+End")
+        page.wait_for_function("document.querySelector('#ap-detail').scrollTop > 0")
         once.click()
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"one","d":"once"}
         page.evaluate("""() => {
@@ -100,10 +104,29 @@ with sync_playwright() as pw:
             KairoUI.on({t:'approveGone',id:'one'});
         }""")
         page.wait_for_timeout(500)
+        assert detail.input_value() == "~/Homework.pdf" and detail.evaluate("el => el.scrollTop === 0")
         page.locator("[data-d=task]").click()
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"two","d":"task"}
+        page.evaluate("""() => {
+            KairoUI.on({t:'approveGone',id:'two'});
+            KairoUI.on({t:'approve',id:'three',title:'Open Notes?'});
+        }""")
+        assert detail.is_hidden() and detail.input_value() == "" and once.is_enabled()
+        page.keyboard.press("Escape")
+        assert page.evaluate("events.at(-1)") == {"t":"approve","id":"three","d":"deny"}
         assert not errors, errors
         assert not page.evaluate("events.some(e => e.t === 'log')")
         print(f"Passed follow-ups, approvals, AI switching and routine editor at {width} × {height}")
         page.close()
+    guide = browser.new_page()
+    guide.set_content((ui.parent / "Distribution" / "Start Here.html").read_text())
+    assert guide.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(7, 18, 27)"
+    # Adding arbitrary inline CSS must still be blocked.
+    guide.evaluate("""() => {
+        const style = document.createElement('style');
+        style.textContent = 'body {background-color: red !important}';
+        document.head.append(style);
+    }""")
+    assert guide.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(7, 18, 27)"
+    print("Passed offline setup guide style policy checks")
     browser.close()

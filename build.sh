@@ -19,7 +19,7 @@ if [[ $MODE == model ]]; then
   PART=$(mktemp "$MODEL.XXXXXX")
   trap 'rm -f "$PART"' EXIT
   # Use the release asset ID so a repository rename won't break voice downloads.
-  curl --fail --location --retry 2 --header 'Accept: application/octet-stream' --output "$PART" \
+  curl --disable --proto '=https' --proto-redir '=https' --fail --location --retry 2 --header 'Accept: application/octet-stream' --output "$PART" \
     https://api.github.com/repositories/1512504645/releases/assets/946382204
   verify_model "$PART"
   mv -n "$PART" "$MODEL"

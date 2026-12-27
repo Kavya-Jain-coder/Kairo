@@ -170,11 +170,15 @@ const H = {
     toggleSettings(false);
     const detail = $('#ap-detail'), box = $('#approve');
     $('#ap-title').textContent = e.title;
-    detail.textContent = e.detail || '';
+    detail.value = e.detail || '';
+    detail.hidden = !detail.value;
+    detail.setSelectionRange(0, 0);
     $('#approve [data-d=always]').hidden = !e.always;
     $('#approve [data-d=task]').hidden = !e.task;
     box.hidden = false;
     approval.at = performance.now();
+    detail.style.height = 'auto';
+    detail.style.height = detail.scrollHeight + 'px';
     detail.scrollTop = 0;
     $('#ap-title').scrollTop = 0;
     // Never focus a positive action. Require the full text to be reachable first.
@@ -187,7 +191,7 @@ const H = {
     detail.onscroll = $('#ap-title').onscroll = check;
     check();
     requestAnimationFrame(check);
-    if (!$('#input').value.trim()) detail.focus();
+    if (!detail.hidden && !$('#input').value.trim()) detail.focus();
     setMode(state);
   },
   approveGone(e) { if (approval && approval.id === e.id) { approval = null; $('#approve').hidden = true; $('#input').focus(); setMode(state); } },

@@ -124,7 +124,7 @@ From the repository root, run `./build.sh` to build and verify `build/Kairo.app`
 ```bash
 python3 -m venv "$HOME/.venvs/kairo-tests" &&
 source "$HOME/.venvs/kairo-tests/bin/activate" &&
-python -m pip install playwright==1.56.0 &&
+python -m pip install --only-binary :all: playwright==1.56.0 &&
 python -m playwright install chromium &&
 python Tests/ui.py
 ```
