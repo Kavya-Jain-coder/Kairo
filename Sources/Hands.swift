@@ -6,13 +6,14 @@ import Carbon.HIToolbox
 /// What it must never do is decided here, in code, so no web page or message can talk it round.
 final class Hands {
     typealias Fail = MacTools.Fail
-    struct Item { let el: AXUIElement, role, name, value: String, frame: CGRect, editable, secret, search: Bool }
+    struct Item { let el: AXUIElement, role, name, value: String, frame: CGRect, editable, secret, search, picked: Bool }
     typealias Gate = TargetPolicy.Gate
 
     private let q = DispatchQueue(label: "kairo.hands", qos: .userInitiated)
     private var lastWindow: AXUIElement?
     private weak var lastScope: ActionScope?
-    private var items: [Item] = [], words: [(String, CGRect)] = [], pid: pid_t = 0, read = Date.distantPast // from the last look at a window
+    private var scanComplete = false
+    private var items: [Item] = [], words: [(String, CGRect, AXUIElement)] = [], pid: pid_t = 0, read = Date.distantPast // from the last look at a window
     private let sessions = AccessibilitySessions()
     private var page = 0
     private var halted: Bool { ActionScope.stopped }
@@ -202,7 +203,7 @@ final class Hands {
             listing = try await look(a, limit: 5000, patient: t == 0)
             let r: (Item?, [String]) = try await work { [self] in let (i, more) = TargetPolicy.pick(want, among: items.map { ($0.name, $0.editable, $0.secret, $0.search) }, field: field, row: row, exact: exact); return (i.map { items[$0] }, more) }
             if let i = r.0 { return i }
-            if r.1.count > 1 { throw Fail("More than one thing fits “\(want.clipped(40))”: \(r.1.prefix(5).map { "“\($0.clipped(50))”" }.joined(separator: ", ")). If the person's words do not settle which, ask them. Otherwise give its full name or its item number.\n\n\(listing)") }
+            if r.1.count > 1 { throw Fail("More than one thing fits “\(want.clipped(40))”. Ask for a unique name. Do not guess or retry by number.") }
         }
         throw Fail("Nothing in the window is called “\(want.clipped(40))”. This is what is there:\n\(listing)")
     }
@@ -219,12 +220,12 @@ final class Hands {
     }
 
     private func scan(_ w: AXUIElement, _ top: AXUIElement, _ name: String, _ limit: Int, until: Date) -> String {
-        items = []; words = []; page = 0; let hot = focused(top)
-        guard let root = Self.node(w) else { return "" }; var lines: [String] = [], size = 0, seen = 0, cut = false, last = ""
+        items = []; words = []; page = 0; scanComplete = false; let hot = focused(top)
+        guard let root = Self.node(w) else { return "" }; var lines: [String] = [], size = 0, seen = 0, cut = false, incomplete = false, last = ""
         let area = root.frame.width > 1 ? root.frame.insetBy(dx: -2, dy: -2) : .infinite
         func add(_ s: String) { if size + s.count > limit { cut = true; return }; lines.append(s); size += s.count + 1 }
         func walk(_ e: AXUIElement, _ depth: Int, _ over: String) {
-            guard !halted, depth < 60, seen < 5000, items.count < 260, !cut, Date() < until, let n = Self.node(e) else { return }; seen += 1
+            guard !halted, depth < 60, seen < 5000, items.count < 260, !cut, Date() < until, let n = Self.node(e) else { incomplete = true; return }; seen += 1
             let isPage = n.role == "AXWebArea", before = items.count + words.count; defer { if isPage { page += items.count + words.count - before } }
             if n.role == "AXMenuBar" || n.role == "AXScrollBar" || n.role == "AXSplitter" || n.sub == "AXCloseButton" || n.sub == "AXMinimizeButton" || n.sub == "AXFullScreenButton" || n.sub == "AXZoomButton" { return }
             let shown = n.frame.width < 1 || n.frame.intersects(area); if !shown, depth > 1 { return }
@@ -235,7 +236,7 @@ final class Hands {
                 if label.isEmpty { label = Self.label(e, n) }
                 if !label.isEmpty || field {
                     let find = n.sub == "AXSearchField" || n.role == "AXSearchField" || label.has("\\b(?:search|find|filter)\\b|address and search bar|address bar|खोज")
-                    items.append(Item(el: e, role: n.role, name: label, value: field && !secret ? n.value : "", frame: n.frame, editable: field, secret: secret, search: find))
+                    items.append(Item(el: e, role: n.role, name: label, value: field && !secret ? n.value : "", frame: n.frame, editable: field, secret: secret, search: find, picked: n.picked))
                     let kind = secret ? "password field (off limits)" : find && field ? "search field" : Self.plain[n.role] ?? "item"
                     var s = "[\(items.count)] \(kind) “\(label.flat.clipped(140))”"
                     if field, !secret, !n.value.isEmpty, n.value != label { s += " contains “\(n.value.flat.clipped(200))”" } else if ["AXCheckBox", "AXSwitch", "AXToggle", "AXRadioButton"].contains(n.role) { s += n.value == "0" ? " off" : n.value == "1" ? " on" : "" }
@@ -243,37 +244,169 @@ final class Hands {
                     add(s); over += "\u{1}" + label
                 }
             } else if n.role == "AXStaticText" || n.role == "AXHeading" || (n.kids.isEmpty && !label.isEmpty) {
-                let t = (n.value.isEmpty ? label : n.value).flat; if !t.isEmpty, t != last, !over.contains(t) { words.append((t, n.frame)); add("    " + t.clipped(400)); last = t }; if n.role == "AXStaticText" { return }
-            } else if !label.isEmpty, label.count < 80 { words.append((label, n.frame)) }
+                let t = (n.value.isEmpty ? label : n.value).flat; if !t.isEmpty, t != last, !over.contains(t) { words.append((t, n.frame, e)); add("    " + t.clipped(400)); last = t }; if n.role == "AXStaticText" { return }
+            } else if !label.isEmpty, label.count < 80 { words.append((label, n.frame, e)) }
             if n.role == "AXTable" || n.role == "AXOutline" || n.role == "AXList", let v = (Self.get(e, kAXVisibleRowsAttribute) ?? Self.get(e, kAXVisibleChildrenAttribute)) as? [AXUIElement], !v.isEmpty { for k in v { walk(k, depth + 1, over) }; return }
             if field, n.role != "AXComboBox" { return }
             for k in n.kids { walk(k, depth + 1, over) }
         }
         for k in root.kids { walk(k, 1, "") }
         if let m = Self.element(top, "AXFocusedUIElement"), Self.text(m, kAXRoleAttribute) == "AXMenu" { walk(m, 1, "") } // an open menu
+        scanComplete = !incomplete && !cut && items.count < 260 && Date() < until
         let head = "\(name)\(root.title.isEmpty || root.title == name ? "" : ", window “\(root.title.flat.clipped(120))”")"
         return head + "\n" + (lines.isEmpty ? "(nothing in it can be read this way; look_at_screen shows it as a picture)" : lines.joined(separator: "\n")) + (cut || items.count >= 260 || Date() >= until ? "\n(there is more; scroll or narrow it down)" : "")
     }
     private static func can(_ e: AXUIElement, _ action: String) -> Bool { var a: CFArray?; return AXUIElementCopyActionNames(e, &a) == .success && (a as? [String])?.contains(action) == true }
 
-    /// Is this name shown at the head of the column that holds the message box? That is where chats and mail say who gets it.
-    func addressed(to who: String) async -> Bool {
-        (try? await work { [self] in
-            guard let f = focused(AXUIElementCreateApplication(pid)).flatMap(Self.node)?.frame, f.width > 1 else { return false }
-            // Only the top of that column counts: that is where a chat says whose it is. The same name further down is just a word in somebody's message.
-            let above = (words + items.map { ($0.name + " " + $0.value, $0.frame) }).filter { _, r in r.height > 1 && r.midY < f.minY && r.width < f.width * 1.6 && r.midX > f.minX - 60 && r.minX < f.maxX + 20 }
-            guard let top = above.map(\.1.minY).min() else { return false }
-            return above.contains { t, r in r.minY < top + 70 && Draft.recipient(who, matches: t) }
-        }) ?? false
+    // A label alone cannot establish identity. Bind this request to the
+    // observed header, composer and any selected contact through approval.
+    struct Recipient {
+        let identity: RecipientPolicy.Identity
+        let window, composer, header: AXUIElement
+        let selected: AXUIElement?
+
+        func same(as other: Recipient) -> Bool {
+            guard identity == other.identity, CFEqual(window, other.window),
+                  CFEqual(composer, other.composer), CFEqual(header, other.header) else { return false }
+            switch (selected, other.selected) {
+            case (nil, nil): return true
+            case let (a?, b?): return CFEqual(a, b)
+            default: return false
+            }
+        }
     }
 
-    /// Whose chat is open: the first words at the head of the column that holds the message box.
-    func heading() async -> String? {
-        try? await work { [self] in
-            guard let f = focused(AXUIElementCreateApplication(pid)).flatMap(Self.node)?.frame, f.width > 1 else { return nil }
-            let above = words.filter { t, r in r.height > 1 && r.midY < f.minY && r.width < f.width * 1.6 && r.midX > f.minX - 60 && r.minX < f.maxX + 20 && t.count < 60 }
+    private static let unclear = "I can't tell which contact you mean. Ask the person to give a unique full name or address, or handle this chat themselves. Stop this request. Do not retry by number, click or typing."
+
+    // Always use a fresh scan. An ambiguous search must never fall back to
+    // the first row, even if both rows have precisely the same name.
+    private func checkedRow(_ requested: String, excluding header: AXUIElement? = nil) throws -> Item? {
+        let rows = items.filter { item in
+            !item.editable && !item.secret &&
+                !(header.map { CFEqual($0, item.el) } ?? false)
+        }
+        switch RecipientPolicy.resolve(requested, rows: rows.map(\.name), complete: scanComplete, openHeader: header != nil) {
+        case .missing: return nil
+        case .ambiguous: throw Fail(Self.unclear)
+        case .incomplete: throw Fail("The contact list is incomplete. Ask the person to narrow the search and try again.")
+        case .unique(let i):
+            let row = rows[i]
+            guard Self.lines.contains(row.role) || ["AXButton", "AXGroup", "AXGenericElement"].contains(row.role),
+                  TargetPolicy.gate(press: row.name) == .go else { throw Fail(Self.unclear) }
+            return row
+        }
+    }
+
+    private func checkScan(_ a: NSRunningApplication, _ original: AXUIElement) throws {
+        guard lastScope === ActionScope.current, pid == a.processIdentifier, still(pid),
+              let lastWindow, CFEqual(lastWindow, original),
+              let current = window(app(a)), CFEqual(current, original) else {
+            throw Fail("The conversation window changed. Stop and ask the person to check it.")
+        }
+    }
+
+    struct ContactRow {
+        let item: Item
+        let identifier: String
+        let link: URL?
+
+        func same(as other: ContactRow) -> Bool {
+            CFEqual(item.el, other.item.el) && item.name == other.item.name &&
+                identifier == other.identifier && link == other.link
+        }
+    }
+
+    func recipientRow(_ target: String, in a: NSRunningApplication, window original: AXUIElement) async throws -> ContactRow? {
+        _ = try await look(a, limit: 60000)
+        return try await work { [self] in
+            try checkScan(a, original)
+            guard let item = try checkedRow(target) else { return nil }
+            let link = Self.link(item.el)
+            if let explicit = RecipientPolicy.address(target), let address = RecipientPolicy.destination(link),
+               explicit != address { throw Fail(Self.unclear) }
+            return ContactRow(item: item, identifier: Self.text(item.el, "AXIdentifier"), link: link)
+        }
+    }
+
+    func chatField(in a: NSRunningApplication, window original: AXUIElement, search: Bool) async throws -> Item {
+        _ = try await look(a, limit: 60000)
+        return try await work { [self] in
+            try checkScan(a, original)
+            let fields = items.filter {
+                $0.editable && !$0.secret && $0.search == search &&
+                (search ? !$0.name.has("address|url|web search|search the web") : RecipientPolicy.composer($0.name))
+            }
+            guard scanComplete, fields.count == 1 else {
+                throw Fail("Could not identify a single chat field. Ask the person to open the intended chat and select its message box.")
+            }
+            return fields[0]
+        }
+    }
+
+    private static func link(_ element: AXUIElement) -> URL? {
+        get(element, "AXURL") as? URL
+    }
+
+    /// Snapshot only the top of the message column. Never include the draft,
+    /// search text, a sidebar row, or a matching name inside a message preview.
+    func recipient(_ requested: String, in a: NSRunningApplication, window original: AXUIElement,
+                   field: Focus) async throws -> Recipient? {
+        guard field.editable, !field.search, !field.secret, !field.terminal,
+              RecipientPolicy.composer(field.name) || (field.name.isEmpty && field.role == "AXTextArea") else { return nil }
+        _ = try await look(a, limit: 60000, patient: false)
+        return try await work { [self] in
+            try checkScan(a, original)
+            guard let active = focused(app(a)), CFEqual(active, field.element),
+                  let frame = Self.node(active)?.frame, frame.width > 1 else {
+                throw Fail("The message field changed. Check the conversation first.")
+            }
+            var labels = words
+            for item in items where !requested.isEmpty && !item.editable && !item.search && !Self.lines.contains(item.role) {
+                labels.append((item.name, item.frame, item.el))
+            }
+            let above = labels.filter { text, rect, _ in
+                !text.isEmpty && rect.height > 1 && rect.midY < frame.minY &&
+                rect.width < frame.width * 1.6 && rect.midX > frame.minX - 60 && rect.minX < frame.maxX + 20
+            }
             guard let top = above.map(\.1.minY).min() else { return nil }
-            return above.filter { $0.1.minY < top + 14 }.min { $0.1.minX < $1.1.minX }?.0
+            let nearby = above.filter { $0.1.minY < top + 30 }
+            let wanted = RecipientPolicy.key(requested)
+            let candidates = nearby.filter { text, rect, _ in
+                requested.isEmpty ? rect.minY < top + 14 : RecipientPolicy.key(text) == wanted
+            }
+            guard let header = candidates.first else { return nil }
+            let target = requested.isEmpty ? header.0 : requested
+            guard candidates.count == 1 else { throw Fail(Self.unclear) }
+            let row = try checkedRow(target, excluding: header.2)
+            let selected = row.flatMap { $0.picked ? $0.el : nil }
+            let identifier = Self.text(header.2, "AXIdentifier")
+            let rowID = selected.map { Self.text($0, "AXIdentifier") }
+            guard let identity = RecipientPolicy.Identity(heading: header.0, requested: target,
+                      identifier: identifier, link: Self.link(header.2), selectedRowID: rowID,
+                      selectedLink: selected.flatMap(Self.link)) else { return nil }
+            let result = Recipient(identity: identity, window: original, composer: active,
+                                   header: header.2, selected: selected)
+            try verifyRecipient(result)
+            return result
+        }
+    }
+
+    // Re-read live AX attributes on the same serial queue as the actual input.
+    private func verifyRecipient(_ recipient: Recipient) throws {
+        let saved = recipient.identity
+        guard let node = Self.node(recipient.header),
+              (node.role == "AXStaticText" && !node.value.isEmpty ? node.value : Self.label(recipient.header, node)).flat == saved.name,
+              Self.text(recipient.header, "AXIdentifier") == saved.identifier,
+              Self.link(recipient.header) == saved.link else {
+            throw Fail("The conversation header changed. Check the draft and do not retry.")
+        }
+        if let row = recipient.selected {
+            guard let current = Self.node(row), current.picked,
+                  RecipientPolicy.resolve(saved.name, rows: [Self.label(row, current)]) == .unique(0),
+                  Self.text(row, "AXIdentifier") == saved.selectedRowID,
+                  Self.link(row) == saved.selectedLink else {
+                throw Fail("The selected contact changed. Check the draft and do not retry.")
+            }
         }
     }
 
@@ -308,7 +441,9 @@ final class Hands {
             guard still(a.processIdentifier) else { throw Fail("The person switched to another app, so nothing was clicked.") }
             guard lastScope === ActionScope.current, let lastWindow, let front = window(app(a)), CFEqual(lastWindow, front),
                   let here = Self.node(i.el), here.sub != "AXSecureTextField" else { throw Fail("That item is no longer there. Call read_window again.") }
-            let now = Self.label(i.el, here); if !i.editable, now != i.name { throw Fail("Item “\(i.name.clipped(60))” now reads “\(now.clipped(60))”, so it was not pressed. Call read_window again.") } // lists reuse their rows
+            if !i.editable, Self.label(i.el, here) != i.name {
+                throw Fail("The item changed. Nothing was pressed.")
+            }
             try ActionScope.check()
             if how == "click" {
                 if i.editable { _ = Self.main { AXUIElementSetAttributeValue(i.el, kAXFocusedAttribute as CFString, kCFBooleanTrue) }; Thread.sleep(forTimeInterval: 0.12); if (Self.get(i.el, kAXFocusedAttribute) as? Bool) == true { return } }
@@ -389,7 +524,7 @@ final class Hands {
     @MainActor func resetDraft() { typed = "" }
 
     /// Types text where the keyboard is, and says what the field holds afterwards.
-    @MainActor func type(_ text: String, _ a: NSRunningApplication, replace: Bool, expected: AXUIElement? = nil) async throws -> String {
+    @MainActor func type(_ text: String, _ a: NSRunningApplication, replace: Bool, expected: AXUIElement? = nil, recipient: Recipient? = nil) async throws -> String {
         let id = a.bundleIdentifier ?? "", original = try await windowToken(a)
         for i in 0..<40 { let f = try await focus(a); if f?.editable == true || f != nil && i >= 12 || halted { break }; try? await Task.sleep(nanoseconds: 80_000_000) } // a busy app takes a moment to say where its cursor is
         guard let f = try await focus(a) else { throw Fail("It is not clear where the keyboard is in this window, so nothing was typed. Click a text field first.") }
@@ -397,12 +532,20 @@ final class Hands {
         if f.terminal { throw Fail("The keyboard is in a terminal. Kairo never types there.") }
         guard f.editable else { throw Fail("No text field has the keyboard (it is on \(f.role.isEmpty ? "nothing" : "“\(f.name.isEmpty ? f.role : f.name)”")), so nothing was typed. Click the field first.") }
         if let expected, !CFEqual(expected, f.element) { throw Fail("The field changed. Nothing typed.") }
+        if let recipient {
+            guard CFEqual(original, recipient.window), CFEqual(f.element, recipient.composer),
+                  !replace, f.value.isEmpty, !f.search else { throw Fail("The chat or draft changed. Nothing typed.") }
+        }
         if replace, !f.value.isEmpty { try await keys("cmd+a", 1, a, inWindow: original, field: f) }
         let soft = Self.isChat(id) || Self.isBrowser(id) // there, Return on its own would send
         let done: Int = try await work { [self] in
             let src = CGEventSource(stateID: .privateState); var n = 0, buf: [UniChar] = []
             let top = app(a)
             func verify() throws {
+                if let recipient {
+                    try self.verifyRecipient(recipient)
+                    if n == 0, Self.rawValue(f.element) != "" { throw Fail("Could not verify an empty draft. Nothing typed.") }
+                }
                 guard still(a.processIdentifier), let w = window(top), CFEqual(w, original),
                       let active = focused(top), CFEqual(active, f.element), !halted else {
                     throw Fail("The typing target changed. Text may be incomplete. Check the field and do not retry.")
@@ -421,7 +564,9 @@ final class Hands {
                 Thread.sleep(forTimeInterval: 0.009)
             }
             for c in text.replacingOccurrences(of: "\r\n", with: "\n") {
-                if c == "\n" {
+                // A chat app may bind even Shift-Return to Send. Insert the
+                // newline as draft text and verify the resulting field.
+                if c == "\n", recipient == nil {
                     try flush(); try verify()
                     try key(CGKeyCode(kVK_Return), soft ? .maskShift : [], src)
                     n += 1; continue
@@ -462,7 +607,7 @@ final class Hands {
         if c, k == "return" || k == "enter" { return .ask("send or submit") }; if c, sh, k == "d" { return .ask("send or bookmark") }; if c, k == "q" { return .ask("quit the app") }
         return .go
     }
-    func keys(_ s: String, _ times: Int, _ a: NSRunningApplication, inWindow: AXUIElement? = nil, field: Focus? = nil) async throws {
+    func keys(_ s: String, _ times: Int, _ a: NSRunningApplication, inWindow: AXUIElement? = nil, field: Focus? = nil, recipient: Recipient? = nil) async throws {
         guard let (k, f) = Self.parse(s) else { throw Fail("“\(s)” is not a key or shortcut. Examples: return, escape, down, cmd+t, cmd+shift+n.") }
         guard let code = Self.named[k].map({ CGKeyCode($0) }) ?? Self.code(for: k) else { throw Fail("This keyboard has no “\(k)” key.") }
         try await work { [self] in
@@ -470,6 +615,11 @@ final class Hands {
             guard let original = inWindow ?? window(top) else { throw Fail("Cannot verify the active window.") }
             for _ in 0..<min(50, max(1, times)) {
                 guard still(a.processIdentifier), let w = window(top), CFEqual(w, original) else { throw Fail("The target window changed. Stopped.") }
+                if let recipient {
+                    guard let field, CFEqual(original, recipient.window), CFEqual(field.element, recipient.composer)
+                    else { throw Fail("The approved chat changed. Stopped.") }
+                    try verifyRecipient(recipient)
+                }
                 if let field {
                     guard let e = focused(top), CFEqual(e, field.element),
                           !field.secret, !field.terminal, !field.editable || Self.rawValue(e) == field.value else {

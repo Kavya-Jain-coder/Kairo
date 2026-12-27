@@ -399,6 +399,75 @@ DispatchQueue.concurrentPerform(iterations: 64) { _ in
 }
 check(consumers.withLock { $0 } == 1, "only one concurrent reader receives the buffer")
 
+// Separate elements may have identical names. Treat previews as private and
+// never use a message body as evidence of who owns the conversation.
+let rahul = "Rahul Sharma"
+let sameNames = [rahul, rahul]
+let withPreviews = ["Rahul Sharma, College", "Rahul Sharma, Office"]
+for labels in [sameNames, withPreviews, Array(withPreviews.reversed()), ["RAHUL   SHARMA", rahul]] {
+    let rows = labels.map { ($0, false, false, false) }
+    let result = TargetPolicy.pick(rahul, among: rows, field: false, row: true, exact: true)
+    check(result.0 == nil && result.1.count == 2, "duplicate elements are not unique")
+    check(!result.1.contains { $0.contains(",") }, "no previews in tie labels")
+    check(RecipientPolicy.resolve(rahul, rows: labels) == .ambiguous, "duplicate contact names")
+}
+check(RecipientPolicy.resolve(rahul, rows: ["Riya", "rahul SHARMA, today"]) == .unique(1), "exact full name")
+check(RecipientPolicy.resolve(rahul, rows: [rahul], complete: false) == .incomplete, "truncated scan")
+check(RecipientPolicy.resolve(rahul, rows: []) == .missing, "empty search")
+check(RecipientPolicy.resolve("Rahul", rows: [rahul]) == .missing, "partial name")
+check(RecipientPolicy.resolve("Rahul", rows: ["Rahul", rahul]) == .ambiguous, "short exact plus full")
+check(RecipientPolicy.resolve(rahul, rows: [rahul, "Rahul Sharma — Office"]) == .ambiguous, "qualified names")
+check(RecipientPolicy.resolve("Rahul Sharma — Office", rows: [rahul, "Rahul Sharma — Office"]) == .unique(1), "specific name")
+check(RecipientPolicy.resolve("College", rows: withPreviews) == .missing, "preview text")
+check(RecipientPolicy.resolve(rahul, rows: ["Riya\nRahul Sharma"]) == .missing, "multiline preview")
+check(RecipientPolicy.resolve("Rahul Sharm", rows: [rahul]) == .missing, "no fuzzy names")
+check(RecipientPolicy.resolve("राहुल", rows: ["राहुल", "राहुल, आज"]) == .ambiguous, "Hindi duplicates")
+check(RecipientPolicy.resolve("राज", rows: ["राजा"]) == .missing, "vowels distinguish recipients")
+check(RecipientPolicy.resolve("@a.b", rows: ["a.b", "@ab", "@a.b"]) == .unique(2), "handle punctuation")
+check(RecipientPolicy.resolve("José", rows: ["Jose\u{301}"]) == .unique(0), "canonical Unicode")
+for invalid in ["", " ", "???", "Rahul\nSharma", "A\u{202e}b", "a\u{0000}b", String(repeating: "a", count: 161)] {
+    check(RecipientPolicy.key(invalid).isEmpty, "reject unsuitable contact names")
+}
+check(RecipientPolicy.composer("Type a message") && RecipientPolicy.composer("संदेश लिखें"), "composer labels")
+check(!RecipientPolicy.composer("Subject"), "unrelated field")
+func contact(_ name: String, request: String? = nil, id: String = "", link: String? = nil,
+             row: String? = nil, selected: String? = nil) -> RecipientPolicy.Identity? {
+    RecipientPolicy.Identity(heading: name, requested: request ?? name, identifier: id,
+                             link: link.flatMap { URL(string: $0) }, selectedRowID: row,
+                             selectedLink: selected.flatMap { URL(string: $0) })
+}
+let initial = contact(rahul, id: "header", row: "a")
+check(initial?.requiresReview == true, "widget identifier is not proof")
+check(initial == contact(rahul, id: "header", row: "a"), "unchanged view")
+check(initial != contact(rahul, id: "changed", row: "a"), "same name new identifier")
+check(initial != contact(rahul, id: "header", row: "b"), "same name new selected contact")
+check(initial != contact(rahul, id: "header"), "selection lost")
+check(contact("Messages") == nil && contact("Chat") == nil, "generic heading")
+check(contact("Rahul Sharma", request: "Rahul") == nil, "no partial heading")
+let number = "+12025550101", phoneLink = "tel:+12025550101"
+check(contact(number, link: phoneLink)?.requiresReview == false, "explicit matching phone")
+check(contact(number, link: "tel:+12025550102") == nil, "phone mismatch")
+check(contact(number, link: phoneLink, selected: "tel:+12025550102") == nil, "selected contact mismatch")
+check(contact(rahul, link: phoneLink)?.requiresReview == true, "unrequested phone needs review")
+check(contact(rahul, link: phoneLink) != contact(rahul), "address disappeared")
+check(contact(rahul, link: phoneLink) != contact(rahul, link: "tel:+12025550102"), "address changed")
+check(contact("a@example.org", link: "mailto:a@example.org")?.requiresReview == false, "explicit email")
+check(contact("a@example.org", link: "mailto:b@example.org") == nil, "wrong email")
+for url in ["https://example.org", "mailto:a@example.org?cc=b@example.org", "mailto:a@example.org,b@example.org"] {
+    check(contact("a@example.org", link: url)?.requiresReview == true, "untrusted profile or extra recipients")
+}
+check(RecipientPolicy.resolve("Rahul", rows: [rahul], openHeader: true) == .ambiguous, "open header plus plausible row")
+check(contact(rahul, link: phoneLink)?.matchesSelection(number) == true, "contact row matches open chat")
+check(contact(rahul)?.matchesSelection(number) == false, "selected address lost")
+check(contact(rahul, link: phoneLink)?.matchesSelection("+12025550102") == false, "selection changed on click")
+let ambiguousChat = ActionScope()
+check(ambiguousChat.beginTool("message", args: ["to": rahul]) == .allow, "start contact search")
+ambiguousChat.endTool(failed: true, read: ActionScope.isRead("message", [:]))
+for alternative in ["message", "send", "click", "type_text", "press_keys"] {
+    check(ambiguousChat.beginTool(alternative, args: [:]) == .deny, "no fallback after ambiguous contact")
+}
+check(!ambiguousChat.reserveSend(), "blocked send after ambiguity")
+
 let targets = [
     (name: "Password", editable: true, secret: true, search: false),
     (name: "Search", editable: true, secret: false, search: true),

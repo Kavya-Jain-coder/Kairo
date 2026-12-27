@@ -31,7 +31,7 @@ import UserNotifications
     struct Ask {
         let key, title, detail: String
         var always = true, lasts = false, en = "", hi = ""
-        var manual: Bool { key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+        var manual: Bool { key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 

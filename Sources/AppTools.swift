@@ -14,7 +14,7 @@ extension MacTools {
             ("type_text", "Type text into the app in front, exactly as given. `into` chooses the field by name: \"search\", \"message\", \"address\" or part of its label; without it the text goes where the keyboard already is. Nothing is sent. `enter` presses Return afterwards, for search fields and address bars.", ["text": s("The exact text"), "into": s("\"search\", \"message\", \"address\", or part of the field's label"), "item": n("Or the number of the field in the latest list"), "replace": b("true replaces what is in the field"), "enter": b("true presses Return after typing")], ["text"]),
             ("press_keys", "Press a key or shortcut in the app in front: return, tab, escape, space, delete, up, down, left, right, pageup, pagedown, home, end, cmd+t, cmd+shift+n and so on. Not for sending a message: use message or send.", ["keys": s("One key or shortcut"), "times": n("How often, default 1")], ["keys"]),
             ("scroll", "Scroll the window in front.", ["direction": one(["up", "down", "top", "bottom"], ""), "pages": n("How far, default 0.8 of a page")], ["direction"]),
-            ("message", "Send someone a message in a chat app, in one step: it opens the app when `app` is given, finds the person through the app's search, opens their chat, types the text, shows the person what will be sent and to whom, and sends it when they say yes. Leave `to` out to write into the chat that is already open (\"isko bhejo\", \"reply\").", ["text": s("The message, in the person's own words and language, in first person"), "to": s("The person or group, as the person said it"), "app": s("WhatsApp, Messages, Telegram, Slack and so on. Leave out to use the app in front")], ["text"]),
+            ("message", "Send someone a message in a chat app, in one step: it opens the app when `app` is given, finds the person through the app's search, opens their chat, checks the recipient before typing and asks before sending. Ambiguity stops the request. Never retry by another route. Leave `to` out to write into the chat that is already open (\"isko bhejo\", \"reply\").", ["text": s("The message, in the person's own words and language, in first person"), "to": s("The person or group, as the person said it"), "app": s("WhatsApp, Messages, Telegram, Slack and so on. Leave out to use the app in front")], ["text"]),
             ("send", "Send what is already typed in the open chat or mail. Kairo first shows the person who it goes to and what it says, and they confirm.", ["to": s("The person or group, if they named one. Leave out for \"isko bhej do\": Kairo reads the name from the open chat itself")], [])
         ]
     }()
@@ -43,7 +43,7 @@ extension MacTools {
         let original = try await hands.windowToken(app)
         func pass(_ label: String) async throws {
             guard !label.trimmed.isEmpty else { throw Fail("Cannot verify this control. Leave it for the person.") }
-            if label.trimmed.has("^(send|send message|send mail|send email|भेजें)$") || ActionScope.current?.sendStarted == true {
+            if label.trimmed.has(#"^(?:send\b|भेज)"#) || ActionScope.current?.sendStarted == true {
                 throw Fail("Use the send tool for a draft. Never retry a send that was already attempted.")
             }
             switch TargetPolicy.gate(press: label) {
@@ -105,6 +105,17 @@ extension MacTools {
         }
         let original = try await hands.windowToken(app)
         guard let field = try await hands.focus(app) else { throw Fail("No focused field.") }
+        let id = app.bundleIdentifier ?? ""
+        if !field.search && (Hands.isChat(id) || Hands.isBrowser(id) && RecipientPolicy.composer(field.name)) {
+            guard flag(a, "enter") != true, field.value.isEmpty,
+                  let contact = try await hands.recipient("", in: app, window: original, field: field) else {
+                throw Fail("Cannot verify an empty chat composer. Leave this draft for the person.")
+            }
+            try await reviewContact(contact, in: app, body: t, sending: false)
+            _ = try await checkRecipient(contact, in: app, field: field)
+            let result = try await hands.type(t, app, replace: false, expected: target?.el ?? field.element, recipient: contact)
+            return [.text(result)]
+        }
         let r = try await hands.type(t, app, replace: flag(a, "replace") ?? false, expected: target?.el ?? field.element)
         if flag(a, "enter") == true {
             try await hands.recheck(app, original)
@@ -132,7 +143,7 @@ extension MacTools {
         let enterKey = ["return", "enter"].contains(parsed?.key ?? "")
         var once = enterKey
         if enterKey && f == nil { throw Fail("Cannot verify the target for Return.") }
-        if enterKey, Hands.isChat(id), f?.search != true { throw Fail("Use the send tool so the person can review the draft.") }
+        if enterKey, Hands.isChat(id) || Hands.isBrowser(id) && RecipientPolicy.composer(f?.name ?? ""), f?.search != true { throw Fail("Use the send tool so the person can review the draft.") }
         switch Hands.gate(keys: k) {
         case .never(let what): throw Fail("Kairo never presses \(k): it means \(what).")
         case .ask(let what):
@@ -160,74 +171,117 @@ extension MacTools {
         let app = try await enter(); try await hands.scroll(str(a, "direction"), min(10, max(0.1, num(a, "pages") ?? 0.8)), app); return [.text("Requested scrolling \(str(a, "direction"))." + (await view(app, after: 0.4)))]
     }
 
-    /// Finds the person, opens the chat, types, and hands over to `send`, which asks before anything leaves.
+    /// Resolve the named chat before entering any part of the draft. Only a
+    /// missing result permits searching. Ambiguous or partial scans throw.
+    @MainActor private func locateRecipient(_ to: String, in app: NSRunningApplication, window: AXUIElement) async throws -> String? {
+        guard !RecipientPolicy.key(to).isEmpty else { throw Fail("Ask for the exact contact name or address.") }
+        if let field = try await hands.focus(app),
+           let open = try await hands.recipient(to, in: app, window: window, field: field) { return open.identity.visibleAddress }
+        var candidate = try await hands.recipientRow(to, in: app, window: window)
+        if candidate == nil {
+            let box = try await hands.chatField(in: app, window: window, search: true)
+            try await hands.press(box, app, how: "click")
+            try await hands.recheck(app, window)
+            guard let f = try await hands.focus(app), CFEqual(f.element, box.el), f.editable,
+                  !f.secret, !f.terminal, f.search else { throw Fail("Cannot verify the contact search field.") }
+            _ = try await hands.type(to, app, replace: true, expected: f.element)
+            try await Task.sleep(nanoseconds: 700_000_000)
+            candidate = try await hands.recipientRow(to, in: app, window: window)
+        }
+        guard let first = candidate else { throw Fail("No exact contact found. Ask for a unique full name or address.") }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        guard let row = try await hands.recipientRow(to, in: app, window: window),
+              first.same(as: row) else {
+            throw Fail("The contact list changed. Ask the person to check it.")
+        }
+        try await hands.recheck(app, window)
+        try await hands.press(row.item, app, how: "click")
+        try await Task.sleep(nanoseconds: 500_000_000)
+        return RecipientPolicy.destination(row.link)
+    }
+
+    @MainActor private func checkRecipient(_ saved: Hands.Recipient, in app: NSRunningApplication,
+                                           field: Hands.Focus) async throws -> Hands.Focus {
+        try await hands.recheck(app, saved.window)
+        guard let now = try await hands.focus(app), CFEqual(field.element, now.element),
+              now.name == field.name, now.value == field.value,
+              let current = try await hands.recipient(saved.identity.name, in: app, window: saved.window, field: now),
+              saved.same(as: current) else {
+            throw Fail("The conversation or draft changed. Stopped. Check the chat and do not retry.")
+        }
+        return now
+    }
+
+    @MainActor private func reviewContact(_ contact: Hands.Recipient, in app: NSRunningApplication,
+                                          body: String, sending: Bool) async throws {
+        let action = sending ? "Send this message" : "Type this draft"
+        let title = "\(action) in \(Hands.name(app) ?? "the app")?"
+        let address = contact.identity.visibleAddress.map { " (\($0))" } ?? ""
+        let detail = "Chat shown as “\(contact.identity.name)”\(address)\nCheck the contact or group in the app. If unsure, decline.\n\n\(body)"
+        try await need("recipient", title, detail, always: false)
+    }
+
     @MainActor private func message(_ a: Args) async throws -> [Out] {
         guard ActionScope.current?.sendStarted != true else { throw Fail("Send was already attempted. Stop and ask the person to check.") }
-        let body = (a["text"] as? String ?? "").trimmed, to = str(a, "to").trimmed, wanted = str(a, "app").trimmed
-        guard !body.isEmpty else { throw Fail("There is no message text.") }; guard body.count <= 4000 else { throw Fail("That is too long for one message.") }
-        if !wanted.isEmpty { let (o, bad) = await call("open_app", ["name": wanted]); if bad { throw Fail(o.compactMap { $0["text"] as? String }.joined(separator: " ")) } }
-        let app = try await enter(), name = Hands.name(app) ?? "the app"
-        if !to.isEmpty {
-            _ = try await hands.look(app)
-            if !(await hands.addressed(to: to)) { // their chat is not the one that is open
-              if let near = try? await hands.find(to, app, row: true, exact: true) { try await hands.press(near, app, how: "click"); try? await Task.sleep(nanoseconds: 500_000_000) } // it is in sight in the list
-              else { // look them up; apps keep their search behind a field, a button or Command F
-                let was = try? await hands.focus(app)
-                if let box = try? await hands.find("search", app, field: true) { try await hands.press(box, app, how: "click") }
-                else { if let knob = try? await hands.find("search", app, row: true, exact: true) { try await hands.press(knob, app, how: "click") } else { try await hands.keys("cmd+f", 1, app) }; try? await Task.sleep(nanoseconds: 450_000_000) }
-                guard let f = try await hands.focus(app), f.editable, !f.secret, f.search || f.name != was?.name else { throw Fail("I could not get to the search of \(name) to look “\(to.clipped(40))” up. Open their chat with read_window and click, then call message again without `to`.") }
-                _ = try await hands.type(to, app, replace: true, expected: f.element); try? await Task.sleep(nanoseconds: 700_000_000)
-                let row: Hands.Item
-                do { row = try await hands.find(to, app, row: true, tries: 4) } catch { try? await hands.keys("escape", 1, app); throw error } // leave the app's search as it was found
-                try await hands.press(row, app, how: "click"); try? await Task.sleep(nanoseconds: 500_000_000)
-              }
-            }
+        let body = str(a, "text"), to = str(a, "to"), wanted = str(a, "app")
+        guard !body.isEmpty, body.count <= 4000 else { throw Fail("A message needs 1 to 4000 characters.") }
+        if !wanted.isEmpty {
+            let (o, bad) = await call("open_app", ["name": wanted])
+            if bad { throw Fail(o.compactMap { $0["text"] as? String }.joined(separator: " ")) }
         }
-        var f = try await hands.focus(app)
-        if f?.editable != true || f?.search == true || f?.secret == true { // the keyboard is not in the message box yet
-            guard let box = try? await hands.find("message", app, field: true) else { throw Fail("I could not find the message box in \(name). Click it, then call message again without `to`.") }
-            try await hands.press(box, app, how: "click"); f = try await hands.focus(app)
+        let app = try await enter(), window = try await hands.windowToken(app)
+        let address = to.isEmpty ? nil : try await locateRecipient(to, in: app, window: window)
+        var field = try await hands.focus(app)
+        if field?.editable != true || field?.search == true {
+            let box = try await hands.chatField(in: app, window: window, search: false)
+            try await hands.press(box, app, how: "click")
+            field = try await hands.focus(app)
+            guard let focus = field, CFEqual(focus.element, box.el) else { throw Fail("The message box changed.") }
         }
-        guard let f, f.editable, !f.search, !f.secret else { throw Fail("I could not put the keyboard into the message box in \(name). Click it, then call message again without `to`.") }
-        if !to.isEmpty {
-            _ = try await hands.look(app, patient: false)
-            guard await hands.addressed(to: to) else { throw Fail("I could not verify the exact chat name. Ask the person to select it.") }
-        }
+        guard let f = field, let contact = try await hands.recipient(to, in: app, window: window, field: f),
+              contact.identity.matchesSelection(address)
+        else { throw Fail("Could not verify the chat and message box. Leave this to the person.") }
         guard f.value.isEmpty || Draft.matches(f.value, body) else {
             throw Fail("There is already a different draft. Leave it intact and ask the person to review it.")
         }
-        if f.value.isEmpty { _ = try await hands.type(body, app, replace: false, expected: f.element) }
-        return try await sendDraft(app, to: to, expected: body)
+        if f.value.isEmpty {
+            if to.isEmpty || Hands.isBrowser(app.bundleIdentifier ?? "") || contact.identity.requiresReview {
+                try await reviewContact(contact, in: app, body: body, sending: false)
+                _ = try await checkRecipient(contact, in: app, field: f)
+            }
+            _ = try await hands.type(body, app, replace: false, expected: f.element, recipient: contact)
+        }
+        return try await sendDraft(app, to: to, expected: body, bound: contact, drafted: f.value.isEmpty)
     }
 
     @MainActor private func send(_ a: Args) async throws -> [Out] {
-        let app = try await enter()
-        return try await sendDraft(app, to: str(a, "to"), expected: nil)
+        try await sendDraft(enter(), to: str(a, "to"), expected: nil)
     }
 
-    @MainActor private func sendDraft(_ app: NSRunningApplication, to given: String, expected: String?) async throws -> [Out] {
-        let id = app.bundleIdentifier ?? ""
-        guard let f = try await hands.focus(app), f.editable, !f.secret, !f.terminal else { throw Fail("The keyboard is not in a message box. Click the message box first.") }
-        if f.search { throw Fail("The keyboard is in the search field, not in the message box.") }
-        let body = f.value
-        guard Draft.matches(body, expected ?? body) else {
+    @MainActor private func sendDraft(_ app: NSRunningApplication, to given: String, expected: String?,
+                                      bound: Hands.Recipient? = nil, drafted: Bool = false) async throws -> [Out] {
+        let id = app.bundleIdentifier ?? "", original = try await hands.windowToken(app)
+        guard let f = try await hands.focus(app), Draft.matches(f.value, expected ?? f.value) else {
             throw Fail("The draft could not be verified. Leave sending to the person and do not retry.")
         }
-        let title = String(try await hands.look(app).prefix(300))
-        let to = given.isEmpty ? (await hands.heading() ?? "") : given
-        guard !to.isEmpty, await hands.addressed(to: to) else {
-            throw Fail("I could not verify the recipient. Leave the draft for the person. Do not use a different way to send it.")
+        let body = f.value
+        let title = Hands.isBrowser(id) ? String(try await hands.look(app).prefix(300)) : ""
+        guard let contact = try await hands.recipient(given, in: app, window: original, field: f),
+              bound?.same(as: contact) != false else {
+            throw Fail("Could not verify the original recipient. Leave the draft for the person.")
         }
-        let original = try await hands.windowToken(app)
-        try await confirm("Send this to \(to)?", body, "Shall I send this to \(to)?", "\(to) को ये भेज दूँ?")
-        try await hands.recheck(app, original)
-        _ = try await hands.look(app, patient: false)
-        guard await hands.addressed(to: to), let now = try await hands.focus(app),
-              CFEqual(f.element, now.element), now.editable, !now.search, !now.secret, !now.terminal,
-              now.value == f.value, now.name == f.name else { throw Fail("The window changed while the person was deciding, so nothing was sent. Read it again.") }
+        let to = contact.identity.name
+        if !drafted && (given.isEmpty || Hands.isBrowser(id) || contact.identity.requiresReview) {
+            try await reviewContact(contact, in: app, body: body, sending: true)
+        } else {
+            try await confirm("Send this to \(to) in \(Hands.name(app) ?? "the app")?", body,
+                              "Shall I send this to \(to)?", "\(to) को ये भेज दूँ?")
+        }
+        let now = try await checkRecipient(contact, in: app, field: f)
         try ActionScope.check()
-        guard ActionScope.current?.reserveSend() != false else { throw Fail("Send was already attempted. Do not retry.") }
-        try await hands.keys(id == "com.apple.mail" ? "cmd+shift+d" : id == "com.microsoft.Outlook" || Hands.isBrowser(id) && title.has("gmail|outlook") ? "cmd+return" : "return", 1, app, inWindow: original, field: now)
+        guard ActionScope.current?.reserveSend() == true else { throw Fail("Send unavailable. Do not retry.") }
+        let shortcut = id == "com.apple.mail" ? "cmd+shift+d" : id == "com.microsoft.Outlook" || Hands.isBrowser(id) && title.has("gmail|outlook") ? "cmd+return" : "return"
+        try await hands.keys(shortcut, 1, app, inWindow: original, field: now, recipient: contact)
         try? await Task.sleep(nanoseconds: 600_000_000)
         let after = try? await hands.focus(app)
         let value = after.flatMap { CFEqual($0.element, f.element) && $0.editable && !$0.secret ? $0.value : nil }

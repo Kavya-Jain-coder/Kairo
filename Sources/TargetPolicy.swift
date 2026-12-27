@@ -33,8 +33,12 @@ enum TargetPolicy {
             if score >= (exact ? 85 : 1) { fits.append((score, i)) } // `exact`: it is, or begins with, the name; not merely something that mentions it
         }
         guard let top = fits.map(\.0).max() else { return (nil, []) }
-        let best = fits.filter { $0.0 == top }.map(\.1); var heads: [String] = []; for i in best where !heads.contains(head(all[i].name)) { heads.append(head(all[i].name)) }
-        if top < 100, heads.count > 1 { var names: [String] = []; for i in best { let n = String(all[i].name.split(separator: ",").first ?? "").trimmed; if !names.contains(n) { names.append(n) } }; return (nil, names) }
+        let best = fits.filter { $0.0 == top }.map(\.1)
+        // Two rows can have the same display name and different owners.
+        // Count elements, not distinct strings. Never expose message previews.
+        if best.count > 1 {
+            return (nil, best.map { String(all[$0].name.prefix { $0 != "," && !$0.isNewline }).trimmed })
+        }
         return (best.first, [])
     }
 }

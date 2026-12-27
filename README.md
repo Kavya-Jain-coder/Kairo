@@ -62,7 +62,9 @@ Kairo may ask for access on first launch. **You can skip these prompts for the f
 
 ### Approving a request
 
-Say **“yes”** or **“haan”** to allow one use, or **“no”** or **“abhi nahi”** to decline. If you hesitate, the card stays open. Say **“Kairo, stop”** to cancel and give a corrected instruction. For long messages, choose **Review** on the widget and scroll through the entire draft.
+For voice-enabled cards, say **“yes”** or **“haan”** to allow one use, or **“no”** or **“abhi nahi”** to decline. If you hesitate, the card stays open. Say **“Kairo, stop”** to cancel and give a corrected instruction. For long messages, choose **Review** on the widget and scroll through the entire draft.
+
+**Sending a message** starts with an exact contact check. If two visible contacts share a name, give Kairo a unique full name or address in a new request. If the app only shows a name, check the contact in the app and approve the draft on screen. Sending needs a separate confirmation. If you cannot tell the contacts apart, choose **Not now**.
 
 **This task** lets Kairo continue reading the displayed file version or clipboard item until the request ends. After Kairo reads outside content, check any proposed next action against what you asked for. [See permission and verification details](docs/guide.md#privacy-and-controls).
 
