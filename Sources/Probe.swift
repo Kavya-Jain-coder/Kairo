@@ -92,9 +92,24 @@ import WebKit
         default: break } }
     }
     static func load(_ p: String) -> [Float] {
-        guard let f = try? AVAudioFile(forReading: URL(fileURLWithPath: p)), let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)) else { say("cannot read \(p)"); return [] }; try? f.read(into: b)
-        let to = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!, c = AVAudioConverter(from: f.processingFormat, to: to)!, o = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(Double(b.frameLength) * 16000 / f.processingFormat.sampleRate) + 64)!; var given = false
-        c.convert(to: o, error: nil) { _, st in if given { st.pointee = .endOfStream; return nil }; given = true; st.pointee = .haveData; return b }; return Array(UnsafeBufferPointer(start: o.floatChannelData![0], count: Int(o.frameLength)))
+        guard let file = try? AVAudioFile(forReading: URL(fileURLWithPath: p)),
+              file.length > 0, file.length <= AVAudioFramePosition(UInt32.max),
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              let to = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1),
+              let converter = AVAudioConverter(from: file.processingFormat, to: to)
+        else { say("cannot read \(p)"); return [] }
+        do { try file.read(into: buffer) } catch { say("cannot decode \(p)"); return [] }
+        let frames = Double(buffer.frameLength) * 16000 / file.processingFormat.sampleRate + 64
+        guard frames.isFinite, frames <= Double(UInt32.max), frames > 0,
+              let output = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: AVAudioFrameCount(frames)) else { return [] }
+        let source = SingleUse(buffer)
+        let status = converter.convert(to: output, error: nil) { _, state in
+            guard let next = source.take() else { state.pointee = .endOfStream; return nil }
+            state.pointee = .haveData
+            return next
+        }
+        guard status != .error, let samples = output.floatChannelData?[0] else { return [] }
+        return Array(UnsafeBufferPointer(start: samples, count: Int(output.frameLength)))
     }
 }
 #endif

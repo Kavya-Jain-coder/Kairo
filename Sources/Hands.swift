@@ -7,14 +7,14 @@ import Carbon.HIToolbox
 final class Hands {
     typealias Fail = MacTools.Fail
     struct Item { let el: AXUIElement, role, name, value: String, frame: CGRect, editable, secret, search: Bool }
-    /// What stands between a step and doing it.
-    enum Gate: Equatable { case go, ask(String), never(String) }
+    typealias Gate = TargetPolicy.Gate
 
     private let q = DispatchQueue(label: "kairo.hands", qos: .userInitiated)
     private var lastWindow: AXUIElement?
     private weak var lastScope: ActionScope?
     private var items: [Item] = [], words: [(String, CGRect)] = [], pid: pid_t = 0, read = Date.distantPast // from the last look at a window
-    private var opened: [pid_t: AXUIElement] = [:], used: [pid_t: Date] = [:], since: [pid_t: Date] = [:], page = 0
+    private let sessions = AccessibilitySessions()
+    private var page = 0
     private var halted: Bool { ActionScope.stopped }
     @MainActor private(set) var typed = "" // what Kairo last put into a field
 
@@ -37,14 +37,6 @@ final class Hands {
     static func isClosed(_ id: String) -> Bool { id.has(closed) || id == Bundle.main.bundleIdentifier && !selfTest }
     static func isChat(_ id: String) -> Bool { id.has(chats) || selfTest && id == Bundle.main.bundleIdentifier }
     static func isBrowser(_ id: String) -> Bool { id.has(browsers) && !isChat(id) }
-
-    /// Paying is always left to the person; anything that sends, publishes, deletes or agrees is asked about first.
-    static func gate(press name: String) -> Gate {
-        let first = name.lowercased().split(separator: ",").first.map(String.init) ?? "", w = first.split(separator: " "), n = w.count > 5 ? w.prefix(2).joined(separator: " ") : first // a chat row that quotes "pay me" is not a pay button
-        if n.has("\\b(?:buy|purchase|checkout|check out|place (?:the |your )?order|order now|pay(?: now)?|proceed to pay|confirm (?:payment|order|purchase)|send money|transfer (?:money|funds)|withdraw|donate|add (?:money|card))\\b|₹|भुगतान|खरीद") && !n.has("\\b(?:paypal\\.com|payments? (?:tab|history|settings)|pay(?:roll|load))\\b") { return .never(name) }
-        if n.has("\\b(?:send|post|publish|submit|delete|remove|trash|erase|empty|clear all|discard|don.t save|block|report|leave|log ?out|sign ?out|confirm|accept|agree|allow|approve|authori[sz]e|grant|install|uninstall|(?:un)?subscribe|share|tweet|invite|reset|overwrite|replace all|deactivate|unfriend|unfollow|(?:voice|video|audio) ?call|start call|call now)\\b|भेज|हटा|मिटा|डिलीट") && !n.has("^(?:search|find|view|show|open|go to)\\b") { return .ask(name) }
-        return .go
-    }
 
     // MARK: The app being worked in
 
@@ -103,9 +95,7 @@ final class Hands {
     @MainActor func app() async throws -> NSRunningApplication { try await front() }
     /// A browser that describes every page uses more memory, so after ten quiet minutes it may stop. Switching it back on takes it seconds, so not sooner.
     func rest() {
-        q.asyncAfter(deadline: .now() + 600) { [self] in
-            for (p, e) in opened where -(used[p] ?? .distantPast).timeIntervalSinceNow > 590 { AXUIElementSetAttributeValue(e, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse); opened[p] = nil; used[p] = nil; since[p] = nil }
-        }
+        q.asyncAfter(deadline: .now() + 600) { [sessions] in sessions.releaseIdle() }
     }
 
     // MARK: Looking
@@ -173,14 +163,8 @@ final class Hands {
         return try await work { [self] in
             items = []; words = []; page = 0; let top = app(a), began = Date(), wait = began.addingTimeInterval(-(a.launchDate?.timeIntervalSinceNow ?? -99) < 30 ? 6 : 2)
             while window(top) == nil, Date() < wait, !halted, still(p) { Thread.sleep(forTimeInterval: 0.15) } // just opened, or macOS is still sliding to its desktop
-            if opened[p] == nil { // web views only describe themselves when asked
-                AXUIElementSetAttributeValue(top, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-                if web { AXUIElementSetAttributeValue(top, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
-                opened[p] = top; since[p] = Date()
-            }
-            used[p] = Date()
-            // A browser needs some seconds after being asked before it can describe its page (about seven, measured with Chrome). Other apps answer at once.
-            let warming = max(0, 9 + (since[p] ?? .distantPast).timeIntervalSinceNow), fresh = warming > 0
+            let warming = sessions.enable(p, launched: a.launchDate, web: web)
+            let fresh = warming > 0
             let until = began.addingTimeInterval(!patient ? 1.5 : web ? max(3, warming) : 2.5)
             var out = "", tries = 0
             repeat {
@@ -197,10 +181,14 @@ final class Hands {
     /// The person has just called Kairo. If a browser is in front, ask it now to start describing its page:
     /// that takes it seconds, and this way it is ready by the time they have finished speaking.
     @MainActor func prepare() {
-        guard Self.allowed, let a = Self.target, !a.isTerminated, (a.bundleIdentifier ?? "").has(Self.browsers) else { return }; let p = a.processIdentifier
-        q.async { [self] in
-            if opened[p] == nil { let top = app(a); AXUIElementSetAttributeValue(top, "AXManualAccessibility" as CFString, kCFBooleanTrue); AXUIElementSetAttributeValue(top, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue); opened[p] = top; since[p] = Date() }
-            used[p] = Date()
+        guard Self.allowed, let target = Self.target, !target.isTerminated,
+              (target.bundleIdentifier ?? "").has(Self.browsers) else { return }
+        let pid = target.processIdentifier, launched = target.launchDate
+        q.async { [sessions] in
+            // Do not keep a terminated browser alive or prepare a recycled process ID.
+            guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+                  app.launchDate == launched, (app.bundleIdentifier ?? "").has(Self.browsers) else { return }
+            sessions.enable(pid, launched: launched, web: true)
         }
     }
     /// Could the last look read what the window shows, or only its frame?
@@ -212,38 +200,12 @@ final class Hands {
         for t in 0..<max(1, tries) {
             if t > 0 { try? await Task.sleep(nanoseconds: 500_000_000) }
             listing = try await look(a, limit: 5000, patient: t == 0)
-            let r: (Item?, [String]) = try await work { [self] in let (i, more) = Self.pick(want, among: items.map { ($0.name, $0.editable, $0.secret, $0.search) }, field: field, row: row, exact: exact); return (i.map { items[$0] }, more) }
+            let r: (Item?, [String]) = try await work { [self] in let (i, more) = TargetPolicy.pick(want, among: items.map { ($0.name, $0.editable, $0.secret, $0.search) }, field: field, row: row, exact: exact); return (i.map { items[$0] }, more) }
             if let i = r.0 { return i }
             if r.1.count > 1 { throw Fail("More than one thing fits “\(want.clipped(40))”: \(r.1.prefix(5).map { "“\($0.clipped(50))”" }.joined(separator: ", ")). If the person's words do not settle which, ask them. Otherwise give its full name or its item number.\n\n\(listing)") }
         }
         throw Fail("Nothing in the window is called “\(want.clipped(40))”. This is what is there:\n\(listing)")
     }
-    /// Which of these is meant by a name: the place in the list, or the names that fit equally well.
-    static func pick(_ want: String, among all: [(name: String, editable: Bool, secret: Bool, search: Bool)], field: Bool, row: Bool, exact: Bool = false) -> (Int?, [String]) {
-        func norm(_ s: String) -> String { s.lowercased().swap("[^\\p{L}\\p{N}]+", " ").trimmed }
-        func head(_ s: String) -> String { norm(String(s.split(separator: ",").first ?? "")) } // a chat row reads "Name, last message, time"
-        let w = norm(want); guard !w.isEmpty else { return (nil, []) }
-        let pool = all.indices.filter { !all[$0].secret && (!field || all[$0].editable) && (!row || !all[$0].editable) }
-        if field {
-            if w.has("^(?:search|find|khoj|dhoo?ndh?)"), let i = pool.first(where: { all[$0].search }) { return (i, []) }
-            if w.has("^(?:message|msg|reply|chat|text|compose|sandesh)") { let boxes = pool.filter { !all[$0].search }; if let i = boxes.last(where: { norm(all[$0].name).has("message|type|reply|write|compose|comment|text|sandesh") }) ?? boxes.last { return (i, []) } }
-            if w.has("^(?:address|url|link)"), let i = pool.first(where: { norm(all[$0].name).has("address|url|search or type|location") }) { return (i, []) }
-        }
-        var fits: [(Int, Int)] = []
-        for i in pool {
-            let n = norm(all[i].name), h = head(all[i].name); guard !n.isEmpty else { continue }
-            var score = 0
-            if n == w || h == w { score = 100 } else if h.hasPrefix(w + " ") || n.hasPrefix(w + " ") { score = 85 } else if (" " + n + " ").contains(" " + w + " ") { score = 70 }
-            else if w.split(separator: " ").allSatisfy({ (" " + n + " ").contains(" \($0) ") }) { score = 55 }
-            else if w.count >= 5, !w.contains(" "), n.split(separator: " ").contains(where: { abs($0.count - w.count) <= 1 && Speech.far(String($0), w) <= 1 }) { score = 40 }
-            if score >= (exact ? 85 : 1) { fits.append((score, i)) } // `exact`: it is, or begins with, the name; not merely something that mentions it
-        }
-        guard let top = fits.map(\.0).max() else { return (nil, []) }
-        let best = fits.filter { $0.0 == top }.map(\.1); var heads: [String] = []; for i in best where !heads.contains(head(all[i].name)) { heads.append(head(all[i].name)) }
-        if top < 100, heads.count > 1 { var names: [String] = []; for i in best { let n = String(all[i].name.split(separator: ",").first ?? "").trimmed; if !names.contains(n) { names.append(n) } }; return (nil, names) }
-        return (best.first, [])
-    }
-
     /// What a thing that can be pressed is called: its own name, or the words on it.
     private static func label(_ e: AXUIElement, _ n: Node) -> String {
         if let own = [n.title, n.about, n.hint, n.help].first(where: { !$0.isEmpty }) { return own }; if fields.contains(n.role) { return "" }

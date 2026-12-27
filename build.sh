@@ -60,6 +60,7 @@ if [[ $MODE == install && ( -e /Applications/Kairo.app || -L /Applications/Kairo
 fi
 [[ $MODE == install ]] && pgrep -fq '^/Applications/Kairo.app/' && { echo "Quit Kairo first, then run this again."; exit 1; }
 [[ $MODE == probe ]] && { OUT=build/probe; FLAGS=(${OPT:--Onone} -D PROBE) }
+if [[ ${KAIRO_STRICT_BUILD:-0} == 1 ]]; then FLAGS+=(-warnings-as-errors); fi
 APP=$OUT/Kairo.app; C=$APP/Contents
 rm -rf "$APP"; mkdir -p $C/{MacOS,Frameworks,Resources/models}
 swiftc $FLAGS -swift-version 5 -target arm64-apple-macosx26.0 -module-name Kairo -import-objc-header Sources/Bridging.h \

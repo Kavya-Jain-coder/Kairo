@@ -2,11 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/tests
+if [[ $(uname -s) == Darwin ]]; then export MACOSX_DEPLOYMENT_TARGET=26.0; fi
 bash -n Benchmarks/run.sh
 bash -n Benchmarks/profile.sh
 swiftc -frontend -parse Benchmarks/*.swift
+swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -typecheck Sources/{RecognitionTurn,VoiceGeneration,SingleUse}.swift
 swiftc -frontend -parse Sources/*.swift
 swiftc -frontend -parse -D PROBE Sources/*.swift
-swiftc -swift-version 5 Sources/{ActionScope,AutoRoute,LocalChat,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/main.swift -o build/tests/core
+swiftc -swift-version 5 Sources/{RecognitionTurn,VoiceGeneration,SingleUse,TargetPolicy,ActivityLabel,ActionScope,AutoRoute,LocalChat,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/main.swift -o build/tests/core
 ./build/tests/core
-for file in UI/{app,core,doc}.js; do node --check "$file"; done
+if [[ ${1:-} != --swift-only ]]; then
+  for file in UI/{app,core,doc}.js; do node --check "$file"; done
+fi

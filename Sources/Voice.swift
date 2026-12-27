@@ -28,6 +28,7 @@ final class Voice {
     enum Chime { case listen, heard, done, alarm, fail }
 
     var onChunk: @MainActor (String, Double) -> Void = { _, _ in }, onQuiet: @MainActor () -> Void = {}, onLevel: @MainActor (Float, [Float]) -> Void = { _, _ in }
+    var onOutputFailure: @MainActor () -> Void = {}
     var persona = "george", speed = 1.0, name = "", sound = "", hindi = false // Hindi replies use a voice that was trained on Hindi
 
     private struct Clip { let text: String, samples: [Float] }
@@ -35,7 +36,8 @@ final class Voice {
     private let work = DispatchQueue(label: "kairo.voice", qos: .userInitiated), format = AVAudioFormat(standardFormatWithSampleRate: Voice.rate, channels: 1)!
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode(), fx = AVAudioPlayerNode(), bands = Bands(rate: Voice.rate)
     private var tts: OpaquePointer?, tried = false                       // on `work`
-    private var chunker = Chunker(), open = false, making = 0, letters = 0, take = 0  // a new `take` cancels everything before it
+    private var chunker = Chunker(), open = false, making = 0, letters = 0
+    private var generation = VoiceGeneration()
     private var clips: [Clip] = [], began = Date(), meter: Timer?, rest: DispatchWorkItem?, unload: DispatchWorkItem?, wired = false
 
     var sounding: Bool { !clips.isEmpty }
@@ -53,35 +55,57 @@ final class Voice {
     func say(_ text: String) { begin(); feed(text); flush() }
 
     func stop() {
-        take += 1; chunker = Chunker(); open = false; making = 0; letters = 0; let was = sounding; clips = []; meter?.invalidate(); meter = nil
+        generation.stop(); chunker = Chunker(); open = false; making = 0; letters = 0; let was = sounding; clips = []; meter?.invalidate(); meter = nil
         if was { player.volume = 0; player.stop(); player.volume = 1; onMain { self.onLevel(0, [Float](repeating: 0, count: 32)) } }
         doze()
     }
 
     private func make(_ text: String) {
-        making += 1; letters += text.count; if text.has("\\p{Devanagari}", []) { hindi = true }; let t = take, who = Self.all.first { $0.id == persona } ?? Self.all[0], sid = hindi ? who.hindi : who.sid, sp = Float(speed), line = Speech.speakable(text, name: name, sound: sound)
+        making += 1; letters += text.count; if text.has("\\p{Devanagari}", []) { hindi = true }; let t = generation.reply, who = Self.all.first { $0.id == persona } ?? Self.all[0], sid = hindi ? who.hindi : who.sid, sp = Float(speed), line = Speech.speakable(text, name: name, sound: sound)
         work.async { [weak self] in
-            guard let self, DispatchQueue.main.sync(execute: { self.take == t }) else { return }
+            guard let self, DispatchQueue.main.sync(execute: { self.generation.reply == t }) else { return }
             let s = line.has("[\\p{L}\\p{N}]") ? self.synth(line, sid, sp) : [Float](repeating: 0, count: 2400)
-            DispatchQueue.main.async { guard self.take == t else { return }; self.making -= 1; self.letters -= text.count; self.play(Clip(text: text, samples: s)) }
+            DispatchQueue.main.async { guard self.generation.reply == t else { return }; self.making -= 1; self.letters -= text.count; self.play(Clip(text: text, samples: s)) }
         }
     }
 
     private func play(_ c: Clip) {
-        guard wake() else { clips = []; onMain { self.onChunk(c.text, 0.1); self.settle() }; return }
+        guard wake() else { outputFailed(); return }
         clips.append(c); schedule(c); if clips.count == 1 { start(c) }
         if !player.isPlaying { player.play() }
     }
+    private func outputFailed() {
+        generation.changeOutput()
+        clips.removeAll()
+        if generation.shouldReportFailure() {
+            let id = generation.reply
+            onMain { if self.generation.reply == id { self.onOutputFailure() } }
+        }
+        settle()
+    }
+
+    private func resumeAfterOutputChange() {
+        guard sounding else { return }
+        generation.changeOutput()
+        player.stop()
+        guard wake() else { outputFailed(); return }
+        for clip in clips { schedule(clip) }
+        began = Date()
+        player.play()
+    }
+
     private func schedule(_ c: Clip) {
-        let t = take, b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(c.samples.count))!; b.frameLength = b.frameCapacity
+        let t = generation.output, b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(c.samples.count))!; b.frameLength = b.frameCapacity
         c.samples.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress!, count: c.samples.count) }
         player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in DispatchQueue.main.async {
-            guard let self, self.take == t, !self.clips.isEmpty else { return }
+            guard let self, self.generation.output == t, !self.clips.isEmpty else { return }
             self.clips.removeFirst(); if let n = self.clips.first { self.start(n) } else { self.settle() }
         } }
     }
     private func start(_ c: Clip) {
-        began = Date(); let d = Double(c.samples.count) / Self.rate; onMain { self.onChunk(c.text, d) }
+        began = Date()
+        let id = generation.reply, duration = Double(c.samples.count) / Self.rate
+        onMain { if self.generation.reply == id { self.onChunk(c.text, duration) } }
         if meter == nil { let m = Timer(timeInterval: 1 / 30, repeats: true) { [weak self] _ in self?.measure() }; RunLoop.main.add(m, forMode: .common); meter = m }
     }
     private func measure() {
@@ -89,7 +113,13 @@ final class Voice {
     }
     private func settle() {
         guard clips.isEmpty else { return }; meter?.invalidate(); meter = nil; guard !open, making == 0 else { return }
-        onMain { self.onLevel(0, [Float](repeating: 0, count: 32)); self.onQuiet() }; doze()
+        let id = generation.reply
+        onMain {
+            guard self.generation.reply == id, !self.active else { return }
+            self.onLevel(0, [Float](repeating: 0, count: 32))
+            self.onQuiet()
+        }
+        doze()
     }
 
     // MARK: Sound output
@@ -102,7 +132,8 @@ final class Voice {
             if ProcessInfo.processInfo.environment["KAIRO_LOUD"] == nil { engine.mainMixerNode.outputVolume = 0 }
             #endif
             NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in // headphones came or went
-                guard let self, self.sounding else { return }; self.take += 1; self.player.stop(); let left = self.clips; self.clips = []; if self.wake() { for c in left { self.play(c) } } }
+                self?.resumeAfterOutputChange()
+            }
         }
         if !engine.isRunning { engine.prepare(); do { try engine.start() } catch { return false } }
         return true

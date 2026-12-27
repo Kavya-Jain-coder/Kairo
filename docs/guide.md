@@ -119,7 +119,7 @@ From the repository root, run `./build.sh` to build and verify `build/Kairo.app`
 
 **Signing.** By default, a rebuild can require new macOS permission grants. The optional `./build.sh key` creates a local signing identity in `signing/` for future builds. Software running as your user could use that identity to sign a look-alike app. Keep this folder private. The first install with a new key still resets permissions.
 
-**Tests.** With Swift 6.2 or newer and Node.js installed, run `./Tests/run.sh`. It parses the regular and probe builds, runs offline Swift checks and checks the JavaScript syntax. For the interface suite, use Python 3.12 and Chromium in a virtual environment outside the repository.
+**Tests.** With Swift 6.2 or newer and Node.js installed, run `./Tests/run.sh`. It parses the regular and probe builds, runs offline Swift checks and checks the JavaScript syntax. Use `./Tests/run.sh --swift-only` if Node.js is unavailable. For the interface suite, use Python 3.12 and Chromium in a virtual environment outside the repository.
 
 ```bash
 python3 -m venv "$HOME/.venvs/kairo-tests" &&
@@ -131,13 +131,26 @@ python Tests/ui.py
 
 [GitHub Actions](../.github/workflows/check.yml) also builds the app and probe on macOS. For a live check, run the study routine, stop it and verify pending steps don't start. Use a test conversation with a consenting contact to check that declining a send leaves the draft intact. Verify that locking the screen ends a pending approval.
 
+### Stability checks on a Mac
+
+CI runs both native builds with Swift warnings treated as errors. To reproduce those builds locally, use `KAIRO_STRICT_BUILD=1 ./build.sh` and `KAIRO_STRICT_BUILD=1 ./build.sh probe`. Neither command replaces the installed app.
+
+1. With **Speak Answers** enabled, ask “Kairo, what is the time right now?” and “Samay batao”. Each should use the Mac clock.
+2. Stop a question before the transcript settles. Immediately ask for the time. Check that the abandoned question does not come back or replace the time.
+3. Switch from headphones to speakers while a long answer plays. The current sentence can restart. The remaining sentences should play, and the microphone should only resume if follow-ups are enabled. If the audio engine fails to start, look for an output warning in the activity feed.
+4. Disconnect the active microphone while listening. Reconnect it, then try push-to-talk. Check that a late result from the previous input does not submit a command.
+
 ### Project layout
 
 | Area | Main files |
 | --- | --- |
 | Request routing and local chat | [Kairo.swift](../Sources/Kairo.swift), [AutoRoute.swift](../Sources/AutoRoute.swift), [LocalChat.swift](../Sources/LocalChat.swift) |
 | Speech, language and commands | [Mic.swift](../Sources/Mic.swift), [Ears.swift](../Sources/Ears.swift), [Voice.swift](../Sources/Voice.swift), [Text.swift](../Sources/Text.swift), [Commands.swift](../Sources/Commands.swift) |
-| Routines, tools and app control | [Routine.swift](../Sources/Routine.swift), [MacTools.swift](../Sources/MacTools.swift), [Hands.swift](../Sources/Hands.swift), [AppTools.swift](../Sources/AppTools.swift), [ActionScope.swift](../Sources/ActionScope.swift) |
+| Recognition and playback state | [RecognitionTurn.swift](../Sources/RecognitionTurn.swift), [VoiceGeneration.swift](../Sources/VoiceGeneration.swift), [SingleUse.swift](../Sources/SingleUse.swift) |
+| Routines and settings | [Routine.swift](../Sources/Routine.swift), [KairoRoutines.swift](../Sources/KairoRoutines.swift), [KairoSettings.swift](../Sources/KairoSettings.swift) |
+| Tool registration and permissions | [MacTools.swift](../Sources/MacTools.swift), [ActionScope.swift](../Sources/ActionScope.swift), [ActivityLabel.swift](../Sources/ActivityLabel.swift) |
+| App control | [Hands.swift](../Sources/Hands.swift), [TargetPolicy.swift](../Sources/TargetPolicy.swift), [AccessibilitySessions.swift](../Sources/AccessibilitySessions.swift), [AppTools.swift](../Sources/AppTools.swift) |
+| Built-in tools | [LaunchTools.swift](../Sources/LaunchTools.swift), [InformationTools.swift](../Sources/InformationTools.swift), [FileTools.swift](../Sources/FileTools.swift), [SystemTools.swift](../Sources/SystemTools.swift) |
 | Models and credentials | [Service.swift](../Sources/Service.swift), [BrainPanel.swift](../Sources/BrainPanel.swift), [Keys.swift](../Sources/Keys.swift), [Endpoint.swift](../Sources/Endpoint.swift), [Remote.swift](../Sources/Remote.swift) |
 | Claude Code, web tools and instructions | [Brain.swift](../Sources/Brain.swift), [MCP.swift](../Sources/MCP.swift), [WebTools.swift](../Sources/WebTools.swift), [Prompt.swift](../Sources/Prompt.swift) |
 | Windows and interface | [App.swift](../Sources/App.swift), [Widget.swift](../Sources/Widget.swift), [UI](../UI) |

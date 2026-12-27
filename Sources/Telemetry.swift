@@ -2,8 +2,8 @@ import Foundation
 import IOKit.ps
 
 /// Live readings of this Mac. Rates are measured between two calls to `sample()`.
-final class Telemetry {
-    struct Reading { var cpu = 0.0, mem = 0.0, memUsed = 0.0, memTotal = 0.0, swap = 0.0, battery: Int?, charging = false, minutesLeft: Int?, down = 0.0, up = 0.0, diskFree = 0.0, diskTotal = 0.0, uptime = "" }
+actor Telemetry {
+    struct Reading: Sendable { var cpu = 0.0, mem = 0.0, memUsed = 0.0, memTotal = 0.0, swap = 0.0, battery: Int?, charging = false, minutesLeft: Int?, down = 0.0, up = 0.0, diskFree = 0.0, diskTotal = 0.0, uptime = "" }
     private var ticks: (busy: UInt64, all: UInt64)?, net: [String: (UInt32, UInt32)] = [:], at = Date.distantPast
     private let host = mach_host_self()
 

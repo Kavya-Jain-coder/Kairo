@@ -3,13 +3,17 @@ import Speech
 
 /// Microphone, voice detection and turn-taking. Audio never leaves this Mac and is never stored;
 /// only the finished sentence is passed on. The microphone is off unless Kairo is listening or the wake word is on.
-final class Ears {
-    var onPartial: @MainActor (String) -> Void = { _ in }, onFinal: @MainActor (String) -> Void = { _ in }, onWake: @MainActor (_ alone: Bool) -> Void = { _ in }
-    var onLevel: @MainActor (Float, [Float]) -> Void = { _, _ in }, onTrouble: @MainActor (String) -> Void = { _ in }
+/// The serial queue owns all capture state, including the opaque VAD and audio unit.
+/// Public operations enqueue work. Only main-actor callbacks cross the boundary.
+/// The compiler cannot infer confinement to this private DispatchQueue.
+final class Ears: @unchecked Sendable {
+    @MainActor var onPartial: @MainActor (String) -> Void = { _ in }, onFinal: @MainActor (String) -> Void = { _ in }, onWake: @MainActor (_ alone: Bool) -> Void = { _ in }
+    @MainActor var onLevel: @MainActor (Float, [Float]) -> Void = { _, _ in }, onTrouble: @MainActor (String) -> Void = { _ in }
 
     private enum Mode { case off, wake, command, closing }
     private let q = DispatchQueue(label: "kairo.ears", qos: .userInteractive), bands = Bands(rate: 16000)
-    private var mode = Mode.off, mic: Mic?, arrived = Date.distantPast, misses = 0, told = false, again: DispatchWorkItem?, guardian: DispatchSourceTimer?, seer: NSObjectProtocol?, vad: OpaquePointer?, session: Hearing?, epoch = 0
+    private var mode = Mode.off, mic: Mic?, arrived = Date.distantPast, misses = 0, told = false, again: DispatchWorkItem?, guardian: DispatchSourceTimer?, seer: NSObjectProtocol?, vad: OpaquePointer?, session: Hearing?
+    private var turn = RecognitionTurn()
     private var ring: [Float] = [], queue: [Float] = [], clock = 0.0, lastVoice = 0.0, began = 0.0, patience = 8.0
     private var deaf = 0.0, loose = false, speech = false, voiced = false, heard = false, woke = false, text = "", hints: [String] = ["Kairo"]
     private var kit: (Locale, AVAudioFormat)?, preparing = false, judged = ("", 1.0)
@@ -39,14 +43,22 @@ final class Ears {
 
     // MARK: Turn-taking (all on `q`)
 
-    private func drop() { epoch += 1; session?.cancel(); session = nil; text = ""; heard = false; voiced = false; woke = false; if let vad { SherpaOnnxVoiceActivityDetectorReset(vad) }; speech = false; queue = [] }
+    private func drop() {
+        dispatchPrecondition(condition: .onQueue(q))
+        turn.invalidate(); session?.cancel(); session = nil; text = ""; heard = false; voiced = false; woke = false; if let vad { SherpaOnnxVoiceActivityDetectorReset(vad) }; speech = false; queue = [] }
 
     private func command(_ p: Double, woke w: Bool) {
         drop(); patience = p; loose = false; woke = w; mode = .command; misses = 0; began = clock; lastVoice = clock; openMic(); if mode == .command { hear() }
     }
     private func hear() {
         guard let (locale, format) = kit else { return prepare() }
-        let e = epoch; session = Hearing(locale, format, hints: hints) { [weak self] t in self?.q.async { if let self, self.epoch == e { self.got(t) } } }
+        let id = turn.start()
+        session = Hearing(locale, format, hints: hints) { [weak self] text in
+            self?.q.async { [weak self] in
+                guard let self, self.turn.acceptsPartial(id) else { return }
+                self.got(text)
+            }
+        }
     }
     /// Find the recogniser for this Mac's language, fetching Apple's model once if it is missing.
     private func prepare() {
@@ -85,6 +97,7 @@ final class Ears {
     }
 
     private func take(_ s: [Float]) {
+        dispatchPrecondition(condition: .onQueue(q))
         guard mode != .off else { return }
         clock += Double(s.count) / 16000; ring.append(contentsOf: s); if ring.count > 9600 { ring.removeFirst(ring.count - 9600) }
         if mode == .command, clock < deaf { lastVoice = clock; return }
@@ -107,33 +120,47 @@ final class Ears {
                 } else { conclude() }
             } else if !heard, clock - began > patience { text.trimmed.contains(" ") && patience < 9 && !loose ? conclude() : deliver("") } else if clock - began > 90 { conclude() }
         case .wake:
-            if let session { session.feed(s); if quiet > 0.7 || clock - began > 25 { check(session) } }
+            if let session { session.feed(s); if quiet > 0.7 || clock - began > 25 { conclude() } }
             else if speech { began = clock; hear(); session?.feed(ring) }
         default: break
         }
     }
 
-    /// The sentence is over. Its settled text beats the early guesses, so look once more before letting go.
-    private func check(_ s: Hearing) {
-        session = nil; mode = .closing; let e = epoch
-        Task { let t = await s.finish(); self.q.async {
-            guard self.epoch == e, self.mode == .closing else { return }
-            #if PROBE
-            if ProcessInfo.processInfo.environment["KAIRO_FAKE_MIC"] != nil { onMain { Probe.say("[test clip read as “\(t)”]") } }
-            #endif
-            switch self.call(in: t) {
-            case .clear: self.woke = true; onMain { self.onWake(false) }; self.deliver(t)
-            case .over: self.interrupted()
-            case .none: self.drop(); self.mode = .wake }
-        } }
-    }
     /// How long a silence ends the sentence: wait longer when more is plainly coming.
     private func pause() -> Double { if judged.0 != text { judged = (text, Speech.trailsOff(text) ? 1.8 : 1.0) }; return judged.1 }
+    /// Wake detection and spoken commands must both wait for the final recognition result.
     private func conclude() {
-        guard let s = session else { return deliver("") }; session = nil
-        // Wait for the final transcript, including trailing corrections and negation.
-        mode = .closing; let e = epoch
-        Task { let t = await s.finish(); self.q.async { if self.epoch == e { self.deliver(t) } } }
+        dispatchPrecondition(condition: .onQueue(q))
+        let checkingWake = mode == .wake
+        guard let recognition = session, let id = turn.finish() else {
+            if !checkingWake { deliver("") }
+            return
+        }
+        session = nil
+        mode = .closing
+        Task { [weak self] in
+            let text = await recognition.finish()
+            self?.q.async { [weak self] in
+                guard let self, self.mode == .closing, self.turn.consume(id) else { return }
+                if checkingWake { self.finishWake(text) } else { self.deliver(text) }
+            }
+        }
+    }
+
+    private func finishWake(_ text: String) {
+        #if PROBE
+        if ProcessInfo.processInfo.environment["KAIRO_FAKE_MIC"] != nil {
+            onMain { Probe.say("[test clip read as “\(text)”]") }
+        }
+        #endif
+        switch call(in: text) {
+        case .clear:
+            woke = true
+            onMain { self.onWake(false) }
+            deliver(text)
+        case .over: interrupted()
+        case .none: drop(); mode = .wake
+        }
     }
     private func deliver(_ t: String) {
         let s = Speech.spokenInput(t)
@@ -179,7 +206,7 @@ final class Ears {
     /// Headphones, docks and displays bring microphones and take them away.
     private func follow() {
         guard seer == nil else { return }; _ = Mic.watch
-        seer = NotificationCenter.default.addObserver(forName: Mic.changed, object: nil, queue: nil) { [weak self] _ in self?.q.asyncAfter(deadline: .now() + 0.4) { self?.change() } }
+        seer = NotificationCenter.default.addObserver(forName: Mic.changed, object: nil, queue: nil) { [weak self] _ in self?.q.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.change() } }
     }
     private func change() { if let m = mic, let b = Mic.best(), b != m.device { closeMic(); openMic() } }
     private func closeMic() {

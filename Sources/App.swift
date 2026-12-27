@@ -23,7 +23,7 @@ final class Strip: NSView {
     private var stopKey: EventHotKeyRef?
     private var roomy: NSWindow!, small: NSPanel!, box: NSView!, strip: Strip!, item: NSStatusItem!, key: EventHotKeyRef?, tick: Timer?
     private var visiting = false, wasOpen = false // up as a small panel over another app, and whether the full window was open before
-    private let tele = Telemetry(), teleQ = DispatchQueue(label: "kairo.telemetry", qos: .utility)
+    private let tele = Telemetry()
     private var pocket: Bool { get { UserDefaults.standard.bool(forKey: "pocket") } set { UserDefaults.standard.set(newValue, forKey: "pocket") } }
 
     func applicationDidFinishLaunching(_ n: Notification) {
@@ -124,8 +124,11 @@ final class Strip: NSView {
         measure(); let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.measure() } }; t.tolerance = 0.3; RunLoop.main.add(t, forMode: .common); tick = t
     }
     private func measure() {
-        teleQ.async { [tele] in let r = tele.sample(); onMain { [weak self] in
-            self?.bridge.on(["t": "tele", "cpu": r.cpu, "mem": r.mem, "pwr": Double(r.battery ?? 100) / 100, "charging": r.charging, "rows": [["Net in", Telemetry.rate(r.down)], ["Net out", Telemetry.rate(r.up)], ["Disk free", "\(Int(r.diskFree)) GB"], ["Uptime", r.uptime]]]) } }
+        Task(priority: .utility) { [weak self, tele] in
+            let r = await tele.sample()
+            guard let self, self.seen else { return }
+            self.bridge.on(["t": "tele", "cpu": r.cpu, "mem": r.mem, "pwr": Double(r.battery ?? 100) / 100, "charging": r.charging, "rows": [["Net in", Telemetry.rate(r.down)], ["Net out", Telemetry.rate(r.up)], ["Disk free", "\(Int(r.diskFree)) GB"], ["Uptime", r.uptime]]])
+        }
     }
 
     // MARK: From the HUD

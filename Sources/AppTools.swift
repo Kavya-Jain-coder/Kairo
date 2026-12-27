@@ -46,7 +46,7 @@ extension MacTools {
             if label.trimmed.has("^(send|send message|send mail|send email|भेजें)$") || ActionScope.current?.sendStarted == true {
                 throw Fail("Use the send tool for a draft. Never retry a send that was already attempted.")
             }
-            switch Hands.gate(press: label) {
+            switch TargetPolicy.gate(press: label) {
             case .go: return
             case .never: throw Fail("“\(label.clipped(60))” is about paying. That step is always the person's own: tell them it is ready for them to press.")
             case .ask:

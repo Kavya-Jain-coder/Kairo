@@ -55,7 +55,16 @@ final class Mic {
         for s in [kAudioHardwarePropertyDefaultInputDevice, kAudioHardwarePropertyDevices] { var a = at(s); AudioObjectAddPropertyListener(AudioObjectID(kAudioObjectSystemObject), &a, { _, _, _, _ in NotificationCenter.default.post(name: Mic.changed, object: nil); return noErr }, nil) }
     }()
     private static func at(_ s: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress { AudioObjectPropertyAddress(mSelector: s, mScope: scope, mElement: kAudioObjectPropertyElementMain) }
-    private static func get<T>(_ o: AudioObjectID, _ s: AudioObjectPropertySelector, _ zero: T) -> T? { var a = at(s), n = UInt32(MemoryLayout<T>.size), v = zero; return AudioObjectGetPropertyData(o, &a, 0, nil, &n, &v) == noErr ? v : nil }
+    /// Core Audio writes raw bytes. Only accept fixed-size, reference-free scalars.
+    private static func get<T: BitwiseCopyable>(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector, _ zero: T) -> T? {
+        var address = at(selector), size = UInt32(MemoryLayout<T>.size), value = zero
+        let status = withUnsafeMutableBytes(of: &value) { bytes -> OSStatus in
+            guard let base = bytes.baseAddress else { return kAudioHardwareBadPropertySizeError }
+            return AudioObjectGetPropertyData(device, &address, 0, nil, &size, base)
+        }
+        guard status == noErr, Int(size) == MemoryLayout<T>.size else { return nil }
+        return value
+    }
     static func kind(_ d: AudioDeviceID) -> UInt32 { get(d, kAudioDevicePropertyTransportType, UInt32(0)) ?? 0 }
     static func rate(_ d: AudioDeviceID) -> Double { get(d, kAudioDevicePropertyNominalSampleRate, Double(0)) ?? 0 }
     private static func hears(_ d: AudioDeviceID) -> Bool { var a = at(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput), n = UInt32(0); return AudioObjectGetPropertyDataSize(d, &a, 0, nil, &n) == noErr && n > 0 && get(d, kAudioDevicePropertyDeviceIsAlive, UInt32(0)) == 1 }
@@ -65,7 +74,19 @@ final class Mic {
     static func best() -> AudioDeviceID? {
         let sys = AudioObjectID(kAudioObjectSystemObject), now = get(sys, kAudioHardwarePropertyDefaultInputDevice, AudioDeviceID(0)).flatMap { $0 == 0 ? nil : $0 }
         if let now, hears(now), ![kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(kind(now)) { return now }
-        var a = at(kAudioHardwarePropertyDevices), n = UInt32(0); AudioObjectGetPropertyDataSize(sys, &a, 0, nil, &n); var all = [AudioDeviceID](repeating: 0, count: Int(n) / 4); AudioObjectGetPropertyData(sys, &a, 0, nil, &n, &all)
+        var a = at(kAudioHardwarePropertyDevices), n: UInt32 = 0
+        let stride = MemoryLayout<AudioDeviceID>.stride
+        guard AudioObjectGetPropertyDataSize(sys, &a, 0, nil, &n) == noErr,
+              n > 0, Int(n).isMultiple(of: stride) else { return now.flatMap { hears($0) ? $0 : nil } }
+        var devices = [AudioDeviceID](repeating: 0, count: Int(n) / stride)
+        let status = devices.withUnsafeMutableBytes { bytes -> OSStatus in
+            guard let base = bytes.baseAddress else { return kAudioHardwareBadPropertySizeError }
+            return AudioObjectGetPropertyData(sys, &a, 0, nil, &n, base)
+        }
+        guard status == noErr, Int(n).isMultiple(of: stride), Int(n) / stride <= devices.count else {
+            return now.flatMap { hears($0) ? $0 : nil }
+        }
+        let all = devices.prefix(Int(n) / stride)
         if !shut, let own = all.first(where: { kind($0) == kAudioDeviceTransportTypeBuiltIn && hears($0) }) { return own }
         return now.flatMap { hears($0) ? $0 : nil } ?? all.first(where: hears)
     }

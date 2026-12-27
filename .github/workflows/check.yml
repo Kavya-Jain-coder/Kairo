@@ -13,7 +13,9 @@ jobs:
         run: ./Tests/run.sh
       - name: Check multilingual commands and compile the audio benchmark
         run: ./Benchmarks/run.sh text
-      - name: Compile and verify the application and probe
+      - name: Compile and verify both builds with Swift warnings treated as errors
+        env:
+          KAIRO_STRICT_BUILD: "1"
         run: |
           ./build.sh
           ./build.sh probe

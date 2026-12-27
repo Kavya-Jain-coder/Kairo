@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 #if canImport(CoreGraphics)
 import CoreGraphics
 #endif
@@ -353,4 +354,74 @@ for end in ["", "stop listening", "Kairo, stop", "bas", "thank you", "that's all
 check(window.next("Tuesday", now: 155, answeringQuestion: true, explicit: false) == .submit, "answer a question")
 check(window.next("Study time", now: 155, answeringQuestion: false, explicit: true) == .submit, "explicit request")
 check(Speech.consent("continue") == nil && Speech.consent("dusra wala") == nil, "follow-ups are not permission")
+
+// A cancelled recognizer can finish after the next command has already started.
+var recognition = RecognitionTurn()
+check(recognition.finish() == nil, "cannot finish before listening")
+let firstTake = recognition.start()
+check(recognition.acceptsPartial(firstTake), "current partial is visible")
+check(recognition.finish() == firstTake, "finalize the current recording")
+check(!recognition.acceptsPartial(firstTake), "ignore late partials during finalization")
+check(recognition.finish() == nil, "do not close the same stream twice")
+recognition.invalidate()
+check(!recognition.consume(firstTake), "a stop discards a pending result")
+let secondTake = recognition.start()
+check(!recognition.acceptsPartial(firstTake), "do not display a prior command")
+check(recognition.finish() == secondTake, "next command can finish")
+check(!recognition.consume(firstTake), "an old final cannot interrupt a newer one")
+check(recognition.consume(secondTake), "accept current final once")
+check(!recognition.consume(secondTake), "no duplicate delivery")
+let abandoned = recognition.start()
+let replacement = recognition.start()
+check(!recognition.acceptsPartial(abandoned) && recognition.acceptsPartial(replacement), "replacement invalidates previous audio")
+
+// A device change must not strand synthesis or complete the wrong reply.
+var generation = VoiceGeneration()
+let initialOutput = generation.output, initialReply = generation.reply
+generation.changeOutput()
+check(generation.output != initialOutput, "ignore old player completion")
+check(generation.reply == initialReply, "headphone changes preserve pending synthesis")
+check(generation.shouldReportFailure(), "display a playback failure")
+check(!generation.shouldReportFailure(), "avoid one warning per sentence")
+let newOutput = generation.output
+generation.stop()
+check(generation.output != newOutput && generation.reply != initialReply, "stop invalidates pending audio")
+check(generation.shouldReportFailure(), "a new reply can report a new problem")
+
+// A converter may request its input more than once.
+let clip = SingleUse([Float](repeating: 0.25, count: 512))
+check(clip.take()?.count == 512, "first read transfers all samples")
+check(clip.take() == nil, "second read reaches end of stream")
+let contestedClip = SingleUse(42)
+let consumers = Mutex<Int>(0)
+DispatchQueue.concurrentPerform(iterations: 64) { _ in
+    if contestedClip.take() == 42 { consumers.withLock { $0 += 1 } }
+}
+check(consumers.withLock { $0 } == 1, "only one concurrent reader receives the buffer")
+
+let targets = [
+    (name: "Password", editable: true, secret: true, search: false),
+    (name: "Search", editable: true, secret: false, search: true),
+    (name: "Send report", editable: false, secret: false, search: false),
+    (name: "Send photo", editable: false, secret: false, search: false),
+    (name: "Message", editable: true, secret: false, search: false)
+]
+func matchTarget(_ name: String, field: Bool = false, row: Bool = false, exact: Bool = false) -> (Int?, [String]) {
+    TargetPolicy.pick(name, among: targets, field: field, row: row, exact: exact)
+}
+check(matchTarget("Password").0 == nil, "never offer password fields")
+check(matchTarget("search", field: true).0 == 1, "search input")
+check(matchTarget("message", field: true).0 == 4, "message input")
+check(matchTarget("send").0 == nil && matchTarget("send").1.count == 2, "ambiguous button needs clarification")
+check(matchTarget("Send report", row: true, exact: true).0 == 2, "exact visible target")
+check(matchTarget("report", exact: true).0 == nil, "a mention is not an exact target")
+check(matchTarget("Message", row: true).0 == nil, "do not click a text field as a row")
+check(TargetPolicy.gate(press: "Pay now") == .never("Pay now"), "payment blocked")
+check(TargetPolicy.gate(press: "Send") == .ask("Send"), "send requires approval")
+check(TargetPolicy.gate(press: "Delete") == .ask("Delete"), "delete requires approval")
+check(TargetPolicy.gate(press: "Search") == .go, "search stays available")
+let activity = Label("mcp__mac__read_file", ["path": "/Users/example/report.txt"])
+check(activity.what == "report.txt", "activity uses only the last path component")
+check(Label("send", ["to": "Demo"]).done == "Send attempted", "activity cannot claim verified delivery")
+
 print("Passed \(checks) checks")
