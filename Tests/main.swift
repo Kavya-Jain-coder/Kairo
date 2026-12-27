@@ -39,6 +39,17 @@ check(Speech.quick("काइरो, क्रोम खोलो।") == .open(
 check(Speech.quick("Chrome खोलो") == .open("Chrome"), "mixed-script command")
 check(Speech.quick("कृपया नया टैब") == .keys("newtab"), "polite Hindi shortcut")
 check(Speech.quick("समय क्या है?") == .tell("time"), "Hindi time question")
+for transcript in ["samay Batao", "Kairo, samay batao.", "Samay bata do", "waqt batao",
+                   "समय बताओ", "samay बताओ", "समय batao", "time batao", "Samay kya hai?"] {
+    let input = Speech.spokenInput(transcript)
+    check(AutoRoute(input, attached: false, deep: false).tryInstant && Speech.quick(input) == .tell("time"),
+          "spoken time request \(transcript)")
+}
+for phrase in ["samay mat batao", "samay nahi batao", "samay batao aur Chrome kholo", "samay banaavo"] {
+    check(Speech.quick(Speech.spokenInput(phrase)) == nil, "avoid guessing a time request \(phrase)")
+}
+check(Speech.afterWake("kairo chrome Kholo").map { Speech.quick($0) == .open("Chrome") } == true,
+      "recognize wake and Chrome command in the same transcript")
 for phrase in ["क्रोम मत खोलो", "नोट्स नहीं खोलो", "क्या क्रोम खोलना सुरक्षित है",
                "काइरो, क्या क्रोम खोलो", "एंटर दबाओ?", "नोट्स खोल दो?", "शायद कॉपी करो"] {
     check(Speech.blocksActions(phrase) && Speech.quick(phrase) == nil, "guard Hindi actions \(phrase)")

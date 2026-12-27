@@ -116,7 +116,14 @@ extension Speech {
     // MARK: Small talk that needs no answer, and the clock
 
     private static let acks: String = "(?:(?:ok|okay|okey|k|theek|thik|theek hai|thik hai|achh?a|accha|hmm+|hm|ji|haan|han|yes|yeah|right|sahi|sahi hai|great|nice|good|very good|badhiya|bahut badhiya|bahut accha|shabash|perfect|wow|wah|cool|thanks|thank you|thank you so much|thanks a lot|shukriya|dhanyavaa?d|dhanyawad|no|nahi|nahin|kuch nahi|nothing|done|ho gaya|bas itna hi|that's all|that's it|good job|well done)(?:\\s+(?:kairo|bhai|yaar|ji|hai))*)"
-    private static let clock: String = "(?:abhi\\s+)?(?:time|samay|waqt|taim|tame)\\s+(?:kya|kitna)\\s+(?:hua|ho raha|ho gaya|hai)(?:\\s+hai)?|(?:abhi\\s+)?kitne\\s+baj(?:e|ey)\\s+(?:hain|hai|hue|ho gaye)(?:\\s+hain)?|what(?:'s| is)\\s+the\\s+time(?:\\s+(?:now|right now))?|what\\s+time\\s+is\\s+it(?:\\s+(?:now|right now))?|time\\s+(?:batao|bata ?do|kya hai)|tell\\s+me\\s+the\\s+time"
+    private static let clock = [
+        // Apple Speech may return "samay" in Latin script or "समय", normalized to "time".
+        #"(?:abhi\s+)?(?:time|samay|waqt|taim|tame)\s+(?:batao|bata ?do|(?:kya|kitna)\s+(?:hua|ho raha|ho gaya|hai)(?:\s+hai)?)"#,
+        #"(?:abhi\s+)?kitne\s+baj(?:e|ey)\s+(?:hain|hai|hue|ho gaye)(?:\s+hain)?"#,
+        #"what(?:'s| is)\s+the\s+time(?:\s+(?:now|right now))?"#,
+        #"what\s+time\s+is\s+it(?:\s+(?:now|right now))?"#,
+        #"tell\s+me\s+the\s+time"#
+    ].joined(separator: "|")
     private static let day: String = "aaj\\s+(?:ki\\s+)?(?:kya\\s+)?(?:date|tareekh|tarikh|taareekh)(?:\\s+kya)?(?:\\s+hai)?|aaj\\s+(?:kaun\\s*sa|konsa|kya)\\s+din\\s+hai|what(?:'s| is)\\s+(?:the\\s+|today's\\s+)?(?:date|day)(?:\\s+today)?|what\\s+day\\s+is\\s+it(?:\\s+today)?|(?:aaj\\s+ki\\s+)?(?:date|tareekh)\\s+(?:batao|bata ?do)"
 
     /// Check the original sentence before wake-word or politeness removal.
