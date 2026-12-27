@@ -165,6 +165,10 @@ You may need to grant permissions again after rebuilding. If Git reports conflic
 
 When reporting a problem, include your chip, macOS version, the step that failed and the first error line. Redact keys, private file paths and personal information.
 
+## First-use study
+
+[Run a supervised Kairo pilot](Pilot/README.md) with up to 20 volunteers. The offline form guides each person through eight tasks and lets them review their answers before saving a report. The host can import the reports locally to compare first attempts, retries, skips and unexpected actions. Participation is optional. No test data is sent automatically.
+
 ## Packaging Kairo
 
 Maintainers can [build a local DMG preview or sign and notarize a release](docs/release.md). A preview is for testing on the build Mac only.

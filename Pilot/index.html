@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Kairo · First-use study</title>
+<link rel="stylesheet" href="pilot.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true">
+    <rect width="40" height="40" rx="13" fill="#102b36"/>
+    <path d="M9 18v4m5-10v16m6-21v26m6-19v12m5-8v4" stroke="#92f3d1" stroke-width="2.7" stroke-linecap="round"/>
+  </svg>Kairo</div>
+  <nav aria-label="Study views">
+    <button id="try" aria-pressed="true">Try Kairo</button>
+    <button id="results" aria-pressed="false">Group results</button>
+  </nav>
+</header>
+<main>
+  <div id="session">
+    <div class="meta" aria-live="polite"><span id="stage">First-use study</span><span id="position">Apple silicon · macOS 26+</span></div>
+    <progress id="progress" aria-label="Study progress" max="10" value="0"></progress>
+    <article id="step">
+      <h1>Try Kairo on a Mac</h1>
+      <p>Open this file in Safari or Chrome with JavaScript enabled. The form runs offline.</p>
+    </article>
+  </div>
+  <section id="group" hidden>
+    <div class="meta"><span>First-use study</span><span id="total">0 of 20 sessions</span></div>
+    <progress id="collected" aria-label="Reports received" max="20" value="0"></progress>
+    <article>
+      <h1>Group results</h1>
+      <p>Choose the JSON reports participants agreed to share. Each participant code counts once. Reloading clears this view.</p>
+      <div class="actions">
+        <label class="file">Import reports<input type="file" id="files" accept=".json,application/json" multiple></label>
+        <button id="print" disabled>Print or save PDF</button>
+        <button id="clear" disabled>Clear results</button>
+      </div>
+      <p id="notice" role="status"></p>
+      <div id="summary"></div>
+    </article>
+  </section>
+  <footer><span>KAIRO &nbsp; / &nbsp; PILOT 01</span><span>Local form · No automatic upload</span></footer>
+</main>
+<script src="pilot.js"></script>
+</body>
+</html>

@@ -34,3 +34,7 @@ jobs:
       - run: 'python -m pip install --only-binary :all: playwright==1.56.0'
       - run: python -m playwright install --with-deps chromium
       - run: python Tests/ui.py
+      - name: Verify the offline pilot with synthetic reports
+        run: |
+          python Pilot/pack.py
+          python Tests/pilot.py

@@ -1,0 +1,120 @@
+"""Exercise the portable pilot as a tester and host, with synthetic in-memory data."""
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+page_file = Path(__file__).resolve().parents[1] / "build/pilot/Kairo-Pilot.html"
+
+
+def click(page, name):
+    page.get_by_role("button", name=name, exact=True).click()
+
+
+def choose(page, name, value):
+    page.locator(f'input[name="{name}"][value="{value}"]').check()
+
+
+def begin(page, code, setup):
+    expect(page.get_by_role("button", name="Begin session →")).to_be_disabled()
+    page.get_by_role("combobox").select_option(code)
+    page.get_by_role("checkbox").check()
+    click(page, "Begin session →")
+    choose(page, "setup", setup)
+    click(page, "Continue →")
+
+
+def save(page, folder, expected):
+    choose(page, "friction", "voice")
+    choose(page, "again", "maybe")
+    with page.expect_download() as download:
+        click(page, "Save report ↓")
+    file = download.value
+    assert file.suggested_filename == "Kairo-" + expected + ".json"
+    path = folder / file.suggested_filename
+    file.save_as(path)
+    record = json.loads(path.read_text())
+    assert record["code"] == expected and len(record) == 14
+    assert json.loads(page.locator("pre").text_content()) == record
+    return record
+
+
+def local_file(value):
+    return {"name": "sample.json", "mimeType": "application/json",
+            "buffer": json.dumps(value).encode()}
+
+
+def run(browser, folder, width):
+    page = browser.new_page(viewport={"width": width, "height": 840})
+    page.set_default_timeout(4000)
+    errors = []
+    requests = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.on("dialog", lambda dialog: dialog.accept())
+    page.on("request", lambda request: requests.append(request.url))
+    page.goto(page_file.as_uri())
+    assert page.evaluate("document.styleSheets.length") == 1
+    begin(page, "P01", "ready")
+    answers = dict(typed="first", english="retry", hindi="skip", mix="miss", wake="first",
+                   follow="first", stop="first", negative="first")
+    for field, outcome in answers.items():
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        name = "Review →" if field == "negative" else "Next →"
+        expect(page.get_by_role("button", name=name)).to_be_disabled()
+        choose(page, field, outcome)
+        click(page, name)
+    good = save(page, folder, "P01")
+    assert answers.items() <= good.items()
+    click(page, "Reset")
+    begin(page, "P02", "blocked")
+    blocked = save(page, folder, "P02")
+    assert all(blocked[key] == "skip" for key in answers)
+    click(page, "Reset")
+    begin(page, "P03", "solo")
+    choose(page, "typed", "first")
+    click(page, "Next →")
+    click(page, "Unexpected action")
+    expect(page.get_by_role("heading", name="Pause testing")).to_be_visible()
+    alert = save(page, folder, "P03")
+    assert alert["incident"] == "english" and alert["english"] == "miss"
+    click(page, "Group results")
+    picker = page.locator("#files")
+    picker.set_input_files([local_file(report) for report in (
+        good, blocked, alert, good, None, dict(good, code="P04", email="invalid"),
+        dict(good, code="P05", typed="wrong"), dict(good, code="P06", schema="old"),
+        dict(alert, code="P07", stop="first"), dict(good, code="P08", setup="blocked"),
+        "x" * 4200,
+    )] + [{"name": "broken.json", "mimeType": "application/json", "buffer": b"{"}])
+    expect(page.locator("#total")).to_have_text("3 of 20 sessions")
+    expect(page.locator("#notice")).to_contain_text("Invalid files 8")
+    expect(page.locator("#notice")).to_contain_text("Duplicate codes ignored")
+    expect(page.locator("#summary")).to_contain_text("Pause the pilot")
+    row = page.get_by_role("row", name="Listen for an English answer")
+    assert row.locator("td").all_text_contents() == ["0 / 2", "1", "1", "1"]
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    click(page, "Clear results")
+    expect(page.locator("#total")).to_have_text("0 of 20 sessions")
+    picker.set_input_files([local_file(dict(good, code=f"P{i:02}")) for i in range(1, 21)])
+    expect(page.locator("#total")).to_have_text("20 of 20 sessions")
+    expect(page.locator("#summary")).to_contain_text("20 / 20")
+    picker.set_input_files([local_file(alert)])
+    expect(page.locator("#notice")).to_contain_text("Pause testing")
+    expect(page.locator("#total")).to_have_text("20 of 20 sessions")
+    click(page, "Try Kairo")
+    expect(page.get_by_role("heading", name="Pause testing")).to_be_visible()
+    page.reload()
+    click(page, "Group results")
+    expect(page.locator("#total")).to_have_text("0 of 20 sessions")
+    assert not errors, errors
+    assert all(url == page_file.as_uri() or url.startswith("blob:") for url in requests)
+    page.close()
+    print(f"Passed offline session, export, incident, privacy and 20-report checks at {width}px")
+
+
+with TemporaryDirectory() as temporary, sync_playwright() as playwright:
+    chromium = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))
+    for layout in (375, 1100):
+        run(chromium, Path(temporary), layout)
+    chromium.close()
