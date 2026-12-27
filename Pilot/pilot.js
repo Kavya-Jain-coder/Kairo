@@ -244,7 +244,7 @@ function summarize() {
       add(panel, 'p', entry.code + ' · ' + task.title);
     }
   }
-  add(panel, 'small', 'Included codes · ' + Array.from(reports.keys()).sort().join(', '));
+  add(panel, 'small', 'Included codes · ' + codes.filter(code => reports.has(code)).join(', '));
   distribution(panel, list, 'setup', setupOptions, 'First launch');
   const body = table(panel, 'Task outcomes', ['Task', 'First try', 'Retry', 'Miss', 'Skip']);
   for (const task of tasks) {

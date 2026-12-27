@@ -82,7 +82,7 @@ def run(browser, folder, width):
     click(page, "Group results")
     picker = page.locator("#files")
     picker.set_input_files([local_file(report) for report in (
-        good, blocked, alert, good, None, dict(good, code="P04", email="invalid"),
+        alert, good, blocked, good, None, dict(good, code="P04", email="invalid"),
         dict(good, code="P05", typed="wrong"), dict(good, code="P06", schema="old"),
         dict(alert, code="P07", stop="first"), dict(good, code="P08", setup="blocked"),
         "x" * 4200,
@@ -91,13 +91,17 @@ def run(browser, folder, width):
     expect(page.locator("#notice")).to_contain_text("Invalid files 8")
     expect(page.locator("#notice")).to_contain_text("Duplicate codes ignored")
     expect(page.locator("#summary")).to_contain_text("Pause the pilot")
+    included = page.locator("#summary small").filter(has_text="Included codes")
+    expect(included).to_have_text("Included codes · P01, P02, P03")
     row = page.get_by_role("row", name="Listen for an English answer")
     assert row.locator("td").all_text_contents() == ["0 / 2", "1", "1", "1"]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     click(page, "Clear results")
     expect(page.locator("#total")).to_have_text("0 of 20 sessions")
-    picker.set_input_files([local_file(dict(good, code=f"P{i:02}")) for i in range(1, 21)])
+    codes = [f"P{i:02}" for i in range(1, 21)]
+    picker.set_input_files([local_file(dict(good, code=code)) for code in reversed(codes)])
     expect(page.locator("#total")).to_have_text("20 of 20 sessions")
+    expect(included).to_have_text("Included codes · " + ", ".join(codes))
     expect(page.locator("#summary")).to_contain_text("20 / 20")
     picker.set_input_files([local_file(alert)])
     expect(page.locator("#notice")).to_contain_text("Pause testing")
