@@ -19,6 +19,9 @@ jobs:
         run: |
           ./build.sh
           ./build.sh probe
+      - name: Build and inspect a local DMG on manual runs
+        if: github.event_name == 'workflow_dispatch'
+        run: ./release.sh preview
   interface:
     # Playwright 1.56 ships Chromium dependencies for Ubuntu 24.04.
     runs-on: ubuntu-24.04

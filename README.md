@@ -11,9 +11,19 @@ Say **“Kairo, Notes kholo”** (pronounced *Kai-ro*) to open Notes, or start a
 
 ## Install Kairo
 
-### 1. Check your Mac
+### Check your Mac
 
 Choose **Apple menu → About This Mac**. Look for an **Apple M-series chip** and **macOS 26 or newer**. Intel Macs and earlier macOS versions are unsupported.
+
+### Install a published DMG
+
+Check [Kairo releases](https://github.com/Kavya-Jain-coder/Kairo/releases) for a signed and notarized **Kairo-…-arm64.dmg**. If you only see source archives or a voice model, use the source instructions below or wait for a published DMG.
+
+1. Open the downloaded disk image. Drag **Kairo** onto **Applications** and wait for the copy to finish.
+2. Eject the image. Open **Kairo** from Applications. If macOS cannot verify the developer, stop and check the release with the maintainer.
+3. Continue to [Choose your permissions](#choose-your-permissions). The DMG includes Kokoro and an offline **Start Here** guide. Built-in commands work without Terminal or an AI account.
+
+### Build from source
 
 Open **Terminal** using Spotlight (⌘ Space). If you haven't installed Apple's Command Line Tools, run this once and finish the installer before continuing.
 
@@ -23,7 +33,7 @@ xcode-select --install
 
 If macOS says they're already installed, continue. You need a current toolchain with the macOS 26 SDK. You can check it with `xcrun --sdk macosx --show-sdk-version`. If it prints a version below 26, update the tools in **System Settings → General → Software Update**.
 
-### 2. Download, build and open
+#### Download, build and open
 
 For your **first install**, paste this whole block into Terminal. It creates `~/Kairo` and builds the app on your Mac. The [build script](build.sh) updates an existing `/Applications/Kairo.app`. If you already have this project, use [Update Kairo](#update-kairo) instead.
 
@@ -36,7 +46,7 @@ open /Applications/Kairo.app
 
 Look for `Installed /Applications/Kairo.app` in Terminal. Keep the `Kairo` folder for updates. The app can speak using a built-in macOS voice. [Kokoro](docs/guide.md#optional-kokoro-voice) is an optional voice download.
 
-### 3. Choose your permissions
+### Choose your permissions
 
 Kairo may ask for access on first launch. **You can skip these prompts for the first typed test.** Enable only what you want in **System Settings → Privacy & Security**.
 
@@ -125,7 +135,9 @@ Click **Save**, then **Run**, or say **“Kairo, Study time routine chalao.”**
 
 ## Update Kairo
 
-Right-click the icon and choose **Quit Kairo**. Closing the window leaves the app running. If you used the install commands above, run this in Terminal.
+Right-click the icon and choose **Quit Kairo**. Closing the window leaves the app running. For a DMG installation, download the next verified DMG, drag Kairo into Applications and confirm **Replace**. Reopen Kairo and check your permissions. Switching signing identities can trigger new permission prompts.
+
+If you built from source, run this in Terminal.
 
 ```bash
 cd "$HOME/Kairo" &&
@@ -152,6 +164,10 @@ You may need to grant permissions again after rebuilding. If Git reports conflic
 [More help and diagnostics](docs/guide.md#diagnostics) · [Uninstall](docs/guide.md#uninstall) · [Report a problem](https://github.com/Kavya-Jain-coder/Kairo/issues)
 
 When reporting a problem, include your chip, macOS version, the step that failed and the first error line. Redact keys, private file paths and personal information.
+
+## Packaging Kairo
+
+Maintainers can [build a local DMG preview or sign and notarize a release](docs/release.md). A preview is for testing on the build Mac only.
 
 ## Credits
 

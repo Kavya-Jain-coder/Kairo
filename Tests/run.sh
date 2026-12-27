@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/tests
 if [[ $(uname -s) == Darwin ]]; then export MACOSX_DEPLOYMENT_TARGET=26.0; fi
+bash -n release.sh
+./Tests/distribution.sh
 bash -n Benchmarks/run.sh
 bash -n Benchmarks/profile.sh
 swiftc -frontend -parse Benchmarks/*.swift
