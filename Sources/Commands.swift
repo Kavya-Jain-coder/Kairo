@@ -152,9 +152,15 @@ extension Speech {
     static func complete(_ s: String) -> Bool {
         switch quick(afterWake(s) ?? s) { case .none, .find: return false; default: return true }
     }
+    /// Keep the wake-free filter and Automatic AI routing in agreement.
+    static func isContinuation(_ words: String) -> Bool {
+        words.has(#"^(?:continue|the other one|the (?:first|second|third) one|do it|try again|make it shorter|next one|go ahead|dusra wala|pehla wala|aage badho)$"#)
+    }
+
     /// Could this be meant for Kairo at all? Used for what the microphone picks up after an answer, when nobody said its name.
     static func addressed(_ s: String) -> Bool {
-        if isNamed(s) { return true }; let t = plain(s), n = t.split(separator: " ").count; guard n >= 1, n <= 30 else { return false }
+        if isNamed(s) || s.has(#"\b(?:खोलो|खोलिए|दिखाओ|लिखो|बताओ|चलाओ|करो|भेजो|स्क्रॉल|क्लिक|अगला|पिछला|नीचे|ऊपर|कैसे|क्या)\b"#) { return true }
+        let t = plain(s), n = t.split(separator: " ").count; guard n >= 1, n <= 30 else { return false }
         let hindi: String = "khol\\w*|kar(?:o|do|na|iye|ke|dena|en)?|kijiye|band|bandh|chal(?:a|o|ao|u|na)\\w*|laga\\w*|baja\\w*|suna\\w*|sunn\\w*|dikha\\w*|dekh\\w*|bata\\w*|likh\\w*|bhej\\w*|padh\\w*|hata\\w*|mita\\w*|daba\\w*|rok\\w*|ruk\\w*|jao|jana|aao|lelo|dedo|dena|dijiye|bana\\w*|dhoo?ndh?\\w*|khoj\\w*|badha\\w*|ghata\\w*|badl\\w*|jod\\w*|nikal\\w*|bula\\w*|chahiye|upar|neeche|niche|peeche|aage|wapas|agl[aei]|pichh?l[aei]"
         let english: String = "open|close|type|write|send|search|find|play|pause|stop|click|press|scroll|go|show|tell|read|select|copy|paste|save|delete|remove|make|create|set|turn|call|message|text|reply|remind|start|launch|quit|switch|check|look|give|add|change|move|mute|unmute|zoom|refresh|reload|translate|summari[sz]e|explain|calculate|convert|remember|forget|cancel|schedule|download|share|take|next|previous|back"
         let asks: String = "what|what's|why|how|when|where|who|which|whose|kya|kaise|kaisa|kaisi|kyun|kyon|kyu|kaun|kab|kahan|kitn[aei]|konsa|kaunsa"
@@ -177,5 +183,35 @@ extension Speech {
         let days = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], w = days[((c.weekday ?? 1) - 1) % 7]
         f.dateFormat = "EEEE, d MMMM"; let en = f.string(from: d); f.dateFormat = "MMMM"; let month = f.string(from: d); f.dateFormat = "EEEE"
         return ("Today is \(en).", "आज \(w) है, \(hindiNumbers[min(59, c.day ?? 1)]) \(month)।", "Aaj \(f.string(from: d)) hai, \(c.day ?? 1) \(month).")
+    }
+}
+
+/// A successful voice turn starts one bounded wait for the next command.
+/// Ignored speech can use the remaining time, but never refreshes the deadline.
+struct FollowUpWindow {
+    static let durations = [8, 20, 30]
+    static let standard = 20
+    let deadline: TimeInterval
+
+    init?(spoken: Bool, completed: Bool, enabled: Bool, seconds: Int, now: TimeInterval) {
+        guard spoken, completed, enabled else { return nil }
+        deadline = now + Double(Self.durations.contains(seconds) ? seconds : Self.standard)
+    }
+
+    static func hasReply(said: String, shown: String, toolSucceeded: Bool) -> Bool {
+        toolSucceeded || !said.trimmed.isEmpty || !shown.trimmed.isEmpty
+    }
+
+    enum Next: Equatable { case submit, stop, resume(TimeInterval) }
+    func next(_ text: String, now: TimeInterval, answeringQuestion: Bool, explicit: Bool) -> Next {
+        let s = text.trimmed
+        if s.isEmpty || Speech.isHush(s) { return .stop }
+        let words = Speech.plain(s)
+        if words.has(#"^(?:thanks|thank you(?: so much)?|shukriya|done|ho gaya|bas itna hi|that's (?:it|all)|kuch nahi|nothing)$"#) { return .stop }
+        let quick = Speech.quick(s)
+        if quick != .nothing && (explicit || answeringQuestion || quick != nil ||
+            Speech.addressed(s) || Speech.isContinuation(words)) { return .submit }
+        let left = deadline - now
+        return left >= 0.5 ? .resume(left) : .stop
     }
 }

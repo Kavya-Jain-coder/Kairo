@@ -68,7 +68,14 @@
     <h3>Hands-free</h3>
     <label class="row sw"><span>Floating icon<small>Stays above every app. Click it to talk, drag it anywhere, right-click it for more.</small></span><input type="checkbox" id="s-widget"></label>
     <label class="row sw"><span>Wake on “Kairo”<small>The microphone stays on while this is enabled. Audio is matched on this Mac and never leaves it.</small></span><input type="checkbox" id="s-wake"></label>
-    <label class="row sw"><span>Keep listening after each answer<small>For eight seconds, so the next command needs no “Kairo”.</small></span><input type="checkbox" id="s-follow"></label>
+    <label class="row sw"><span>Keep listening after each answer<small>Give the next voice command without saying “Kairo”. Say “stop listening” to finish.</small></span><input type="checkbox" id="s-follow"></label>
+    <label class="row"><span>Follow-up time<small>Starts again after each successful voice command.</small></span>
+      <select id="s-followSeconds" aria-label="Follow-up time">
+        <option value="8">8 seconds</option>
+        <option value="20" selected>20 seconds</option>
+        <option value="30">30 seconds</option>
+      </select>
+    </label>
     <section id="routines" aria-labelledby="routine-title">
       <h3 id="routine-title">Voice routines</h3>
       <p>Say “Kairo, run routine Study time” to run your steps on this Mac. Press ⌃⌥. to stop.</p>

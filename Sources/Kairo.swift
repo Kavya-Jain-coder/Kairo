@@ -37,7 +37,10 @@ import UserNotifications
 
     private var listening = false, busy = false, spoken = false, clean = true, turn = 0, started = Date(), phase = ""
     private var history: [Exchange] = [], cards: [Card] = [], cardClock: DispatchWorkItem?
-    private var hindi = false, followUp = false, half = ""                              // the language of this exchange; whether it began without "Kairo"; a word still arriving
+    private var hindi = false, half = ""
+    private var lastToolSucceeded = false
+    private var followUp: FollowUpWindow?
+    private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private var attachedKeys: [URL: String] = [:]
     private var recent: [(String, Date)] = [], locked = false, facing = "", did: [String] = [], watch: Timer?
     private var files: [URL] = [], told = "", later: String?, clocks: [String: DispatchSourceTimer] = [:]
@@ -85,7 +88,7 @@ import UserNotifications
         let quick = files.isEmpty && routine == nil && route?.tryInstant != false ? tools.instant(text) : nil
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine"))")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
-        turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; half = ""
+        turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
         hindi = Speech.isHindi(text) || hindi && text.split(separator: " ").count < 3; voice.hindi = hindi
         // Only a request that can use tools can authorize a later action in another app.
         if !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
@@ -204,10 +207,17 @@ import UserNotifications
         case .tool(let id, let name, let input):
             if ["WebSearch", "WebFetch"].contains(name) { scope.observeExternal() }
             let l = Label(name, input); names[id] = l; ui(["t": "tool", "id": id, "label": l.now, "detail": l.what])
-        case .toolDone(let id, let failed): if let l = names[id] { ui(["t": "tool", "id": id, "done": true, "text": failed ? l.failed : l.done, "error": failed]) }
+        case .toolDone(let id, let failed):
+            if let l = names[id] {
+                lastToolSucceeded = !failed
+                ui(["t": "tool", "id": id, "done": true, "text": failed ? l.failed : l.done, "error": failed])
+            }
         case .done(let stopped, let trouble):
             if store.settings.automatic && localJob == nil && !stopped && trouble == nil { lastCloudReply = Date() }
-            scope.stop(); tools.shot = nil; tools.shotWindow = nil; tools.hands.resetDraft(); caption("", last: true); tools.hands.rest(); if history[i].say.trimmed.isEmpty, history[i].show.trimmed.isEmpty { clean = false } // it was not meant for Kairo
+            scope.stop(); tools.shot = nil; tools.shotWindow = nil; tools.hands.resetDraft(); caption("", last: true); tools.hands.rest()
+            // A completed action can be the entire reply. Silence without an action
+            // can indicate background talk, which must not start another window.
+            clean = FollowUpWindow.hasReply(said: history[i].say, shown: history[i].show, toolSucceeded: lastToolSucceeded)
             busy = false; dismissCards(); history[i].ms = Int(Date().timeIntervalSince(started) * 1000); history[i].stopped = stopped; if stopped || trouble != nil { clean = false }
             Trace.note("done", "model \(history[i].ms)ms\(stopped ? " stopped" : "")\(trouble != nil ? " trouble" : "")")
             if stopped { voice.stop() } else { voice.flush() }
@@ -238,9 +248,15 @@ import UserNotifications
         guard !busy else { return refresh() }
         ui(["t": "quiet"]); refresh()
         if let l = later { later = nil; return announce(l) }
-        if spoken, clean, store.settings.follow { spoken = false; followUp = true; listen(patience: 8, chime: false) } else { rest() }
+        let settings = store.settings
+        let now = uptime
+        followUp = FollowUpWindow(spoken: spoken, completed: clean, enabled: settings.follow,
+                                  seconds: settings.followSeconds, now: now)
+        spoken = false
+        if let followUp { listen(patience: followUp.deadline - now, chime: false) }
+        else { rest() }
     }
-    private func rest() { if awaits { ears.standby(hints: hints) } else { ears.stop() } }
+    private func rest() { followUp = nil; if awaits { ears.standby(hints: hints) } else { ears.stop() } }
 
     private func interruptWork() {
         cancelWork()
@@ -262,7 +278,10 @@ import UserNotifications
     private func level(_ l: Float, _ b: [Float]) { ui(["t": "level", "l": Double(l), "b": b.map { (Double($0) * 100).rounded() / 100 }]) }
     private func refresh() {
         let s = listening ? "listening" : voice.sounding ? "speaking" : busy || voice.active ? "thinking" : "idle", now = "\(s)\(busy)"
-        if now != phase { phase = now; ui(["t": "state", "s": s, "busy": busy]) }
+        if now != phase {
+            phase = now
+            ui(["t": "state", "s": s, "busy": busy, "follow": listening && followUp != nil])
+        }
     }
 
     // MARK: Listening
@@ -276,21 +295,21 @@ import UserNotifications
         Task {
             guard await Ears.allowed() else { complain("I cannot hear you yet. Turn on Kairo under Microphone in System Settings, Privacy and Security."); return pane("Microphone") }
             if !cards.isEmpty { spoken = true; voice.stop(); return hearAnswer() }
-            cutIn(); followUp = false; tools.hands.prepare(); listen(patience: 8, chime: true)
+            cutIn(); followUp = nil; tools.hands.prepare(); listen(patience: 8, chime: true)
         }
     }
     private func cutIn() { voice.stop(); ears.speaking(nil); interruptWork(); later = nil }
     private func listen(patience: Double, chime: Bool) {
         if locked { return rest() }
         listening = true; refresh(); if chime { voice.chime(.listen) }
-        ears.listen(patience: patience, hints: hints, loose: followUp); if store.settings.voiceOn { voice.preload() }; brain.warm()
+        ears.listen(patience: patience, hints: hints, loose: followUp != nil); if store.settings.voiceOn { voice.preload() }; brain.warm()
     }
     /// A permission card can be answered out loud: "yes", "haan bhej do", "nahi", or what should be different.
     private func hearAnswer() { if locked || cards.isEmpty { return }; listening = true; ears.speaking(nil); refresh(); voice.chime(.listen); ears.listen(patience: 12, hints: hints, deaf: 0.2) }
     /// Waiting for its name. Never behind a locked screen: whoever is in the room then may not be the person.
     private var awaits: Bool { store.settings.wake && !locked }
     private func lock(_ on: Bool) { locked = on; if on { stop(); ears.stop() } else if !busy, !listening { rest() } }
-    private func stopListening() { if listening { listening = false; ears.stop() } }
+    private func stopListening() { followUp = nil; if listening { listening = false; ears.stop() } }
     private func finished(_ s: String) {
         guard listening else { return }; listening = false
         if let c = cards.first {
@@ -310,15 +329,26 @@ import UserNotifications
             return
         }
         if s.isEmpty { spoken = false; refresh(); return rest() }
-        // After an answer the microphone stays open for a moment. What it picks up then is often not meant for Kairo at all.
-        let addressedModel = store.settings.automatic && s.has(#"^ask (?:locally|groq)\b"#)
-        if followUp, !addressedModel, Routine.invocation(s) == nil, !Speech.addressed(s), history.last?.say.trimmed.hasSuffix("?") != true, Speech.quick(s) == nil { Trace.note("ignored", "words=\(s.split(separator: " ").count)"); spoken = false; refresh(); return rest() }
-        voice.chime(.heard); ask(s, spoken: true, loose: followUp)
+        let loose = followUp != nil
+        if let window = followUp {
+            let model = store.settings.automatic && s.has(#"^ask (?:locally|groq)\b"#)
+            let question = history.last?.say.trimmed.hasSuffix("?") == true
+            switch window.next(s, now: uptime, answeringQuestion: question,
+                               explicit: model || Routine.invocation(s) != nil) {
+            case .stop: return stop()
+            case .resume(let remaining):
+                Trace.note("follow", "ignored, \(Int(remaining))s left")
+                phase = ""
+                return listen(patience: remaining, chime: false)
+            case .submit: break
+            }
+        }
+        voice.chime(.heard); ask(s, spoken: true, loose: loose)
     }
     private func woken(_ alone: Bool) {
         guard !locked else { ears.stop(); return }
         tools.hands.prepare(); if alone { voice.chime(.listen); return }
-        if cards.isEmpty { cutIn(); followUp = false; if !onScreen() { present() } } else { voice.stop(); ears.speaking(nil) }
+        if cards.isEmpty { cutIn(); followUp = nil; if !onScreen() { present() } } else { voice.stop(); ears.speaking(nil) }
         listening = true; refresh(); if store.settings.voiceOn { voice.preload() }; brain.warm()
     }
 
@@ -572,7 +602,13 @@ import UserNotifications
             store.settings.automatic = on
             fresh()
             showRoute(on ? "Automatic AI" : store.settings.service.label)
-        case "follow": store.settings.follow = on
+        case "follow":
+            store.settings.follow = on
+            if !on, followUp != nil { stopListening(); refresh(); rest() }
+        case "followSeconds":
+            if let seconds = Int(exactly: n), FollowUpWindow.durations.contains(seconds) {
+                store.settings.followSeconds = seconds
+            }
         case "widget": store.settings.widget = on
         case "wake":
             if on { Task { if await Ears.allowed() { store.settings.wake = true; if !listening { ears.standby(hints: hints) } } else { complain("Wake on Kairo needs the microphone. Turn on Kairo under Microphone in System Settings, Privacy and Security.") }; pushSettings() } }
@@ -590,7 +626,7 @@ import UserNotifications
     private func payload() -> [String: Any] {
         let s = store.settings
         return ["routines": s.routines.map { ["name": $0.name, "steps": $0.lines.joined(separator: "\n")] },
-                "name": s.name, "sound": s.sound, "voiceOn": s.voiceOn, "deep": s.deep, "speed": s.speed, "wake": s.wake, "follow": s.follow, "widget": s.widget, "hands": Hands.allowed, "screen": CGPreflightScreenCaptureAccess(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "login": SMAppService.mainApp.status == .enabled, "voice": s.voice,
+                "name": s.name, "sound": s.sound, "voiceOn": s.voiceOn, "deep": s.deep, "speed": s.speed, "wake": s.wake, "follow": s.follow, "followSeconds": s.followSeconds, "widget": s.widget, "hands": Hands.allowed, "screen": CGPreflightScreenCaptureAccess(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "login": SMAppService.mainApp.status == .enabled, "voice": s.voice,
                 "voices": Voice.all.map { ["id": $0.id, "name": $0.name, "note": $0.note] }, "memory": store.memory.map { ["id": $0.id, "text": $0.text] }, "allowed": s.allowed.sorted { $0.value < $1.value }.map { ["id": $0.key, "title": $0.value] },
                 "canSwitch": s.canSwitch, "automatic": s.automatic,
                 "brain": "\(s.service.label), \(s.service.source)",

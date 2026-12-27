@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s), body = document.body;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const send = m => { try { webkit.messageHandlers.kairo.postMessage(m); } catch { console.log('→', JSON.stringify(m)); } };
 
-let S = { name: '', voiceOn: true }, state = 'idle', busy = false, ex = null, naming = false, approval = null, timers = [], tools = new Map(), view = 'core', pinned = false;
+let S = { name: '', voiceOn: true }, state = 'idle', followUp = false, busy = false, ex = null, naming = false, approval = null, timers = [], tools = new Map(), view = 'core', pinned = false;
 
 /* ---------- layout: CSS places an invisible slot, the core glides to it ---------- */
 function place(snap) {
@@ -23,7 +23,7 @@ function setMode(s) {
   state = s; const running = [...tools.values()].pop();
   const shown = approval ? 'waiting' : s === 'thinking' && running ? 'working' : s;
   body.dataset.state = shown; Core.mode(shown);
-  const m = $('#mode'), t = shown === 'working' ? running.label : LABEL[shown]; m.textContent = t || '';
+  const m = $('#mode'), t = shown === 'listening' && followUp ? 'Listening · No wake word' : shown === 'working' ? running.label : LABEL[shown]; m.textContent = t || '';
   // while a tool runs, say what it is doing where the question was, so nothing jumps
   if (shown === 'working' && running.detail && /\b(was|doing)\b/.test($('#caption').className)) capPlain(running.detail, 'doing');
   $('#input').placeholder = shown === 'listening' ? 'Listening…' : naming ? 'Type your name' : 'Ask anything';
@@ -133,6 +133,8 @@ function settings(s) {
   $('#deep').title = S.automatic ? 'Send questions to Groq. Ask locally overrides Deep.' : 'Think harder before answering. Slower, better on hard problems';
   $('#mute').setAttribute('aria-pressed', S.voiceOn); $('#deep').setAttribute('aria-pressed', !!S.deep);
   for (const [id, k] of [['name', 'name'], ['sound', 'sound']]) if (document.activeElement !== $('#s-' + id)) $('#s-' + id).value = S[k] || '';
+  $('#s-followSeconds').value = String(S.followSeconds || 20);
+  $('#s-followSeconds').disabled = !S.follow;
   $('#s-speed').value = S.speed || 1; $('#s-wake').checked = !!S.wake; $('#s-follow').checked = !!S.follow; $('#s-widget').checked = !!S.widget; for (const k of ['mic', 'hands', 'screen']) { $('#p-' + k).classList.toggle('on', !!S[k]); $('#p-' + k + ' button').textContent = S[k] ? 'On' : 'Turn on'; $('#p-' + k + ' button').disabled = !!S[k]; } $('#s-login').checked = !!S.login; $('#brain-now').textContent = S.brain || '';
   if (S.voices) $('#s-voices').replaceChildren(...S.voices.map(v => { const b = el('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', v.id === S.voice); b.append(el('span', '', v.name), el('small', '', v.note)); b.onclick = () => send({ t: 'set', k: 'voice', v: v.id }); return b; }));
   if (S.memory) $('#s-memory').replaceChildren(...(S.memory.length ? S.memory.map(m => { const li = el('li'), b = el('button', '', 'Forget'); b.onclick = () => send({ t: 'forget', id: m.id }); li.append(el('span', '', m.text), b); return li; }) : [el('li', 'none', 'Nothing yet. Say “remember that…” and it lands here.')]));
@@ -151,7 +153,7 @@ const H = {
   },
   init(e) { settings(e.settings); naming = !S.name; body.classList.remove('off'); Core.boot(); setMode('idle'); if (!naming) tips(); capPlain(e.greet || ''); cap.text = e.greet || ''; capPlain(''); capAdd(e.greet || ''); if (!S.voiceOn || !e.speaking) lightAll(); cap.text = ''; $('#input').focus(); },
   link(e) { $('#link').dataset.s = e.s; $('#link span').textContent = e.text; },
-  state(e) { if (e.s === 'listening') capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
+  state(e) { followUp = e.s === 'listening' && !!e.follow; if (e.s === 'listening' && (!followUp || $('#caption').classList.contains('you'))) capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
   partial(e) { capPlain(e.text, 'you'); },
   ask(e) { busy = true; ask(e.text); },
   say(e) { capAdd(e.d); }, show(e) { showMore(e.d); },
@@ -238,6 +240,7 @@ for (const [id, k] of [['name', 'name'], ['sound', 'sound']]) $('#s-' + id).onch
 $('#s-speed').onchange = e => send({ t: 'set', k: 'speed', v: +e.target.value });
 for (const k of ['mic', 'hands', 'screen']) $('#p-' + k + ' button').onclick = () => send({ t: 'permit', k });
 $('#p-brain button').onclick = () => send({ t: 'brain' });
+$('#s-followSeconds').onchange = e => send({ t: 'set', k: 'followSeconds', v: Number(e.target.value) });
 for (const k of ['widget', 'wake', 'follow', 'login', 'automatic']) $('#s-' + k).onchange = e => send({ t: 'set', k, v: e.target.checked });
 // a pasted screenshot becomes an attachment
 input.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return; e.preventDefault(); const r = new FileReader(); r.onload = () => send({ t: 'image', data: String(r.result).split(',')[1] }); r.readAsDataURL(f); });

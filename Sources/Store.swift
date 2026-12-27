@@ -3,6 +3,7 @@ import Foundation
 struct Settings: Codable {
     var name = "", sound = "", voice = "george", speed = 1.0
     var voiceOn = true, deep = false, wake = true, follow = true, widget = true
+    var followSeconds = FollowUpWindow.standard
     var routines: [Routine] = []
     var allowed: [String: String] = [:] // permission id -> what it lets Kairo do
     var service = Service() // who does the thinking
@@ -14,6 +15,8 @@ struct Settings: Codable {
         func get<T: Decodable>(_ k: CodingKeys, _ v: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? v }
         name = get(.name, name); sound = get(.sound, sound); voice = get(.voice, voice); speed = get(.speed, speed)
         voiceOn = get(.voiceOn, voiceOn); deep = get(.deep, deep); wake = get(.wake, wake); follow = get(.follow, follow); allowed = get(.allowed, allowed); service = get(.service, service)
+        let seconds = get(.followSeconds, followSeconds)
+        if FollowUpWindow.durations.contains(seconds) { followSeconds = seconds }
         // Old versions stored device-wide permission for every file or clipboard.
         for key in ["files.read", "files.find", "clipboard"] { allowed[key] = nil }
         routines = get(.routines, [])

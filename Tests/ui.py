@@ -23,6 +23,25 @@ with sync_playwright() as pw:
             KairoUI.on({t:'view',v:'settings'});
         }""")
         page.set_default_timeout(5000)
+        follow = page.locator("#s-follow")
+        duration = page.locator("#s-followSeconds")
+        page.evaluate("KairoUI.on({t:'settings',settings:{follow:false}})")
+        assert duration.is_disabled() and not follow.is_checked()
+        follow.click()
+        assert page.evaluate("events.at(-1)") == {"t":"set","k":"follow","v":True}
+        page.evaluate("KairoUI.on({t:'settings',settings:{follow:true}})")
+        assert duration.input_value() == "20" and duration.is_enabled()
+        for seconds in [8, 20, 30]:
+            duration.select_option(str(seconds))
+            assert page.evaluate("events.at(-1)") == {"t":"set","k":"followSeconds","v":seconds}
+            page.evaluate("n => KairoUI.on({t:'settings',settings:{followSeconds:n}})", seconds)
+            assert duration.input_value() == str(seconds)
+        page.evaluate("KairoUI.on({t:'state',s:'listening',follow:true})")
+        assert page.locator("#mode").text_content() == "Listening · No wake word"
+        page.evaluate("KairoUI.on({t:'state',s:'listening',follow:false})")
+        assert page.locator("#mode").text_content() == "Listening"
+        page.evaluate("KairoUI.on({t:'state',s:'idle'})")
+        assert not page.locator("#mode").text_content()
         switch = page.locator("#s-automatic")
         assert switch.is_disabled() and not switch.is_checked()
         page.evaluate("KairoUI.on({t:'settings',settings:{canSwitch:true,automatic:false}})")
@@ -85,6 +104,6 @@ with sync_playwright() as pw:
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"two","d":"task"}
         assert not errors, errors
         assert not page.evaluate("events.some(e => e.t === 'log')")
-        print(f"Passed approvals, AI switching and routine editor at {width} × {height}")
+        print(f"Passed follow-ups, approvals, AI switching and routine editor at {width} × {height}")
         page.close()
     browser.close()

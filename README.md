@@ -63,6 +63,8 @@ Say **“yes”** or **“haan”** to allow one use, or **“no”** or **“ab
 3. Type **What time is it?** and press Return. You should see the current time. This works without an AI account.
 4. With microphone access enabled, click the icon or press **Control + Option + K** and say **“Time kya hai?”**. With wake listening on, try **“Kairo, Notes kholo.”**
 
+**To keep talking**, turn on **Settings → Hands-free → Keep listening after each answer**. When you see **Listening · No wake word**, say the next command directly. You have 20 seconds by default after each successful spoken turn. Say **“stop listening”** to end follow-ups.
+
 **To interrupt a task**, press **Control + Option + Period** or say **“Kairo, stop.”** An action already handed to macOS can still finish.
 
 ## Add AI

@@ -174,6 +174,7 @@ final class Pane: NSPanel {
     /// The full interface is on screen and shows everything itself.
     var covered = false { didSet { if covered != oldValue { covered ? fold() : refresh() } } }
 
+    private var followUp = false
     private var state = "idle", running: [String: (String, String)] = [:], card: (id: String, title: String, detail: String, manual: Bool)?, failing = false, aloud = false
     private var said = "", asked = "", hearing = "", more = false, words: [String] = [], lit = 0, timed: [(Double, Int)] = [], glow: Timer?, voiceOn = true
     private var up = false, inside = false, tray = false, writing = false, leaving: DispatchWorkItem?, coming: DispatchWorkItem?, mic = true, hands = true, wake = true, queued = false
@@ -260,7 +261,10 @@ final class Pane: NSPanel {
         func s(_ k: String) -> String { e[k] as? String ?? "" }
         switch s("t") {
         case "level": orb.sound(e["l"] as? Double ?? 0, e["b"] as? [Double] ?? []); return
-        case "state": let was = state; state = s("s"); if state == "listening", was != "listening" { hearing = ""; tray = false; failing = false }; if state == "idle", said.isEmpty, hearing.isEmpty, asked.isEmpty, !failing, card == nil, !tray { fold() }
+        case "state":
+            state = s("s")
+            followUp = state == "listening" && e["follow"] as? Bool == true
+            if state == "listening" { hearing = ""; tray = false; failing = false }; if state == "idle", said.isEmpty, hearing.isEmpty, asked.isEmpty, !failing, card == nil, !tray { fold() }
         case "partial": hearing = s("text")
         case "ask": aloud = false; asked = s("text"); hearing = ""; said = ""; words = []; lit = 0; timed = []; more = false; running = [:]; failing = false; tray = false
         case "tool": if e["done"] as? Bool == true { running[s("id")] = nil } else { running[s("id")] = (s("label"), s("detail")) }
@@ -326,7 +330,7 @@ final class Pane: NSPanel {
             chips.append(Chip("Review") { [weak self] in self?.act(.open) })
             chips.append(Chip("No") { [weak self] in self?.act(.answer(c.id, "deny")) })
         } else if state == "listening" {
-            top = "Listening"; tint = Tint.amber
+            top = followUp ? "Listening · No wake word" : "Listening"; tint = Tint.amber
             if !hearing.isEmpty { text = line(hearing, 15, Tint.amber) } else if !said.isEmpty { text = line(said, 15, Tint.ice.withAlphaComponent(0.6)) } else { text = line("Say a command", 15, Tint.mid.withAlphaComponent(0.6)) }
         } else if tray {
             top = "Kairo"; text = line(!mic ? "The microphone is off, so I cannot hear you." : wake ? "Say “Kairo”, or click me and talk." : "Click me and talk.", 15, Tint.ice); if mic, !hands { under = line("Typing in other apps is off.", 13, Tint.mid) }

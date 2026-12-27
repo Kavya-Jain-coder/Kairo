@@ -267,4 +267,42 @@ check(failedWrite.beginTool("press_keys", args: [:]) == .deny, "uncertain write 
 check(next.beginTool("click", args: [:]) == .deny, "no second route after send")
 check(grants.beginTool("message", args: [:]) == .deny, "late tool call after cancellation")
 
+// Keep the microphone available for the next step without extending it for noise.
+func followWindow(_ start: Double, spoken: Bool = true, completed: Bool = true, enabled: Bool = true, seconds: Int = 20) -> FollowUpWindow? {
+    FollowUpWindow(spoken: spoken, completed: completed, enabled: enabled, seconds: seconds, now: start)
+}
+check(followWindow(0, enabled: false) == nil, "respect opt-out")
+check(followWindow(0, spoken: false) == nil, "no wake-free listening after typed input")
+check(followWindow(0, completed: false) == nil, "no follow-up after cancellation")
+check(FollowUpWindow.hasReply(said: "", shown: "", toolSucceeded: true), "successful tool-only turn")
+check(!FollowUpWindow.hasReply(said: " ", shown: "", toolSucceeded: false), "no renewal on an empty model reply")
+check(FollowUpWindow.hasReply(said: "", shown: "Notes", toolSucceeded: false), "visual reply")
+check(oldSettings.followSeconds == 20, "default follow-up wait")
+var followPrefs = Settings()
+followPrefs.follow = false
+followPrefs.followSeconds = 30
+let prefs = try roundTrip(followPrefs)
+check(!prefs.follow && prefs.followSeconds == 30, "keep opt-out and duration")
+followPrefs.followSeconds = 9999
+check(try roundTrip(followPrefs).followSeconds == 20, "reject unsupported wait")
+for seconds in FollowUpWindow.durations {
+    let w = followWindow(100, seconds: seconds)!
+    check(w.deadline == 100 + Double(seconds), "select follow-up duration")
+    for phrase in ["okay", "haan", "hmm", "the brown bag"] {
+        check(w.next(phrase, now: 104, answeringQuestion: false, explicit: false) == .resume(Double(seconds - 4)), "preserve remaining wait for \(phrase)")
+    }
+    check(w.next("hmm", now: w.deadline, answeringQuestion: false, explicit: false) == .stop, "background cannot renew the timer")
+}
+var window = followWindow(0)!
+for (index, command) in ["open Notes", "naya tab", "scroll down", "ab neeche scroll karo", "नीचे स्क्रॉल करो", "continue", "dusra wala", "the other one", "volume up"].enumerated() {
+    let now = Double(index * 17 + 15)
+    check(window.deadline > now && window.next(command, now: now, answeringQuestion: false, explicit: false) == .submit, "wake-free command \(command)")
+    window = followWindow(now + 2)!
+}
+for end in ["", "stop listening", "Kairo, stop", "bas", "thank you", "that's all"] {
+    check(window.next(end, now: 155, answeringQuestion: true, explicit: false) == .stop, "end follow-ups on \(end)")
+}
+check(window.next("Tuesday", now: 155, answeringQuestion: true, explicit: false) == .submit, "answer a question")
+check(window.next("Study time", now: 155, answeringQuestion: false, explicit: true) == .submit, "explicit request")
+check(Speech.consent("continue") == nil && Speech.consent("dusra wala") == nil, "follow-ups are not permission")
 print("Passed \(checks) checks")

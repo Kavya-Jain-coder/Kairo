@@ -16,7 +16,11 @@
 | Show or hide answers | Command + L |
 | Settings | Command + Comma |
 
-**Keep listening after each answer** leaves an eight-second window for another command without the wake word. If your speakers drown out your voice, use the keyboard shortcut or headphones. With a Bluetooth headset selected, Kairo uses the Mac's built-in microphone to avoid switching the headset to telephone audio quality.
+Under **Settings → Hands-free**, turn on **Keep listening after each answer**. When you see **Listening · No wake word**, give the next command directly. Try “Kairo, Notes kholo”, then “What time is it?” and then “What day is it?” Wait for the listening indicator between steps.
+
+**Follow-up time** gives you 8, 20 (default), or 30 seconds to start speaking. Each successful spoken turn starts a fresh window. A filler like “okay” uses the time left. Say “stop listening” or “bas” to end the conversation. Kairo returns to waiting for its name if **Wake on Kairo** is enabled. Switch both settings off for push-to-talk only.
+
+Follow-ups are separate requests. Kairo still asks for permissions and confirmations, and speech that sounds like a command can reach the selected AI service. Turn follow-ups off in a shared space. If your speakers drown out your voice, use the keyboard shortcut or headphones. With a Bluetooth headset selected, Kairo uses the Mac's built-in microphone to avoid switching the headset to telephone audio quality.
 
 Built-in commands cover common actions such as opening apps, navigating tabs, scrolling, changing volume and telling the time. Try “naya tab”, “peeche jao” or “volume up”. Searches and video playback may contact websites even when they skip the AI model.
 

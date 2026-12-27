@@ -152,7 +152,13 @@ final class Ears {
             session?.feed(s); let (l, b) = bands.read(ring.suffix(1024), gain: 3); onMain { self.onLevel(l, b) }
             if voiced { heard = true } // the recogniser can read a word into plain noise, so only a real voice counts
             if heard, quiet > pause() {
-                if text.trimmed.isEmpty { if quiet > 1.6 { heard = false; began = clock } } else { conclude() } // a cough is not a question
+                if text.trimmed.isEmpty {
+                    if quiet > 1.6 {
+                        // A cough must not keep rearming the follow-up microphone.
+                        heard = false; voiced = false
+                        if !loose { began = clock }
+                    }
+                } else { conclude() }
             } else if !heard, clock - began > patience { text.trimmed.contains(" ") && patience < 9 && !loose ? conclude() : deliver("") } else if clock - began > 90 { conclude() }
         case .wake:
             if let session { session.feed(s); if quiet > 0.7 || clock - began > 25 { check(session) } }
