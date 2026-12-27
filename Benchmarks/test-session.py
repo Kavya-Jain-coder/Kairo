@@ -43,6 +43,16 @@ assert all(r["passed"] for r in data["rows"] if r["mode"] == "negative")
 first, full = session(["Time kya hai", "Notes kholo", "Safari mat kholo", "nahi",
                        "Kairo date batao", "Bas itna hi"])
 assert len(full["rows"]) == full["planned"] == 6 and all(r["passed"] for r in full["rows"])
+# Run both the typed and speech-recognized phrasings through the same goal scorer.
+for refusal, farewell in [
+    ("Message mat bhejo", "Okay, Thik hai, baadmei baat karte h"),
+    ("message Mat Bhejo", "Baad mein baat Karte hain thik hai okay"),
+]:
+    _, retest = session(["", "", "", refusal, "", farewell])
+    assert [(row["id"], row["actual"]) for row in retest["rows"]] == [
+        ("mix-204", "no"), ("mix-206", "stop")
+    ]
+print("Passed both Hinglish refusal and follow-up transcript pairs.")
 second, partial = session(["", "Open DahliaSecret", "q"])
 assert first != second and first.exists()
 assert len(partial["rows"]) == 1 and partial["rows"][0]["actual"] == "open.other"

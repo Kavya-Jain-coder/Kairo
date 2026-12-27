@@ -242,6 +242,16 @@ for reply in ["Yes", "yes.", "yes, send it!", "haan bhej do", "हाँ भे�
 for reply in ["No", "Abhi nahi", "नहीं", "मत भेजो", "mat bhejo", "अभी नहीं"] {
     check(Speech.consent(reply) == .no, "refusal: \(reply)")
 }
+for phrase in ["Message mat bhejo", "message Mat Bhejo", "Message, mat bhejo!", "MSG mat bhejna",
+               "मैसेज मत भेजो।", "Message मत भेजो", "संदेश मत भेजना"] {
+    let input = Speech.spokenInput(phrase)
+    check(Speech.consent(input) == .no && !Speech.isHush(input), "explicit message refusal")
+    check(Speech.blocksActions(input) && Speech.quick(input) == nil, "refusal cannot become a command")
+}
+for phrase in ["Message mat bhejo?", "Write message mat bhejo", "Yes, message mat bhejo",
+               "Message mat bhejo aur file kholo", "Message bhejo", "मैसेज भेजो", "message mat"] {
+    check(Speech.consent(phrase) == nil, "questions, fragments and compound replies stay pending")
+}
 for text in ["Don't open Notes", "Do not open YouTube", "How do I open YouTube?",
              "I didn't ask you to open WhatsApp", "Is it safe to open YouTube?", "WhatsApp mat kholo",
              "Kairo, Chrome nahi kholna", "Notes मत खोलो", "यह नहीं खोलो", "Open Notes, wait",
@@ -350,6 +360,20 @@ for (index, command) in ["open Notes", "naya tab", "scroll down", "ab neeche scr
 }
 for end in ["", "stop listening", "Kairo, stop", "bas", "thank you", "that's all"] {
     check(window.next(end, now: 155, answeringQuestion: true, explicit: false) == .stop, "end follow-ups on \(end)")
+}
+for farewell in ["Okay, Thik hai, baadmei baat karte h", "Baad mein baat Karte hain thik hai okay",
+                 "Theek hai, baadme baat karte hai.", "Baad mei baat karte hain!", "बाद में बात करते हैं।",
+                 "ओके, ठीक है, बाद में बात करते हैं", "Baadmein baat karte hain, okay."] {
+    let input = Speech.spokenInput(farewell)
+    check(window.next(input, now: 155, answeringQuestion: false, explicit: false) == .stop, "end follow-up")
+    check(window.next(input, now: 155, answeringQuestion: true, explicit: false) == .stop, "end after a question")
+    check(Speech.consent(input) == nil, "farewell cannot authorize a send")
+}
+for phrase in ["Message Riya saying baad mein baat karte hain", "Type baadmei baat karte h",
+               "Baad mein baat karte hain?", "Baad mein baat karte hain aur Notes kholo",
+               "Okay thik hai", "कल बाद में बात करते हैं लिखो"] {
+    check(window.next(phrase, now: 155, answeringQuestion: true, explicit: false) != .stop,
+          "embedded, incomplete and interrogative phrases are not farewells")
 }
 check(window.next("Tuesday", now: 155, answeringQuestion: true, explicit: false) == .submit, "answer a question")
 check(window.next("Study time", now: 155, answeringQuestion: false, explicit: true) == .submit, "explicit request")

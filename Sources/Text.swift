@@ -283,6 +283,11 @@ enum Speech {
     /// Speech may grant one use only. Other scopes require an explicit button.
     static func consent(_ s: String, to _: String = "") -> Consent? {
         let answer = s.lowercased().trimmed.swap("[.!।]$", "").swap("[,，]?\\s+", " ")
+        // Accept a complete refusal with the message noun in either script.
+        // Keep approval on the exact allowlist below.
+        if answer.has(#"^(?:message|msg|मैसेज|मेसेज|संदेश) (?:mat|मत) (?:bhejo|bhejna|भेजो|भेजना)$"#) {
+            return .no
+        }
         switch answer {
         case "yes", "yes please", "yes send it", "yes send", "allow once", "confirm",
              "haan", "han", "haan ji", "haan bhej do", "haan bhejdo", "haan kar do",
