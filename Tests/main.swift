@@ -30,6 +30,31 @@ check(Roman.from("काइरो") == "Kairo", "Hindi name in captions")
 check(Prompt.system.hasPrefix("You are Kairo,") && Prompt.lean(for: "test").hasPrefix("You are Kairo,"), "AI identity")
 check(Speech.afterWake("Kairo, Chrome kholo") == "Chrome kholo", "wake and strip")
 check(Speech.quick("What time is it?") == .tell("time"), "first-run time check works without AI")
+for transcript in ["Kairo what is the time right now", "Kairo, what is the time right now?",
+                   "What time is it right now?", "Hey Kairo, what's the time right now?",
+                   "Kairo, what’s the time right now?", "Whats the time right now",
+                   "Kairo, what is time right now?", "What is the current time right now?",
+                   "What is the time, right now please?", "Tell me the time right now.",
+                   "What time is it right now, please?", "Kairo, what is the time now?"] {
+    for input in [transcript, Speech.spokenInput(transcript)] {
+        check(AutoRoute(input, attached: false, deep: false).tryInstant &&
+              Routine.invocation(input) == nil && Speech.quick(input) == .tell("time"),
+              "answer on the Mac clock for \(input)")
+    }
+}
+for phrase in ["What is the time right now in London?", "What time is it in Paris right now?",
+               "What time is it right now and open Notes", "Don't tell me the time right now",
+               "What is the time right", "What is the time right now for my meeting?"] {
+    check(Speech.quick(phrase) == nil, "do not infer local time for \(phrase)")
+}
+for phrase in ["Is it right to open Chrome?", "Is it right now to send this?",
+               "What time is it right now and is it right to open Chrome?"] {
+    check(Speech.blocksActions(phrase), "keep action guard for \(phrase)")
+}
+check(!AutoRoute("What is the time right now?", attached: true, deep: false).tryInstant,
+      "preserve attachment routing")
+check(!AutoRoute("Ask Groq, what is the time right now?", attached: false, deep: false).tryInstant,
+      "respect an explicit model request")
 check(Speech.quick("Time kya hai?") == .tell("time"), "first-run Hinglish time check")
 check(Speech.quick("Open Notes") == .open("Notes"), "first-run app command")
 check(Speech.quick("Kairo, Notes kholo.") == .open("Notes"), "first-run voice command")

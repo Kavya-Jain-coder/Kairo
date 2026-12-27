@@ -9,7 +9,8 @@ extension Speech {
         let lead: String = "^(?:(?:please|kairo|now|just|ab|abhi|achh?a|accha|ok|okay|haan|han|na|bhai|yaar|suno|sun|arr?e|arey|oye|zara|jara|jaldi(?: se)?|ek baar|toh?|and|aur|so|um+|uh+|hmm+|hey|hello|well|actually|mere liye)[\\s,]+)+"
         let task: String = "^(?:(?:ek|ye|yeh|yah|is|iss|mera|meri|mera ek|ek chh?ota sa)\\s+)?ka+m\\s+kar(?:o|do|iye|na| do| dijiye| dena)?(?:\\s+na)?[\\s,]+"
         let you: String = "^(?:(?:can|could|will|would)\\s+you\\s+(?:please\\s+|just\\s+)?|i\\s+want\\s+(?:you\\s+)?to\\s+|(?:go ahead and|just)\\s+|(?:kya\\s+)?(?:tum|aap|tu)\\s+)"
-        let tail: String = "(?:[\\s,]+(?:please|plz|now|na|yaar|bhai|for me|ab|abhi|jaldi(?: se)?|zara|ok|okay|kya|kairo|mere liye))+$"
+        // Standalone "now" is optional. Keep "right now" intact so it cannot leave a stray "right".
+        let tail: String = "(?:[\\s,]+(?:please|plz|(?<!\\bright\\s{1,8})now|na|yaar|bhai|for me|ab|abhi|jaldi(?: se)?|zara|ok|okay|kya|kairo|mere liye))+$"
         var t = (afterWake(s, first: true) ?? s).trimmed.swap("[.!?।…]+$", ""), was = ""
         repeat { was = t; t = t.swap(lead, "", [.caseInsensitive]).swap(task, "", [.caseInsensitive]).swap(you, "", [.caseInsensitive]).swap(tail, "", [.caseInsensitive]).trimmed.swap("[.!?।…,]+$", "") } while t != was
         // "khol sakte ho", "khol doge": the same wish as "khol do"
@@ -120,9 +121,11 @@ extension Speech {
         // Apple Speech may return "samay" in Latin script or "समय", normalized to "time".
         #"(?:abhi\s+)?(?:time|samay|waqt|taim|tame)\s+(?:batao|bata ?do|(?:kya|kitna)\s+(?:hua|ho raha|ho gaya|hai)(?:\s+hai)?)"#,
         #"(?:abhi\s+)?kitne\s+baj(?:e|ey)\s+(?:hain|hai|hue|ho gaye)(?:\s+hain)?"#,
-        #"what(?:'s| is)\s+the\s+time(?:\s+(?:now|right now))?"#,
-        #"what\s+time\s+is\s+it(?:\s+(?:now|right now))?"#,
-        #"tell\s+me\s+the\s+time"#
+        // plain() turns the curly apostrophe in “what’s” into a space.
+        #"what(?:[' ]?s| is) (?:the (?:current )?time|current time)(?: right now)?"#,
+        #"what(?:[' ]?s| is) time right now"#,
+        #"what time is it(?: right now)?"#,
+        #"tell me the time(?: right now)?"#
     ].joined(separator: "|")
     private static let day: String = "aaj\\s+(?:ki\\s+)?(?:kya\\s+)?(?:date|tareekh|tarikh|taareekh)(?:\\s+kya)?(?:\\s+hai)?|aaj\\s+(?:kaun\\s*sa|konsa|kya)\\s+din\\s+hai|what(?:'s| is)\\s+(?:the\\s+|today's\\s+)?(?:date|day)(?:\\s+today)?|what\\s+day\\s+is\\s+it(?:\\s+today)?|(?:aaj\\s+ki\\s+)?(?:date|tareekh)\\s+(?:batao|bata ?do)"
 
@@ -132,6 +135,8 @@ extension Speech {
         let s = raw.lowercased().swap("['’‘]", "").swap("[^\\p{L}\\p{M}\\p{N}]+", " ").trimmed
         if s.has(#"\b(?:dont|don t|not|no|never|didnt|didn t|wont|wouldnt|shouldnt|cannot|cant|mustnt|mat|nahi+n?|nhi|nai|nahin|na karo|na khol\w*|na bhej\w*|नहीं|नही|मत|ना|रुको|ruko|rehne do|rahne do|hold on|wait|maybe|perhaps|shayad|शायद)\b"#) { return true }
         if s.has(#"\b(?:क्या|kya) .*\b(?:खोलो|खोलिए|खोल|करो|दबाओ|भेजो|safe|सुरक्षित|ठीक|सही|चाहिए|चाहिये|chahiye)\b"#) { return true }
+        // Only the full clock question is exempt from the "is it right" safety question rule.
+        if s.contains("what time is it right now"), plain(raw) == "what time is it right now" { return false }
         if s.has(#"\b(?:how (?:do|can|would|should|to|could)|should i|can i|could i|is it (?:safe|ok|okay|possible|right)|what if|what happens|did i|did you|i said|i asked|kaise|कैसे|क्या होगा|kya hoga|suppose|for example)\b"#) { return true }
         return raw.contains("?") && s.has(#"\b(?:open|close|quit|launch|send|click|press|delete|paste|type|submit|khol\w*|bhej\w*|खोलो|खोलिए|खोल|करो|दबाओ|भेजो)\b"#) && !s.has(#"^(?:kairo )?(?:can|could|would|will) you "#)
     }
