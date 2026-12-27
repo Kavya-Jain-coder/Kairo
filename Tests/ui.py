@@ -1,6 +1,6 @@
 """Exercise the actual local settings page with an in-memory Swift bridge."""
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 import os
 import sys
 
@@ -95,7 +95,8 @@ with sync_playwright() as pw:
         page.keyboard.press("Enter")
         assert not page.evaluate("events.some(e => e.t === 'approve')")
         page.keyboard.press("Meta+ArrowDown" if sys.platform == "darwin" else "Control+End")
-        page.wait_for_function("document.querySelector('#ap-detail').scrollTop > 0")
+        expect(once).to_be_enabled()
+        assert detail.evaluate("el => el.scrollTop > 0 && el.scrollTop + el.clientHeight + 2 >= el.scrollHeight")
         once.click()
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"one","d":"once"}
         page.evaluate("""() => {
