@@ -203,9 +203,23 @@ enum Speech {
     static func tidy(_ s: String) -> String {
         let t = s.trimmed.swap("^[\\s,.!?:;-]+", ""); return t.prefix(1).uppercased() + t.dropFirst()
     }
+    // Apply the same whole-utterance rule before routing, whether the user
+    // typed, pressed Talk, said the wake word or answered during a follow-up.
+    private static let farewellAck = #"(?:ok(?:ay)?|th?(?:i|ee)k (?:h|hai)|ठीक है|ओके)"#
+    private static let farewellLater = #"(?:baad ?(?:me|mei|mein|main)|बाद में)"#
+    private static let farewellTalk = #"(?:baat|बात) (?:karte|करते)(?: (?:h|hai|hain|hein|हैं|है))?"#
+    private static let farewell = #"^(?:\#(farewellAck) ){0,2}\#(farewellLater) \#(farewellTalk)(?: \#(farewellAck)){0,2}$"#
+
+    private static func isFarewell(_ command: String) -> Bool {
+        guard !command.contains("?"), !command.contains("？") else { return false }
+        let words = command.lowercased().swap(#"[^\p{L}\p{M}\p{N}]+"#, " ").trimmed
+        return words.has(farewell)
+    }
+
     /// Handled here, with no round trip: "stop", "be quiet", "never mind".
     static func isHush(_ s: String) -> Bool {
-        (afterWake(s, first: true) ?? s).has("^\\W*(?:(?:hey|ok|okay|arr?e|achh?a)\\W+)?(?:kairo\\W+)?(?:please\\W+)?(?:stop(?: it| talking| listening| that)?|रुको|बस करो|बस|चुप|quiet|be quiet|silence|shut up|cancel(?: that| karo| kar do)?|never ?mind|enough|that's enough|forget it|bas(?: karo| kar| ho gaya)?|chup(?: ho ?jao| raho| karo)?|ruko|ruk ja(?:o)?|band karo|re?hne do|chh?od(?:o| do))(?:\\W+(?:please|now|kairo|thanks|thank you|yaar|bhai|abhi|ab))*\\W*$")
+        let command = afterWake(s, first: true) ?? s
+        return isFarewell(command) || command.has("^\\W*(?:(?:hey|ok|okay|arr?e|achh?a)\\W+)?(?:kairo\\W+)?(?:please\\W+)?(?:stop(?: it| talking| listening| that)?|रुको|बस करो|बस|चुप|quiet|be quiet|silence|shut up|cancel(?: that| karo| kar do)?|never ?mind|enough|that's enough|forget it|bas(?: karo| kar| ho gaya)?|chup(?: ho ?jao| raho| karo)?|ruko|ruk ja(?:o)?|band karo|re?hne do|chh?od(?:o| do))(?:\\W+(?:please|now|kairo|thanks|thank you|yaar|bhai|abhi|ab))*\\W*$")
     }
     /// The speaker probably has not finished: wait a little longer before answering.
     static func trailsOff(_ s: String) -> Bool {

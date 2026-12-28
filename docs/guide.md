@@ -177,3 +177,16 @@ Quit Kairo. Move `/Applications/Kairo.app` to the Trash and remove its permissio
 ## Credits
 
 Kokoro-82M voice (Apache 2.0), sherpa-onnx (Apache 2.0), ONNX Runtime (MIT), eSpeak NG (GPL 3), Silero VAD (MIT), marked (MIT), DOMPurify (Apache 2.0 / MPL 2.0), KaTeX (MIT), weather by [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+
+
+## First reply and ending a conversation
+
+With **Speak Answers** enabled, try “Kairo, what is the time right now?” on a fresh launch. If only text appears, check the output device in System Settings → Sound. To isolate playback, quit Kairo and run this optional test at a comfortable speaker volume.
+
+```bash
+/Applications/Kairo.app/Contents/MacOS/Kairo --check-voice
+```
+
+Listen for “This is the first reply” followed by “This is the second reply.” The test starts a fresh voice engine with the default voice, without opening the microphone, reading chat history or contacting an AI service. A completed callback alone cannot confirm audible sound. Note which replies you heard and whether the output used speakers or headphones.
+
+“Baad mein baat karte hain” ends the current interaction locally from Talk, a wake request or a follow-up. It also works as a standalone typed command. No Ollama or Groq connection is needed. The wake setting stays unchanged. A question or message containing the phrase is still treated as a request.

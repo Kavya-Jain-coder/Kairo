@@ -30,3 +30,44 @@ enum Check {
         dispatchMain()
     }
 }
+
+/// Standalone speaker test. Run before creating the app delegate so no
+/// microphone, account, wake listener or automation service is started.
+@MainActor
+enum VoiceCheck {
+    static func run() -> Never {
+        let voice = Voice()
+        var completed = 0
+        var started = false
+        voice.onChunk = { _, duration in
+            started = true
+            print("Reply \(completed + 1) scheduled · \(Int(duration * 1000)) ms of speech")
+            fflush(stdout)
+        }
+        voice.onOutputFailure = {
+            print("Reply \(completed + 1) failed during synthesis or playback.")
+            exit(1)
+        }
+        voice.onQuiet = {
+            guard started else { print("No speech was scheduled."); exit(1) }
+            completed += 1
+            if completed == 2 {
+                print("Both playback callbacks finished. Only you can confirm whether both were audible.")
+                exit(0)
+            }
+            started = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                voice.say("This is the second reply.")
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
+            print("Voice check timed out.")
+            exit(2)
+        }
+        print("Listen for two replies. This check uses only the speaker.")
+        fflush(stdout)
+        voice.say("This is the first reply.")
+        RunLoop.main.run()
+        exit(2)
+    }
+}

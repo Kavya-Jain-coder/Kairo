@@ -363,15 +363,22 @@ for end in ["", "stop listening", "Kairo, stop", "bas", "thank you", "that's all
 }
 for farewell in ["Okay, Thik hai, baadmei baat karte h", "Baad mein baat Karte hain thik hai okay",
                  "Theek hai, baadme baat karte hai.", "Baad mei baat karte hain!", "बाद में बात करते हैं।",
-                 "ओके, ठीक है, बाद में बात करते हैं", "Baadmein baat karte hain, okay."] {
+                 "ओके, ठीक है, बाद में बात करते हैं", "Baadmein baat karte hain, okay.",
+                 "baad mei baat karte h", "Kairo, baad mei baat karte h", "Kairo baad mein baat karte hain, theek hai.",
+                 "Baad me baat karte", "बाद में बात करते हैं, okay", "Baad mein baat karte hein."] {
     let input = Speech.spokenInput(farewell)
+    check(Speech.isHush(farewell), "stop before model routing on typed or addressed input")
+    check(Speech.isHush(input), "stop before model routing even outside a follow-up")
     check(window.next(input, now: 155, answeringQuestion: false, explicit: false) == .stop, "end follow-up")
     check(window.next(input, now: 155, answeringQuestion: true, explicit: false) == .stop, "end after a question")
     check(Speech.consent(input) == nil, "farewell cannot authorize a send")
 }
 for phrase in ["Message Riya saying baad mein baat karte hain", "Type baadmei baat karte h",
                "Baad mein baat karte hain?", "Baad mein baat karte hain aur Notes kholo",
-               "Okay thik hai", "कल बाद में बात करते हैं लिखो"] {
+               "Okay thik hai", "कल बाद में बात करते हैं लिखो", "Baad mein", "baad mein baat",
+               "Tell me what baad mein baat karte hain means", "Baad mein baat karte hain kya?",
+               "Kairo, type baad mei baat karte h", "Kairo baad mein baat karte hain?"] {
+    check(!Speech.isHush(phrase), "preserve content and questions before routing")
     check(window.next(phrase, now: 155, answeringQuestion: true, explicit: false) != .stop,
           "embedded, incomplete and interrogative phrases are not farewells")
 }
@@ -400,6 +407,28 @@ let replacement = recognition.start()
 check(!recognition.acceptsPartial(abandoned) && recognition.acceptsPartial(replacement), "replacement invalidates previous audio")
 
 // A device change must not strand synthesis or complete the wrong reply.
+// A cold speaker needs a short lead-in, not a delay on every phrase.
+var playback = PlaybackStart()
+playback.engineStarted(at: 50)
+check((4799...4800).contains(playback.leadIn(at: 50, rate: 24000)), "cold speaker lead-in")
+check((2399...2400).contains(playback.leadIn(at: 50.1, rate: 24000)), "synthesis time counts toward warmup")
+check(playback.leadIn(at: 51, rate: 24000) == 0, "warm output starts immediately")
+check(playback.requestRetry() && playback.waiting, "retain first clip on cold start failure")
+check(!playback.requestRetry(), "coalesce repeated output changes")
+playback.resume()
+check(!playback.waiting && !playback.requestRetry(), "retry is bounded")
+playback.resetClip()
+check(playback.requestRetry(), "next clip has its own retry")
+playback.resetClip()
+check(!playback.waiting, "a stop clears a pending retry")
+check(SpeechSamples.trim([], tail: 0.2, rate: 24000).isEmpty, "empty render cannot be spoken")
+check(SpeechSamples.trim([Float](repeating: 0, count: 2400), tail: 0.2, rate: 24000).isEmpty,
+      "silent Kokoro output needs fallback")
+check(SpeechSamples.trim([0.5, .nan, 0.4], tail: 0.2, rate: 24000).isEmpty,
+      "invalid samples never reach output")
+let audible = SpeechSamples.trim([Float](repeating: 0.2, count: 480), tail: 0.2, rate: 24000)
+check(audible.count == 5280 && audible[240] == 0.2 && audible.last == 0, "keep speech with a short tail")
+
 var generation = VoiceGeneration()
 let initialOutput = generation.output, initialReply = generation.reply
 generation.changeOutput()

@@ -257,19 +257,12 @@ struct FollowUpWindow {
         toolSucceeded || !said.trimmed.isEmpty || !shown.trimmed.isEmpty
     }
 
-    // Recognition can move short acknowledgements to either end. Require the
-    // entire utterance to be a farewell so quoted content cannot end a turn.
-    private static let ack = #"(?:ok(?:ay)?|th(?:i|ee)k hai|ठीक है|ओके)"#
-    private static let later = #"(?:baad ?(?:me|mei|mein|main) baat karte (?:h|hai|hain)|बाद में बात करते (?:हैं|है))"#
-    private static let farewell = #"^(?:\#(ack) ){0,2}\#(later)(?: \#(ack)){0,2}$"#
-
     enum Next: Equatable { case submit, stop, resume(TimeInterval) }
     func next(_ text: String, now: TimeInterval, answeringQuestion: Bool, explicit: Bool) -> Next {
         let s = text.trimmed
         if s.isEmpty || Speech.isHush(s) { return .stop }
         let words = Speech.plain(s)
         let ending = s.lowercased().swap("['’]", "").swap("[^\\p{L}\\p{M}\\p{N}]+", " ").trimmed
-        if !s.contains("?"), ending.has(Self.farewell) { return .stop }
         if ending.has(#"^(?:(?:thanks |thank you )?(?:that is|thats) all i (?:needed|wanted)|bas itna hi (?:tha|chahiye tha)|बस इतना ही(?: था| चाहिए था)?)$"#) { return .stop }
         if s.has(#"^(?:धन्यवाद|शुक्रिया|हो गया)[।.!]?$"#) || words.has(#"^(?:thanks|thank you(?: so much)?|shukriya|done|ho gaya|bas itna hi|that's (?:it|all)|kuch nahi|nothing)$"#) { return .stop }
         let quick = Speech.quick(s)

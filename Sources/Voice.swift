@@ -38,6 +38,7 @@ final class Voice {
     private var tts: OpaquePointer?, tried = false                       // on `work`
     private var chunker = Chunker(), open = false, making = 0, letters = 0
     private var generation = VoiceGeneration()
+    private var playback = PlaybackStart()
     private var clips: [Clip] = [], began = Date(), meter: Timer?, rest: DispatchWorkItem?, unload: DispatchWorkItem?, wired = false
 
     var sounding: Bool { !clips.isEmpty }
@@ -49,13 +50,27 @@ final class Voice {
     // MARK: Speaking
 
     func preload() { unload?.cancel(); work.async { self.load() } }
-    func begin() { stop(); open = true; preload() }
+    func prepareForLaunch() {
+        guard !active else { return }
+        preload()
+        _ = wake()
+        doze() // A cancelled greeting must not keep the device or model awake.
+    }
+
+    func begin() {
+        stop()
+        open = true
+        preload()
+        // Bring up the audio device while the first sentence is being made.
+        // A transient failure here is retried when the actual clip arrives.
+        _ = wake()
+    }
     func feed(_ d: String) { open = true; chunker.hurry = ahead < 4; for p in chunker.feed(d) { make(p) } }
     func flush() { chunker.hurry = ahead < 4; for p in chunker.flush() { make(p) }; open = false; settle() }
     func say(_ text: String) { begin(); feed(text); flush() }
 
     func stop() {
-        generation.stop(); chunker = Chunker(); open = false; making = 0; letters = 0; let was = sounding; clips = []; meter?.invalidate(); meter = nil
+        generation.stop(); playback.resetClip(); chunker = Chunker(); open = false; making = 0; letters = 0; let was = sounding; clips = []; meter?.invalidate(); meter = nil
         if was { player.volume = 0; player.stop(); player.volume = 1; onMain { self.onLevel(0, [Float](repeating: 0, count: 32)) } }
         doze()
     }
@@ -70,36 +85,61 @@ final class Voice {
     }
 
     private func play(_ c: Clip) {
-        guard wake() else { outputFailed(); return }
-        clips.append(c); schedule(c); if clips.count == 1 { start(c) }
+        guard !c.samples.isEmpty else { reportFailure(); settle(); return }
+        clips.append(c)
+        guard !playback.waiting else { return }
+        if clips.count > 1 && !engine.isRunning { return recoverOutput() }
+        guard wake() else { return recoverOutput() }
+        schedule(c, first: clips.count == 1)
+        if clips.count == 1 { start(c) }
         if !player.isPlaying { player.play() }
     }
-    private func outputFailed() {
-        generation.changeOutput()
-        clips.removeAll()
+
+    private func reportFailure() {
         if generation.shouldReportFailure() {
             let id = generation.reply
             onMain { if self.generation.reply == id { self.onOutputFailure() } }
         }
-        settle()
     }
 
-    private func resumeAfterOutputChange() {
-        guard sounding else { return }
+    private func recoverOutput() {
+        guard sounding, !playback.waiting else { return }
         generation.changeOutput()
         player.stop()
-        guard wake() else { outputFailed(); return }
-        for clip in clips { schedule(clip) }
-        began = Date()
-        player.play()
+        guard playback.requestRetry() else {
+            clips.removeAll()
+            reportFailure()
+            settle()
+            return
+        }
+        let token = generation.output
+        // Let Core Audio finish changing routes. A stop or a newer reply
+        // invalidates this retry, including clips still being synthesized.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, self.generation.output == token, let first = self.clips.first else { return }
+            self.playback.resume()
+            guard self.wake() else { return self.recoverOutput() }
+            for (index, clip) in self.clips.enumerated() { self.schedule(clip, first: index == 0) }
+            if self.meter == nil { self.start(first) } else { self.began = Date() }
+            self.player.play()
+        }
     }
 
-    private func schedule(_ c: Clip) {
-        let t = generation.output, b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(c.samples.count))!; b.frameLength = b.frameCapacity
-        c.samples.withUnsafeBufferPointer { b.floatChannelData![0].update(from: $0.baseAddress!, count: c.samples.count) }
+    private func schedule(_ c: Clip, first: Bool) {
+        let t = generation.output
+        let lead = first ? playback.leadIn(at: ProcessInfo.processInfo.systemUptime, rate: Self.rate) : 0
+        let frames = AVAudioFrameCount(lead + c.samples.count)
+        let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        b.frameLength = frames
+        let channel = b.floatChannelData![0]
+        if lead > 0 { channel.update(repeating: 0, count: lead) }
+        c.samples.withUnsafeBufferPointer { channel.advanced(by: lead).update(from: $0.baseAddress!, count: c.samples.count) }
         player.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in DispatchQueue.main.async {
             guard let self, self.generation.output == t, !self.clips.isEmpty else { return }
-            self.clips.removeFirst(); if let n = self.clips.first { self.start(n) } else { self.settle() }
+            guard self.engine.isRunning else { return self.recoverOutput() }
+            self.playback.resetClip()
+            self.clips.removeFirst()
+            if let n = self.clips.first { self.start(n) } else { self.settle() }
         } }
     }
     private func start(_ c: Clip) {
@@ -131,15 +171,19 @@ final class Voice {
             #if PROBE
             if ProcessInfo.processInfo.environment["KAIRO_LOUD"] == nil { engine.mainMixerNode.outputVolume = 0 }
             #endif
-            NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in // headphones came or went
-                self?.resumeAfterOutputChange()
+            _ = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in // headphones came or went
+                self?.recoverOutput()
             }
         }
-        if !engine.isRunning { engine.prepare(); do { try engine.start() } catch { return false } }
+        if !engine.isRunning {
+            engine.prepare()
+            do { try engine.start() } catch { return false }
+            playback.engineStarted(at: ProcessInfo.processInfo.systemUptime)
+        }
         return true
     }
     private func doze() { // let the sound hardware sleep soon, and hand back the model's memory later
-        rest?.cancel(); let r = DispatchWorkItem { [weak self] in guard let self, !self.active else { return }; self.engine.stop() }; rest = r; DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: r)
+        rest?.cancel(); let r = DispatchWorkItem { [weak self] in guard let self, !self.active else { return }; if self.wired { self.player.stop(); self.fx.stop(); self.engine.stop() } }; rest = r; DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: r)
         unload?.cancel(); let u = DispatchWorkItem { [weak self] in guard let self, !self.active else { return }; self.work.async { if let t = self.tts { SherpaOnnxDestroyOfflineTts(t); self.tts = nil; self.tried = false } } }; unload = u; DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: u)
     }
 
@@ -176,14 +220,17 @@ final class Voice {
     private func synth(_ text: String, _ sid: Int32, _ speed: Float) -> [Float] {
         load(); guard let tts else { return Self.system(text, speed, "the model did not load") }
         var g = SherpaOnnxGenerationConfig(); g.sid = sid; g.speed = speed; g.silence_scale = 0.2
-        guard let a = SherpaOnnxOfflineTtsGenerateWithConfig(tts, text, &g, nil, nil), a.pointee.n > 0 else { return Self.system(text, speed, "nothing was synthesised") }; defer { SherpaOnnxDestroyOfflineTtsGeneratedAudio(a) }
-        return Self.trim(Array(UnsafeBufferPointer(start: a.pointee.samples, count: Int(a.pointee.n))), tail: text.has("[.!?…][\"')]*$") ? 0.24 : 0.07)
-    }
-    /// The model pads each piece with silence; keep just enough for natural phrasing.
-    static func trim(_ s: [Float], tail: Double) -> [Float] {
-        guard let a = s.firstIndex(where: { abs($0) > 0.012 }), let b = s.lastIndex(where: { abs($0) > 0.008 }) else { return [Float](repeating: 0, count: 2400) }
-        var o = Array(s[max(0, a - 480)..<min(s.count, b + 960)]); for i in 0..<min(120, o.count) { o[i] *= Float(i) / 120; o[o.count - 1 - i] *= Float(i) / 120 }
-        return o + [Float](repeating: 0, count: Int(tail * rate))
+        guard let a = SherpaOnnxOfflineTtsGenerateWithConfig(tts, text, &g, nil, nil) else {
+            return Self.system(text, speed, "nothing was synthesised")
+        }
+        defer { SherpaOnnxDestroyOfflineTtsGeneratedAudio(a) }
+        guard a.pointee.n > 0, let samples = a.pointee.samples else {
+            return Self.system(text, speed, "empty render")
+        }
+        let pcm = Array(UnsafeBufferPointer(start: samples, count: Int(a.pointee.n)))
+        let tail = text.has("[.!?…][\"')]*$") ? 0.24 : 0.07
+        let trimmed = SpeechSamples.trim(pcm, tail: tail, rate: Self.rate)
+        return trimmed.isEmpty ? Self.system(text, speed, "silent render") : trimmed
     }
     /// Fallback if the neural voice cannot load: the voice built into macOS.
     private static func system(_ text: String, _ speed: Float, _ why: String) -> [Float] {
@@ -196,6 +243,7 @@ final class Voice {
             var given = false; c.convert(to: o, error: nil) { _, st in if given { st.pointee = .noDataNow; return nil }; given = true; st.pointee = .haveData; return b }
             s += UnsafeBufferPointer(start: o.floatChannelData![0], count: Int(o.frameLength))
         }
-        _ = done.wait(timeout: .now() + 12); return s.isEmpty ? [Float](repeating: 0, count: 2400) : trim(s, tail: 0.2)
+        guard done.wait(timeout: .now() + 12) == .success else { return [] }
+        return SpeechSamples.trim(s, tail: 0.2, rate: rate)
     }
 }

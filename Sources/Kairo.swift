@@ -52,7 +52,7 @@ import UserNotifications
         brain = thinker(); brain.on = { [weak self] e, t in self?.heard(e, t) }
         voice.onChunk = { [weak self] s, d in self?.ears.speaking(s); self?.ui(["t": "spoken", "text": s, "dur": d]); self?.refresh() }
         voice.onOutputFailure = { [weak self] in
-            self?.ui(["t": "notice", "bad": true, "text": "Audio could not start. Check Sound → Output in System Settings."])
+            self?.ui(["t": "notice", "bad": true, "text": "Could not play the reply. Check Sound → Output or run Kairo --check-voice."])
         }
         voice.onQuiet = { [weak self] in self?.ears.speaking(nil); self?.settle() }
         voice.onLevel = { [weak self] l, b in if self?.listening == false { self?.level(l, b) } }
@@ -67,6 +67,7 @@ import UserNotifications
     func start() {
         locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         for (n, on) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] { DistributedNotificationCenter.default().addObserver(forName: .init(n), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lock(on) } } }
+        if greetAloud, store.settings.voiceOn, !locked { voice.prepareForLaunch() }
         dropPasted(); door.start { [weak self] u in onMain { self?.mcp = u; self?.brain.connect(u) } }; ears.warm(); Hands.follow()
         Task { // macOS asks for each of these once; the answers are the person's
             if store.settings.wake { if await Ears.allowed() { if !busy, !listening { rest() } } }
@@ -584,7 +585,7 @@ import UserNotifications
 
     func ready() {
         let h = Calendar.current.component(.hour, from: Date()), name = store.settings.name, hi = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
-        let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). I am Kairo. What should I call you?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty
+        let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). I am Kairo. What should I call you?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty && !busy && !listening && !voice.active && !locked
         greetAloud = false; phase = ""; ui(["t": "init", "greet": history.isEmpty ? greet : "", "speaking": aloud, "settings": payload()])
         ui(["t": "link", "s": link.1 == "Connecting" ? "" : link.0 ? "online" : "bad", "text": link.1]); showTimers(); showFiles()
         for (i, e) in history.enumerated() where i < history.count - 1 || !busy { ui(["t": "ask", "text": e.q]); ui(["t": "say", "d": e.say]); ui(["t": "show", "d": e.show]); ui(["t": "end", "ms": e.ms, "stopped": e.stopped]); ui(["t": "quiet"]) }
