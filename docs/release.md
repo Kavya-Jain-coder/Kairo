@@ -1,6 +1,31 @@
 # Packaging Kairo for Mac
 
-For the maintainer. Friends only need a published DMG, an Apple silicon Mac and macOS 26 or later. [Installation instructions](../README.md#install-a-published-dmg)
+## Free setup without a developer membership
+
+[First install](../README.md#free-setup-for-a-first-install) works directly from the repository. Friends need Apple silicon, macOS 26 or later, Command Line Tools with SDK 26 or later and write access to Applications. The free kit compiles the app on their Mac. The local signature has no Developer ID or notarization.
+
+From a clean commit, use one of these commands.
+
+| Command | Output |
+| --- | --- |
+| `./release.sh source` | Portable source ZIP, SHA-256, release notes and source revision |
+| `./release.sh setup` | Same files plus a source DMG and its SHA-256. Mounts read-only and runs a strict build without launching the app |
+| `./release.sh preview` | Private ad hoc app DMG for packaging tests on the build Mac |
+| `./release.sh draft` | Regenerates a source ZIP and uploads it, its checksum and SOURCE.txt to a **draft** GitHub prerelease |
+
+Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
+
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-8-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+
+## Prepare a GitHub source draft
+
+1. Run the tests and `./release.sh setup`. Test the free kit on another account or Mac when available. Review the [component notices](../Distribution/Notices/Components.txt), including redistribution obligations and corresponding source for any GPL-covered code in the prebuilt speech libraries. The kit contains Swift source and prebuilt dependencies. Verify matching upstream versions and provide required source and notices before distributing. A link to the Git repository alone does not settle these obligations.
+2. Push the intended commit to `Kavya-Jain-coder/Kairo` on `main`. Check GitHub Actions and SonarCloud. With GitHub CLI installed and signed in to the correct account, run `./release.sh draft` to upload a draft. This is the only source command that contacts GitHub. It checks the remote main commit and the latest push run of `check.yml`. Review third-party checks separately.
+3. In GitHub Releases, verify the draft target, tag, checksum, required source materials and notes. If you add the optional source DMG, use the same SOURCE.txt revision and include the matching checksum. Keep it a draft until you finish reviewing. Publishing is a separate manual action. If a draft already exists, review it before changing the build number or retrying.
+
+## Optional Developer ID distribution
+
+The following sections cover an app you can drag into Applications. A Developer ID Application certificate and Apple notarization are required for this release path.
 
 ## Test the installer locally
 

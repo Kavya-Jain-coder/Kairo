@@ -15,36 +15,47 @@ Say **“Kairo, Notes kholo”** (pronounced *Kai-ro*) to open Notes, or start a
 
 Choose **Apple menu → About This Mac**. Look for an **Apple M-series chip** and **macOS 26 or newer**. Intel Macs and earlier macOS versions are unsupported.
 
-### Install a published DMG
+### Free setup for a first install
 
-Check [Kairo releases](https://github.com/Kavya-Jain-coder/Kairo/releases) for a signed and notarized **Kairo-…-arm64.dmg**. If you only see source archives or a voice model, use the source instructions below or wait for a published DMG.
+Start here if someone sent you this repository. You need a Mac where you can install apps in **Applications**. Kairo compiles locally with Apple's free tools. The project includes prebuilt speech libraries. Only run setup from a source you trust.
 
-1. Open the downloaded disk image. Drag **Kairo** onto **Applications** and wait for the copy to finish.
-2. Eject the image. Open **Kairo** from Applications. If macOS cannot verify the developer, stop and check the release with the maintainer.
-3. Continue to [Choose your permissions](#choose-your-permissions). The DMG includes Kokoro and an offline **Start Here** guide. Built-in commands work without Terminal or an AI account.
-
-### Build from source
-
-Open **Terminal** using Spotlight (⌘ Space). If you haven't installed Apple's Command Line Tools, run this once and finish the installer before continuing.
+**1. Install Apple’s tools.** Open Terminal using Spotlight (⌘ Space). Run this once and finish the installer. If the tools are already installed, continue.
 
 ```bash
 xcode-select --install
 ```
 
-If macOS says they're already installed, continue. You need a current toolchain with the macOS 26 SDK. You can check it with `xcrun --sdk macosx --show-sdk-version`. If it prints a version below 26, update the tools in **System Settings → General → Software Update**.
+**2. Pick one setup method.** The GitHub option works directly from this repository. You can skip it if you have the source kit.
 
-#### Download, build and open
-
-For your **first install**, paste this whole block into Terminal. It creates `~/Kairo` and builds the app on your Mac. The [build script](build.sh) updates an existing `/Applications/Kairo.app`. If you already have this project, use [Update Kairo](#update-kairo) instead.
+**From GitHub** · Paste this whole block. It saves a copy in `~/Kairo` for later updates.
 
 ```bash
 git clone https://github.com/Kavya-Jain-coder/Kairo.git "$HOME/Kairo" &&
 cd "$HOME/Kairo" &&
-./build.sh install &&
-open /Applications/Kairo.app
+bash setup.sh
 ```
 
-Look for `Installed /Applications/Kairo.app` in Terminal. Keep the `Kairo` folder for updates. The app can speak using a built-in macOS voice. [Kokoro](docs/guide.md#optional-kokoro-voice) is an optional voice download.
+**From a [source release](https://github.com/Kavya-Jain-coder/Kairo/releases)** · Choose an asset ending in **-Source.zip** when available. Compare its SHA-256 with the release notes before extracting. Open **Start Here.html** in the extracted folder. If you have a **-Source.dmg**, mount it first. Use only the matching command.
+
+| Where the files are | Run in Terminal |
+| --- | --- |
+| Extracted ZIP in Downloads | `cd "$HOME/Downloads/Kairo-Setup" && bash setup.sh` |
+| Mounted source DMG | `cd "/Volumes/Kairo Setup" && bash setup.sh` |
+
+**3. Wait for Kairo to open.** Look for `Installed /Applications/Kairo.app`. Eject the disk if you used one. Choose **Show Kairo** from the menu bar and [ask for the time](#your-first-command). You can skip permissions for the typed test. The free setup uses the macOS voice and skips the optional [Kokoro download](docs/guide.md#optional-kokoro-voice).
+
+Setup checks the OS, SDK and bundled dependencies. It stops if Kairo is already installed. For an existing copy, see [Update Kairo](#update-kairo). If macOS blocks a file, stop and confirm its source. Keep Gatekeeper enabled.
+
+### Install a published DMG
+
+A **-Source.dmg** contains the free setup above. Only use drag and drop if the [release](https://github.com/Kavya-Jain-coder/Kairo/releases) explicitly identifies a signed and notarized **-arm64.dmg**. Availability depends on Apple Developer ID signing.
+
+1. Open the verified disk image. Drag **Kairo** onto **Applications** and wait for the copy to finish.
+2. Eject it and open **Kairo** from Applications. If macOS cannot verify the developer, stop and check the release with the maintainer.
+
+### Build from source
+
+For a test build with no installation, run `bash setup.sh check` in the project folder. Developers can also [build app and probe variants](docs/guide.md#project-layout).
 
 ### Choose your permissions
 
@@ -139,9 +150,11 @@ Click **Save**, then **Run**, or say **“Kairo, Study time routine chalao.”**
 
 ## Update Kairo
 
-Right-click the icon and choose **Quit Kairo**. Closing the window leaves the app running. For a DMG installation, download the next verified DMG, drag Kairo into Applications and confirm **Replace**. Reopen Kairo and check your permissions. Switching signing identities can trigger new permission prompts.
+Right-click the icon and choose **Quit Kairo**. Closing the window leaves the app running. For a signed app installed by drag and drop, download the next verified DMG, drag Kairo into Applications and confirm **Replace**. Reopen Kairo and check your permissions. Switching signing identities can trigger new permission prompts.
 
-If you built from source, run this in Terminal.
+If you installed from a source ZIP or source DMG, keep your settings and move the old app to the Trash before running the new setup. Keep the previous copy until the update works. macOS may ask for permissions again.
+
+For a Git clone, run this in Terminal.
 
 ```bash
 cd "$HOME/Kairo" &&
@@ -175,7 +188,7 @@ When reporting a problem, include your chip, macOS version, the step that failed
 
 ## Packaging Kairo
 
-Maintainers can [build a local DMG preview or sign and notarize a release](docs/release.md). A preview is for testing on the build Mac only.
+Maintainers can [create the free source kits, prepare a GitHub draft, or sign and notarize a release](docs/release.md). A preview is for testing on the build Mac only.
 
 ## Credits
 

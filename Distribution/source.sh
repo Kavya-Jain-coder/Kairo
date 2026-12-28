@@ -1,0 +1,134 @@
+#!/bin/bash
+# Run via ./release.sh. Works with macOS Bash 3.2.
+set -euo pipefail
+fail() { echo "$*" >&2; exit 1; }
+mode=${1:-}
+case "$mode" in source|setup|draft) ;; *) fail "Choose source, setup or draft." ;; esac
+root=$(pwd -P)
+[[ $(git rev-parse --show-toplevel) == "$root" ]] || fail "Run from the Kairo Git folder."
+commit=$(git rev-parse HEAD)
+changes=$(git status --porcelain --untracked-files=normal)
+[[ -z "$changes" ]] || fail "Save changes before packaging. Only committed files are included."
+if [[ $mode == setup ]]; then
+  [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || fail "Creating a setup DMG requires an Apple silicon Mac."
+fi
+version=$(python3 -c 'import plistlib
+with open("Info.plist","rb") as f:
+    p=plistlib.load(f)
+print(p["CFBundleShortVersionString"]+"-"+p["CFBundleVersion"])')
+[[ $version =~ ^[0-9]+([.][0-9]+){1,2}-[0-9]+$ ]] || fail "Invalid version."
+name="Kairo-$version-Source"
+repo=Kavya-Jain-coder/Kairo
+tag="v$version-source"
+out="$root/build/distribution"
+mkdir -p "$out"
+stage=$(mktemp -d "$out/.source.XXXXXXXX")
+mount="$stage/mount"
+cleanup() {
+  if [[ -d "$mount" ]]; then
+    hdiutil detach -quiet "$mount" 2>/dev/null || rmdir "$mount" 2>/dev/null || {
+      echo "Eject the setup disk before removing $stage." >&2
+      return
+    }
+  fi
+  rm -rf -- "$stage"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+result="$stage/result"
+mkdir "$result"
+# Allow only the files needed for a local build, without Git metadata, account
+# information, signing keys, logs, responses, add-on voice or app bundles.
+zip="$result/$name.zip"
+export TZ=UTC
+git archive --format=zip --prefix=Kairo-Setup/ -o "$zip" "$commit" -- \
+  setup.sh build.sh Info.plist Kairo.icns README.md Sources UI Vendor/include Vendor/lib \
+  Vendor/models/silero_vad.onnx Distribution/dependencies.sha256 Distribution/Notices
+python3 - "$zip" "$commit" <<'PY'
+import subprocess
+import sys
+import zipfile
+path, commit = sys.argv[1:]
+with zipfile.ZipFile(path, "a") as archive:
+    stamp = archive.infolist()[0].date_time
+    guide = subprocess.check_output(["git", "show", commit + ":Distribution/Free Setup.html"])
+    for name, data in [("Start Here.html", guide), ("SOURCE.txt", (commit + "\n").encode())]:
+        item = zipfile.ZipInfo("Kairo-Setup/" + name, stamp)
+        item.external_attr = 0o100644 << 16
+        archive.writestr(item, data)
+PY
+unzip -q "$zip" -d "$stage"
+kit="$stage/Kairo-Setup"
+[[ -z $(find "$kit" -type l -print) ]] || fail "Links are not permitted inside the source kit."
+(
+  cd "$kit"
+  shasum -a 256 -c Distribution/dependencies.sha256 >/dev/null
+  bash -n setup.sh
+  for file in build.sh Sources/main.swift UI/index.html Kairo.icns 'Start Here.html' Distribution/Notices/Components.txt; do
+    [[ -s "$file" ]] || fail "Missing $file."
+  done
+  [[ $(cat SOURCE.txt) == "$commit" ]] || fail "Wrong source revision."
+)
+cp "$kit/SOURCE.txt" "$result/"
+if [[ $mode == setup ]]; then
+  dmg="$result/$name.dmg"
+  hdiutil create -quiet -volname "Kairo Setup" -srcfolder "$kit" -fs HFS+ -format UDZO "$dmg"
+  hdiutil verify "$dmg"
+  mkdir "$mount"
+  hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" "$dmg"
+  cmp "$mount/SOURCE.txt" "$kit/SOURCE.txt"
+  cmp "$mount/Start Here.html" "$kit/Start Here.html"
+  # Prove that the read-only disk builds without modifying Applications or starting Kairo.
+  KAIRO_STRICT_BUILD=1 bash "$mount/setup.sh" check
+  hdiutil detach -quiet "$mount"
+  rmdir "$mount" 2>/dev/null || true
+fi
+(
+  cd "$result"
+  for file in "$name".zip "$name".dmg; do
+    if [[ -f "$file" ]]; then
+      shasum -a 256 "$file" > "$file.sha256"
+      shasum -a 256 -c "$file.sha256"
+    fi
+  done
+)
+cat > "$result/Release.md" <<EOF
+## Kairo $version for Apple silicon · macOS 26+
+
+This is a **source build**. Your Mac compiles Kairo locally using Apple Command Line Tools.
+The kit includes prebuilt speech libraries and uses the system voice. No paid Apple membership or AI key is needed for built-in commands.
+
+1. Download **$name.zip**, extract it in Downloads and open **Start Here.html** inside **Kairo-Setup**.
+2. Install Apple's Command Line Tools if needed. Follow the ZIP command in the guide.
+3. Open Show Kairo from the menu bar and type **What time is it?** You can skip permissions for this test.
+
+Wake listening starts on after microphone approval. Only grant permissions you need.
+AI requests can include screen content and files. Check the target before approving actions.
+Try “Repeat that” or “Hindi mein samjhao” after an AI reply. Speech recognition varies by speaker and language.
+
+[Source and update instructions](https://github.com/$repo/tree/$commit#install-kairo) · [Privacy](https://github.com/$repo/blob/$commit/docs/guide.md#privacy-and-controls)
+
+SHA-256 for the source kit
+
+    $(cat "$zip.sha256")
+EOF
+if [[ $mode == draft ]]; then
+  # Refuse stale or untested revisions. A draft leaves publication to its author.
+  command -v gh >/dev/null || fail "Install GitHub CLI and sign in with gh auth login."
+  export GH_HOST=github.com
+  tip=$(gh api "repos/$repo/commits/main" --jq .sha)
+  [[ $tip == "$commit" ]] || fail "Push this commit to main first."
+  existing=$(gh api "repos/$repo/git/matching-refs/tags/$tag" --jq '.[].ref')
+  [[ -z "$existing" ]] || fail "A tag with this prefix already exists. Check the release version."
+  conclusion=$(gh run list --repo "$repo" --workflow check.yml --branch main --event push \
+    --commit "$commit" --limit 1 --json conclusion --jq '.[0].conclusion')
+  [[ $conclusion == success ]] || fail "Wait for the Kairo checks on this commit to pass."
+  gh release create "$tag" --repo "$repo" --draft --prerelease --target "$commit" \
+    --title "Kairo $version · Source setup" --notes-file "$result/Release.md" \
+    "$zip" "$zip.sha256" "$result/SOURCE.txt"
+  echo "Review the draft in GitHub Releases. No public release was published."
+fi
+final="$out/$name-${stage##*.}"
+[[ ! -e "$final" ]] || fail "Destination already exists."
+mv "$result" "$final"
+echo "Verified source kit from $commit in $final"

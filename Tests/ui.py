@@ -213,4 +213,15 @@ with sync_playwright() as pw:
     }""")
     assert guide.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(7, 18, 27)"
     print("Passed offline setup guide style policy checks")
+    setup = browser.new_page(viewport={"width": 360, "height": 720})
+    setup.set_content((ui.parent / "Distribution" / "Free Setup.html").read_text())
+    assert setup.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(8, 23, 32)"
+    assert setup.locator("code").all_text_contents() == [
+        "xcode-select --install",
+        'cd "$HOME/Downloads/Kairo-Setup" && bash setup.sh',
+        'cd "/Volumes/Kairo Setup" && bash setup.sh',
+    ]
+    assert setup.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    assert setup.locator("script, iframe, form").count() == 0
+    print("Passed offline free setup guide checks")
     browser.close()

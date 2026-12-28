@@ -21,6 +21,8 @@ jobs:
         run: |
           ./build.sh
           ./build.sh probe
+      - name: Verify free source setup from a mounted read-only DMG
+        run: ./release.sh setup
       - name: Build and inspect a local DMG on manual runs
         if: github.event_name == 'workflow_dispatch'
         run: ./release.sh preview

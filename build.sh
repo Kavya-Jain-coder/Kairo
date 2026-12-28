@@ -69,7 +69,11 @@ cp Info.plist $C/; [[ $MODE == probe ]] && /usr/libexec/PlistBuddy -c "Set CFBun
 cp -R UI $C/Resources/; cp Vendor/lib/*.dylib $C/Frameworks/
 cp -cR Vendor/models/ $C/Resources/models/ 2>/dev/null || cp -R Vendor/models/ $C/Resources/models/
 [[ -f Kairo.icns ]] && cp Kairo.icns $C/Resources/
-xattr -cr "$APP"; for f in $C/Frameworks/*.dylib; do codesign -f $SIGN "$f" 2>/dev/null; done
+# Remove signing-incompatible Finder metadata only. Preserve quarantine and provenance.
+for attr in com.apple.FinderInfo com.apple.ResourceFork; do
+  xattr -dr "$attr" "$APP" 2>/dev/null || true
+done
+for f in $C/Frameworks/*.dylib; do codesign -f $SIGN "$f" 2>/dev/null; done
 codesign -f $SIGN "$APP" 2>/dev/null; codesign --verify --deep --strict "$APP"
 echo "Built $PWD/$APP"
 if [[ $MODE == install ]]; then
