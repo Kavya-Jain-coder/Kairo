@@ -26,6 +26,30 @@ Built-in commands cover common actions such as opening apps, navigating tabs, sc
 
 With a suitable model and permissions, Kairo can read a window, click controls, check a calendar, draft email, read files or run a Shortcut. Review actions in unfamiliar apps. Model accuracy varies by language and task.
 
+## Dictation and messages
+
+Kairo separates an instruction from the words you want to type. Try a non-sensitive example first. Apple Speech can mishear names and negatives, so read the whole preview. Each approval here requires an on-screen choice. A spoken “yes” cannot authorize it.
+
+| Say or type | Expected result |
+| --- | --- |
+| “Type the words do not disturb” | Preview `do not disturb` for the selected field. |
+| “लिखो कि आज छुट्टी नहीं है।” | Preview `आज छुट्टी नहीं है।` |
+| “Message Sam saying I can't come today” | Check Sam and preview `I can't come today`. |
+| “Send Riya a message saying I will not be late” | Keep `not` in the draft for Riya. |
+| “Riya ko message bhejo ki main nahi aaunga” | Keep `main nahi aaunga` in Roman script. |
+| “रिया को मैसेज भेजो कि मैं आज नहीं आऊँगा।” | Keep the Hindi message in Devanagari. |
+| “Don't message Sam” or “Riya ko message mat bhejo” | Stop without typing or sending. |
+
+**Typing.** Put the cursor in an editable field such as a blank TextEdit document. Check that you have no text selected, since typing can replace a selection. Kairo requires macOS Accessibility permission and avoids password, terminal and search fields. Choose **Allow once** for this insertion. Kairo leaves Return to you. In a recognized chat composer, typing requires an empty draft and a verified recipient.
+
+**Messaging.** Select the intended messaging app first. Use the exact name displayed in the chat. A service in a phrase such as “Message Sam on Slack saying I'm late” must match the selected app. For web chat, open the exact conversation and focus its empty message field first. Omit the service name when using a browser.
+
+1. If Kairo needs to find and open a chat, it first asks permission. Searching can share the name with that app. Opening a chat can mark messages as read.
+2. Check the conversation in the app and review the full draft. Choose **Not now** to stop before typing. An existing draft or an ambiguous match stops this request. Some apps expose too little information to verify a chat.
+3. After typing, review the separate send request. Declining at this point leaves the draft in the app, which might sync it across devices. A send attempt does not guarantee delivery. Check the chat before retrying.
+
+**Limits and privacy.** Use one line of up to 4,000 characters. For typed input, a pair of double quotes can delimit literal text, for example `Type "stop"`. For a correction, cancel and repeat the whole request. Kairo keeps recognized dictation out of AI prompts even in manual mode or with Deep enabled. Remove attachments and omit model prefixes. The request stays visible in the current conversation. Other phrasing can reach the selected AI service, and later screen access can expose visible text. Avoid dictating secrets.
+
 ## Searching by name
 
 Try “Search Downloads for invoice”, “Find budget.xlsx in Documents”, “Desktop mein report search karo” or “डाउनलोड्स में रसीद खोजो”. Select **Allow once** on the permission card to search the displayed folders. A spoken “yes” cannot approve this search. macOS may also ask for folder access.
@@ -34,6 +58,8 @@ Try “Search Downloads for invoice”, “Find budget.xlsx in Documents”, “
 - **Results.** Kairo shows relative paths on screen and speaks a count. It reads no file contents and grants no permission to open or share a match. The scan stops at 12 matches, 12,000 entries or about three seconds of scanning. Access errors or limits produce an incomplete search notice. A macOS permission prompt or a slow filesystem can extend the wait.
 - **Privacy.** For recognized filename searches, Kairo keeps the query and results out of model prompts and web requests. They remain visible in the current conversation. Search is checked before Deep, AI switching, or a model prefix. Remove attachments and repeat the full search without a provider prefix. Stop or deny to cancel.
 - **Other destinations.** “Search for budget” asks for the destination. Kairo does not remember the missing search terms for you. Say the whole request again. Conflicting destinations and unsupported private searches such as “Search my inbox for invoices” stay on the Mac. “Search YouTube for Swift tutorials” and “Search Google for Swift tutorials” contact the named website.
+
+A troubleshooting question such as “Search Google for why my Mac is not charging” shows a one-time preview. Check the query and choose **Allow once** to send it to Google or **Not now** to cancel. This review applies to a limited set of questions with a negative such as “not” or “won’t”. Ordinary explicit web searches can open immediately.
 
 These rules recognize specific phrasing. Other AI tasks, including “Check my calendar”, file reads and requests about your screen, can send information to your chosen service. Keep sensitive content out of general AI requests.
 
@@ -102,7 +128,7 @@ A ChatGPT or Claude subscription does not include prepaid API credit. Check your
 [Enable automatic switching](../README.md#automatic-ai-switching) with Ollama running and Groq selected. Built-in commands and routines run first unless you explicitly request a model. If a single app, scrolling, volume or playback command is unclear or unavailable, Kairo can ask you to rephrase it on the Mac. The full window shows **On Mac · Command**, **On Mac · Ollama** or **Cloud · Groq** for the selected route.
 
 - The local chat path uses `qwen3:1.7b` at `127.0.0.1:11434` with a 2,048-token context, up to three short prior exchanges and no Mac tools. The standalone Ollama service is separate and can offer tools.
-- Outside the built-in search path, tasks, attachments, Deep questions and some short follow-ups within one minute of a cloud answer use Groq. The request can include the front app's name, file paths and tool results. Automatic mode omits the saved memory list and the record of instant commands from cloud prompts.
+- Outside built-in search and dictation, tasks, attachments, Deep questions and some short follow-ups within one minute of a cloud answer use Groq. The request can include the front app's name, file paths and tool results. Automatic mode omits the saved memory list and the record of instant commands from cloud prompts.
 - Use `Local: Explain this sentence` for text-only local chat. If an attachment is present, Kairo asks you to remove it. Use `Groq: Compare these options` to explicitly use Groq.
 - Each model has its own history. A failed request stays with the selected service. A new conversation clears both histories. Switching away from Groq disables automatic mode.
 
@@ -122,7 +148,7 @@ A ChatGPT or Claude subscription does not include prepaid API credit. Check your
 
 **Messages.** Give the exact displayed name, handle or address. If two visible rows say “Rahul Sharma”, Kairo stops even when one of those chats is open. Text following a comma on a row may be a message preview. Kairo ignores it when matching names. If the chat list is incomplete or the match is unclear, start a new request with a distinct name or finish manually.
 
-1. Check the contact or group in the target app. For a display name, a reply in the open chat, or a browser conversation, approve the draft on screen. A matching explicit email or international phone number in a native chat header and its corresponding address link can skip this first card.
+1. Check the contact or group in the target app. For a display name, a reply in the open chat, or a browser conversation, approve the draft on screen. For AI-assisted messages, a matching explicit email or international phone number in a native chat header and its corresponding address link can skip this first card.
 2. Review the full message before sending. For an existing draft, the send card includes the contact check when required. Use **Review** on the widget and scroll to the end to enable approval. Declining a send leaves the draft in place.
 3. Kairo rechecks the window, composer, header, available contact identifiers and draft. If the check fails, inspect the conversation before trying again. A cleared draft does not prove delivery.
 

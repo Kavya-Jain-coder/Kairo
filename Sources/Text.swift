@@ -199,10 +199,20 @@ enum Speech {
         while let again = call.firstMatch(in: rest, range: NSRange(rest.startIndex..., in: rest)), again.range.location == 0, again.range.length > 0, let rr = Range(again.range, in: rest) { rest = String(rest[rr.upperBound...]) }
         return tidy(rest)
     }
+    static func refusalBeforeWake(_ text: String) -> Bool {
+        var rest = text
+        while let match = call.firstMatch(in: rest, range: NSRange(rest.startIndex..., in: rest)),
+              match.range.location == 0, match.range.length > 0, let prefix = Range(match.range, in: rest) {
+            if String(rest[prefix]).has(#"\b(?:no|nahin?|nhi|नहीं|मत)\b"#) { return true }
+            rest = String(rest[prefix.upperBound...])
+        }
+        return false
+    }
+
     static func spokenInput(_ transcript: String) -> String {
         // A wake word cannot erase a refusal or turn a later quote into an answer.
         guard let rest = afterWake(transcript, first: true) else { return tidy(transcript) }
-        if blocksActions(transcript) && !blocksActions(rest) { return tidy(transcript) }
+        if refusalBeforeWake(transcript) || (blocksActions(transcript) && !blocksActions(rest)) { return tidy(transcript) }
         return rest
     }
     static func isNamed(_ s: String) -> Bool { anywhere.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
@@ -223,12 +233,13 @@ enum Speech {
     }
 
     /// Handled here, with no round trip: "stop", "be quiet", "never mind".
-    static func isHush(_ s: String) -> Bool {
+    static func isHush(_ s: String, includeFarewell: Bool = true) -> Bool {
         let command = afterWake(s, first: true) ?? s
-        return isFarewell(command) || command.has("^\\W*(?:(?:hey|ok|okay|arr?e|achh?a)\\W+)?(?:kairo\\W+)?(?:please\\W+)?(?:stop(?: it| talking| listening| that)?|रुको|बस करो|बस|चुप|quiet|be quiet|silence|shut up|cancel(?: that| karo| kar do)?|never ?mind|enough|that's enough|forget it|bas(?: karo| kar| ho gaya)?|chup(?: ho ?jao| raho| karo)?|ruko|ruk ja(?:o)?|band karo|re?hne do|chh?od(?:o| do))(?:\\W+(?:please|now|kairo|thanks|thank you|yaar|bhai|abhi|ab))*\\W*$")
+        return (includeFarewell && isFarewell(command)) || command.has("^\\W*(?:(?:hey|ok|okay|arr?e|achh?a)\\W+)?(?:kairo\\W+)?(?:please\\W+)?(?:stop(?: it| talking| listening| that)?|रुको|बस करो|बस|चुप|quiet|be quiet|silence|shut up|cancel(?: that| karo| kar do)?|never ?mind|enough|that's enough|forget it|bas(?: karo| kar| ho gaya)?|chup(?: ho ?jao| raho| karo)?|ruko|ruk ja(?:o)?|band karo|re?hne do|chh?od(?:o| do))(?:\\W+(?:please|now|kairo|thanks|thank you|yaar|bhai|abhi|ab))*\\W*$")
     }
     /// The speaker probably has not finished: wait a little longer before answering.
     static func trailsOff(_ s: String) -> Bool {
+        s.has(#"\b(?:saying|type the words|भेजो कि|लिखो कि)[,:]?$"#) ||
         s.has("(?:,|\\b(?:and|or|but|the|a|an|to|of|in|on|at|for|with|from|by|is|are|was|if|so|because|that|which|my|your|then|than|like|about|between|into|um|uh|aur|ya|lekin|magar|ki|ke|ka|ko|se|mein|par|pe|phir|agar|jab|kyunki|taaki|mera|meri|mere|uska|uski|iska|iski|ek))\\s*$|\\b(?:and|or|then|aur|ya|phir|ki|that)\\s+\\S+\\s*$")
     }
 

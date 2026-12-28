@@ -1,8 +1,8 @@
 import Foundation
 
 /// What people say all day to a helper, understood on the spot so that it needs no round trip to Claude:
-/// "ab ek kaam karo, Chrome kholo", "naya tab", "peeche jao", "YouTube par … chalao". Typing what was said is not here:
-/// the recogniser garbles a word now and then, and Claude puts that right before it is typed.
+/// "ab ek kaam karo, Chrome kholo", "naya tab", "peeche jao", "YouTube par … chalao". Recognized dictation
+/// takes a separate route so the person can review the exact text before typing.
 extension Speech {
     /// A request without its politeness: "ab ek kaam karo, Chrome kholo na" is "Chrome kholo".
     static func bare(_ s: String) -> String {
@@ -194,6 +194,7 @@ extension Speech {
 
     /// Small commands that are done on the spot. nil: this needs thinking.
     static func quick(_ s: String) -> Quick? {
+        guard DictationIntent.parse(s) == nil else { return nil }
         if let search = SearchIntent.parse(s) { return search.instant }
         guard !blocksActions(s), let command = commandWords(s) else { return nil }
         let b = bare(command), t = plain(command); guard !t.isEmpty, t.count <= 140 else { return nil }

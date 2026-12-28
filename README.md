@@ -94,6 +94,14 @@ Try **“Kairo, open Calculator”** followed by **“Usko close karo.”** Chec
 
 Kairo also recognizes common commands in Devanagari, including **“समय बताओ”**, **“क्रोम खोलो”** and **“नया टैब खोलो”**. Speech recognition depends on your Mac’s installed languages. The [voice and performance guide](Benchmarks/README.md) covers the original 300 regression examples, a [90-phrase challenge](Benchmarks/README.md#phase-8-challenge) and [voice tests in your own words](Benchmarks/README.md#your-own-words). The challenge matched 46/90 before tuning, 59/90 in Phase 8 and 81/90 in Phase 13. These are written parser results.
 
+### Dictate a line
+
+Click in a new TextEdit document. Say **“Kairo, type the words do not disturb”** and check the app and the exact words on screen. Choose **Allow once** to insert the text. Kairo leaves Return to you.
+
+For a message, open the intended chat and select its empty message field. Try **“Message Sam saying I can't come today”** or **“Riya ko message bhejo ki main nahi aaunga”** with the contact’s exact displayed name. Review the recipient and draft before typing, then separately decide whether to send. To test safely, choose **Not now** on the first card.
+
+[Supported phrases, approval steps and privacy](docs/guide.md#dictation-and-messages)
+
 ### Choose where to search
 
 | Try this | What happens |
@@ -103,6 +111,7 @@ Kairo also recognizes common commands in Devanagari, including **“समय �
 | “Search Finder for notes” | Checks Downloads, Documents and Desktop only. |
 | “Search for scholarships” | Kairo asks where to search. Repeat the full request with a destination. |
 | “Search Google for scholarships” | Sends the search to Google in your browser. |
+| “Search Google for why my Mac is not charging” | Review the question on screen before sending it to Google. |
 
 The built-in filename search works without an AI service. Inbox and calendar searches are unsupported in this path. [Search scope and privacy](docs/guide.md#searching-by-name)
 
@@ -146,7 +155,7 @@ Complete both setups above, leaving **Groq** selected. In **Settings → Mac**, 
 | “Check my calendar” | Groq, with calendar access |
 | “What's on my screen?” | Groq, with any window text or screenshot needed for the request |
 
-The full window shows which route was selected. Routing uses keyword rules and can make mistakes. **Attachments and Deep questions normally go to Groq.** Recognized search requests are checked first, including in manual mode. Type `Local:` before sensitive text or say “Ask locally” to force local chat. Remove attachments first. Use `Groq:` or “Ask Groq” to request the cloud model. [How switching handles data](docs/guide.md#automatic-mode).
+The full window shows which route was selected. Routing uses keyword rules and can make mistakes. **Attachments and Deep questions normally go to Groq.** Recognized searches and dictation are checked first, including in manual mode. Type `Local:` before sensitive text or say “Ask locally” to force local chat. Remove attachments first. Use `Groq:` or “Ask Groq” to request the cloud model. [How switching handles data](docs/guide.md#automatic-mode).
 
 ## Study time
 

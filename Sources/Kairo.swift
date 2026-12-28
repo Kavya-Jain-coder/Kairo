@@ -35,7 +35,7 @@ import UserNotifications
     struct Ask {
         let key, title, detail: String
         var always = true, lasts = false, en = "", hi = ""
-        var manual: Bool { key == "local.search" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+        var manual: Bool { key == "dictation" || key == "web.search" || key == "local.search" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 
@@ -91,27 +91,29 @@ import UserNotifications
         if Speech.isHush(text) { return stop() }
         let plan = AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
             continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60)
-        let route = store.settings.automatic || plan.isSearch ? plan : nil
-        let spokenCommand = !plan.isSearch && files.isEmpty && s ? Speech.quick(text) : nil
+        let route = store.settings.automatic || plan.handledOnDevice ? plan : nil
+        let spokenCommand = !plan.handledOnDevice && files.isEmpty && s ? Speech.quick(text) : nil
         if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() }
-        let reference = plan.isSearch || route?.explicit == true ? nil : ReferenceIntent.parse(text)
-        let informational = Speech.blocksActions(text) || (reference != nil && reference != .closeApp)
-        let routine = plan.isSearch || informational || route?.explicit == true || reference != nil ? nil : Routine.invocation(text)
+        let reference = plan.handledOnDevice || route?.explicit == true ? nil : ReferenceIntent.parse(text)
+        let informational = !plan.reviewedLiteral && (Speech.blocksActions(text) || (reference != nil && reference != .closeApp))
+        let routine = plan.handledOnDevice || informational || route?.explicit == true || reference != nil ? nil : Routine.invocation(text)
         let quick: MacTools.Instant?
-        if case let .search(search) = plan.destination {
+        if case .dictation = plan.destination {
+            quick = nil
+        } else if case let .search(search) = plan.destination {
             quick = search.instant.flatMap { tools.instant($0) }
         } else {
             quick = files.isEmpty && reference == nil && routine == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
         }
         let app = lastApp, answer = lastAnswer
         clearReferences()
-        let kind = plan.isSearch ? "search" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine")
+        let kind = plan.handledOnDevice ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine")
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
         turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
         hindi = store.settings.replyLanguage.usesHindi(text, previous: hindi); voice.hindi = hindi
         // Only a request that can use tools can authorize a later action in another app.
-        if !plan.isSearch && reference == nil && !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
+        if !plan.handledOnDevice && reference == nil && !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
             recent = recent.filter { $0.1.timeIntervalSinceNow > -600 }.suffix(3) + [(text, Date())]
         }
         facing = Hands.target?.bundleIdentifier ?? ""
@@ -128,9 +130,12 @@ import UserNotifications
             } else if let routine {
                 startRoutine(routine)
             } else if let quick {
-                act(quick, text, remember: !plan.isSearch)
+                act(quick, text, remember: !plan.handledOnDevice)
             } else if let route {
                 switch route.destination {
+                case .dictation(let request):
+                    showRoute("On Mac · Dictation")
+                    handleDictation(request)
                 case .search(let request):
                     handleSearch(request)
                 case .clarify:
@@ -156,8 +161,66 @@ import UserNotifications
     private func showRoute(_ label: String) {
         heard(.link(good: true, text: label), turn)
     }
+    private func handleDictation(_ request: DictationIntent) {
+        switch request {
+        case .attachment:
+            return finishLocal("Remove attachments before dictating. Nothing was sent.", failed: true)
+        case .cancelled:
+            return finishLocal(hindi ? "मैंने कुछ टाइप या सेंड नहीं किया।" : "I didn't type or send anything.", failed: false)
+        case .clarify:
+            return finishLocal(hindi ? "पूरा निर्देश फिर से बोलो, जैसे रिया को मैसेज भेजो कि मैं देर से आऊँगा।" : "Try “Type the words” followed by your text, or “Message Sam saying” followed by the message.", failed: false)
+        case .type, .message: break
+        }
+        let id = turn
+        localJob = Task {
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            #if PROBE
+            if MacTools.dry { return finishLocal("Skipped dictation in dry run.", failed: false) }
+            #endif
+            do {
+                try await tools.dictate(request)
+                guard id == turn, busy, !ActionScope.stopped else { return }
+                if case .type = request {
+                    return finishLocal(hindi ? "टेक्स्ट टाइप कर दिया।" : "I typed the text.", failed: false)
+                }
+            } catch {
+                guard id == turn, busy, !ActionScope.stopped else { return }
+                if case .type = request {
+                    return finishLocal(hindi ? "मैं रुक गया। चुनी हुई फ़ील्ड देख लो।" : "I stopped. Check the selected field and its contents before trying again.", failed: true)
+                }
+            }
+            if scope.sendStarted {
+                finishLocal(hindi ? "भेजने की कोशिश की। चैट में देख लो।" : "I attempted to send it. Check the chat for delivery.", failed: false)
+            } else {
+                finishLocal(hindi ? "मैंने नहीं भेजा। सही चैट और ड्राफ़्ट देख लो।" : "I didn't send anything. Check the app, the exact contact name and whether the message field is empty.", failed: true)
+            }
+        }
+    }
+
+    private func reviewGoogle(_ query: String) {
+        let id = turn
+        localJob = Task {
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            let prompt = Ask(key: "web.search", title: "Send this search to Google?", detail: query, always: false)
+            let choice = await approval(prompt)
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            guard choice == .yes, let job = tools.instant(.find("google", query)) else {
+                return finishLocal("I didn't search Google.", failed: true)
+            }
+            #if PROBE
+            if MacTools.dry { return finishLocal("Skipped web search in dry run.", failed: false) }
+            #endif
+            showRoute("Web · Search")
+            let result = await job.run()
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            finishLocal(result.ok ? (hindi ? result.hi : result.en) : "I couldn't verify the search.", failed: !result.ok)
+        }
+    }
+
     private func handleSearch(_ request: SearchIntent) {
         switch request {
+        case .reviewGoogle(let query):
+            reviewGoogle(query)
         case .files(let folder, let term):
             confirmSearch(folder, term: term)
         case .clarify:

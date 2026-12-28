@@ -185,6 +185,26 @@ with sync_playwright() as pw:
         assert detail.is_hidden() and detail.input_value() == "" and once.is_enabled()
         page.keyboard.press("Escape")
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"three","d":"deny"}
+        literal = "Chat shown as “Riya”\n\nI can't come today  <b>नहीं</b>."
+        page.evaluate("""text => {
+            KairoUI.on({t:'approveGone',id:'three'});
+            KairoUI.on({t:'approve',id:'draft',title:'Type this draft?',detail:text,manual:true});
+        }""", literal)
+        assert detail.input_value() == literal and detail.evaluate("el => el.readOnly")
+        assert page.locator("#approve b").count() == 0
+        assert not page.locator("[data-d=always]").is_visible()
+        assert not page.locator("[data-d=task]").is_visible()
+        page.wait_for_timeout(500)
+        once.click()
+        assert page.evaluate("events.at(-1)") == {"t":"approve","id":"draft","d":"once"}
+        page.evaluate("""text => {
+            KairoUI.on({t:'approveGone',id:'draft'});
+            KairoUI.on({t:'approve',id:'send',title:'Send this message?',detail:text,manual:true});
+        }""", literal)
+        assert detail.input_value() == literal
+        page.keyboard.press("Escape")
+        assert page.evaluate("events.at(-1)") == {"t":"approve","id":"send","d":"deny"}
+        page.evaluate("KairoUI.on({t:'approveGone',id:'send'})")
         check_drawing_and_styles(page)
         page.evaluate("""() => {
             KairoUI.on({t:'power', saving:true});

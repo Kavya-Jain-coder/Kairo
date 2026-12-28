@@ -23,6 +23,7 @@ enum SearchIntent: Equatable {
 
     case files(Folder, String)
     case web(String, String)
+    case reviewGoogle(String)
     case clarify, unsupported, blocked, attachment
 
     var instant: Speech.Quick? {
@@ -52,6 +53,7 @@ enum SearchIntent: Equatable {
             if words.has(#"^(?:write|implement|debug|explain) (?:a |an )?(?:function|algorithm|program|code)\b"#) { return nil }
             if words.has(#"^find (?:the )?(?:derivative|integral|sum|product|roots|value|area|limit|mean|median)\b"#) { return nil }
         }
+        if let query = troubleshootingQuery(raw) { return .reviewGoogle(query) }
         guard !Speech.blocksActions(raw), !raw.has(#"\bna (?:search|dhund|khoj)\b"#) else { return .blocked }
         guard raw.utf8.count <= 768, !raw.has(compound) else { return .clarify }
         if sensitive {
@@ -63,6 +65,24 @@ enum SearchIntent: Equatable {
               case let .find(site, query)? = Speech.hunt(Speech.plain(words), explicitWeb: true),
               !query.has(webSite) else { return .clarify }
         return .web(site, query)
+    }
+
+    // A negative inside a named troubleshooting query is not permission
+    // to run an action. Show the exact public query for one-time review.
+    private static func troubleshootingQuery(_ raw: String) -> String? {
+        guard raw.utf8.count <= 380, !Speech.refusalBeforeWake(raw), !raw.has(compound) else { return nil }
+        let line = (Speech.afterWake(raw, first: true) ?? raw).trimmed
+        let prefix = #"^(?:please )?search google for "#
+        guard line.has(prefix) else { return nil }
+        let query = line.swap(prefix, "", [.caseInsensitive])
+        guard query.has(#"^(?:why|how come) [\p{L}\p{M} ’'-]{3,120}[.?!]?$"#),
+              query.has(#"\b(?:not|isn['’]?t|doesn['’]?t|won['’]?t|can['’]?t|cannot)\b"#),
+              !query.has(webSite),
+              !query.has(#"\b(?:don['’]?t|do not|never|cancel|stop|instead|actually|search|send|share|delete|type|press|click|run|open|upload|mat|nahi|na|मत|नहीं)\b"#) else { return nil }
+        // Only the device name is exempt from the private-location filter.
+        let subject = query.swap(#"\bmy mac(?:book)?\b"#, "computer", [.caseInsensitive])
+        guard !subject.has(personal), !subject.has(#"\b(?:my|our|mine|me|mera|meri|mere)\b"#) else { return nil }
+        return query
     }
 
     private static let forms: [(NSRegularExpression, Int, Int)] = [

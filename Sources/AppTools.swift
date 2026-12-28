@@ -94,7 +94,33 @@ extension MacTools {
         try await hands.click(at: p, app, how: how); return [.text("Click requested on “\(label.clipped(100))”." + (await view(app, after: 0.45)))]
     }
 
+    /// Only the local parser can request this path. A model argument can
+    /// never opt into the reviewed literal or change its target or text.
+    @MainActor func dictate(_ request: DictationIntent) async throws {
+        try ActionScope.check()
+        guard let target = Hands.target, !target.isTerminated,
+              ActionScope.current?.accepts(target.processIdentifier) == true else {
+            throw Fail("Select the intended app first.")
+        }
+        switch request {
+        case .type(let body):
+            _ = try await insertText(["text": body], dictated: true)
+        case .message(let to, let body, let channel):
+            let id = target.bundleIdentifier ?? ""
+            guard (Hands.isChat(id) || Hands.isBrowser(id)), DictationIntent.matchesApp(channel, id: id) else {
+                throw Fail("Open the intended messaging app first.")
+            }
+            _ = try await composeMessage(["to": to, "text": body], dictated: true)
+        default:
+            throw Fail("No complete dictation.")
+        }
+    }
+
     @MainActor private func typeText(_ a: Args) async throws -> [Out] {
+        try await insertText(a, dictated: false)
+    }
+
+    @MainActor private func insertText(_ a: Args, dictated: Bool) async throws -> [Out] {
         let app = try await enter(), t = a["text"] as? String ?? ""; guard !t.isEmpty else { throw Fail("There is nothing to type.") }; guard t.count <= 12000 else { throw Fail("That is too long to type. Copy it to the clipboard instead.") }
         var target: Hands.Item?
         if let n = num(a, "item") { target = try await hands.item(Int(n), app) }
@@ -114,6 +140,22 @@ extension MacTools {
             try await reviewContact(contact, in: app, body: t, sending: false)
             _ = try await checkRecipient(contact, in: app, field: field)
             let result = try await hands.type(t, app, replace: false, expected: target?.el ?? field.element, recipient: contact)
+            return [.text(result)]
+        }
+        if dictated {
+            guard field.editable, !field.secret, !field.terminal, !field.search else {
+                throw Fail("Select an editable text field first.")
+            }
+            let revision = Hands.focusRevision
+            try await need("dictation", "Type in \(Hands.name(app) ?? "the selected app")?",
+                           "Insert at the cursor without pressing Return.\n\n" + t, always: false)
+            try await hands.recheck(app, original)
+            guard revision == Hands.focusRevision, let now = try await hands.focus(app),
+                  CFEqual(now.element, field.element), now.name == field.name,
+                  now.value == field.value, now.editable, !now.secret, !now.terminal, !now.search else {
+                throw Fail("The typing field changed.")
+            }
+            let result = try await hands.type(t, app, replace: false, expected: field.element)
             return [.text(result)]
         }
         let r = try await hands.type(t, app, replace: flag(a, "replace") ?? false, expected: target?.el ?? field.element)
@@ -173,10 +215,22 @@ extension MacTools {
 
     /// Resolve the named chat before entering any part of the draft. Only a
     /// missing result permits searching. Ambiguous or partial scans throw.
-    @MainActor private func locateRecipient(_ to: String, in app: NSRunningApplication, window: AXUIElement) async throws -> String? {
+    @MainActor private func locateRecipient(_ to: String, in app: NSRunningApplication, window: AXUIElement, dictated: Bool) async throws -> String? {
         guard !RecipientPolicy.key(to).isEmpty else { throw Fail("Ask for the exact contact name or address.") }
         if let field = try await hands.focus(app),
            let open = try await hands.recipient(to, in: app, window: window, field: field) { return open.identity.visibleAddress }
+        // A browser field could be a public search box. For literal messages
+        // on the web, require the named conversation to be open already.
+        if dictated && Hands.isBrowser(app.bundleIdentifier ?? "") {
+            throw Fail("Open the exact chat and select its message field first.")
+        }
+        if dictated {
+            let revision = Hands.focusRevision
+            try await need("dictation", "Find and open this chat in \(Hands.name(app) ?? "the app")?",
+                           "Kairo may enter this name in the app’s contact search. Opening a chat may mark it read.\n\n" + to, always: false)
+            try await hands.recheck(app, window)
+            guard revision == Hands.focusRevision else { throw Fail("The selected app changed.") }
+        }
         var candidate = try await hands.recipientRow(to, in: app, window: window)
         if candidate == nil {
             let box = try await hands.chatField(in: app, window: window, search: true)
@@ -218,10 +272,16 @@ extension MacTools {
         let title = "\(action) in \(Hands.name(app) ?? "the app")?"
         let address = contact.identity.visibleAddress.map { " (\($0))" } ?? ""
         let detail = "Chat shown as “\(contact.identity.name)”\(address)\nCheck the contact or group in the app. If unsure, decline.\n\n\(body)"
+        let revision = Hands.focusRevision
         try await need("recipient", title, detail, always: false)
+        guard revision == Hands.focusRevision else { throw Fail("The selected app changed.") }
     }
 
     @MainActor private func message(_ a: Args) async throws -> [Out] {
+        try await composeMessage(a, dictated: false)
+    }
+
+    @MainActor private func composeMessage(_ a: Args, dictated: Bool) async throws -> [Out] {
         guard ActionScope.current?.sendStarted != true else { throw Fail("Send was already attempted. Stop and ask the person to check.") }
         let body = str(a, "text"), to = str(a, "to"), wanted = str(a, "app")
         guard !body.isEmpty, body.count <= 4000 else { throw Fail("A message needs 1 to 4000 characters.") }
@@ -230,7 +290,7 @@ extension MacTools {
             if bad { throw Fail(o.compactMap { $0["text"] as? String }.joined(separator: " ")) }
         }
         let app = try await enter(), window = try await hands.windowToken(app)
-        let address = to.isEmpty ? nil : try await locateRecipient(to, in: app, window: window)
+        let address = to.isEmpty ? nil : try await locateRecipient(to, in: app, window: window, dictated: dictated)
         var field = try await hands.focus(app)
         if field?.editable != true || field?.search == true {
             let box = try await hands.chatField(in: app, window: window, search: false)
@@ -241,17 +301,17 @@ extension MacTools {
         guard let f = field, let contact = try await hands.recipient(to, in: app, window: window, field: f),
               contact.identity.matchesSelection(address)
         else { throw Fail("Could not verify the chat and message box. Leave this to the person.") }
-        guard f.value.isEmpty || Draft.matches(f.value, body) else {
-            throw Fail("There is already a different draft. Leave it intact and ask the person to review it.")
+        guard f.value.isEmpty || (!dictated && Draft.matches(f.value, body)) else {
+            throw Fail("There is already a draft. Leave it intact and ask the person to review it.")
         }
         if f.value.isEmpty {
-            if to.isEmpty || Hands.isBrowser(app.bundleIdentifier ?? "") || contact.identity.requiresReview {
+            if dictated || to.isEmpty || Hands.isBrowser(app.bundleIdentifier ?? "") || contact.identity.requiresReview {
                 try await reviewContact(contact, in: app, body: body, sending: false)
                 _ = try await checkRecipient(contact, in: app, field: f)
             }
             _ = try await hands.type(body, app, replace: false, expected: f.element, recipient: contact)
         }
-        return try await sendDraft(app, to: to, expected: body, bound: contact, drafted: f.value.isEmpty)
+        return try await sendDraft(app, to: to, expected: body, bound: contact, drafted: f.value.isEmpty, dictated: dictated)
     }
 
     @MainActor private func send(_ a: Args) async throws -> [Out] {
@@ -259,7 +319,7 @@ extension MacTools {
     }
 
     @MainActor private func sendDraft(_ app: NSRunningApplication, to given: String, expected: String?,
-                                      bound: Hands.Recipient? = nil, drafted: Bool = false) async throws -> [Out] {
+                                      bound: Hands.Recipient? = nil, drafted: Bool = false, dictated: Bool = false) async throws -> [Out] {
         let id = app.bundleIdentifier ?? "", original = try await hands.windowToken(app)
         guard let f = try await hands.focus(app), Draft.matches(f.value, expected ?? f.value) else {
             throw Fail("The draft could not be verified. Leave sending to the person and do not retry.")
@@ -271,7 +331,7 @@ extension MacTools {
             throw Fail("Could not verify the original recipient. Leave the draft for the person.")
         }
         let to = contact.identity.name
-        if !drafted && (given.isEmpty || Hands.isBrowser(id) || contact.identity.requiresReview) {
+        if dictated || (!drafted && (given.isEmpty || Hands.isBrowser(id) || contact.identity.requiresReview)) {
             try await reviewContact(contact, in: app, body: body, sending: true)
         } else {
             try await confirm("Send this to \(to) in \(Hands.name(app) ?? "the app")?", body,
@@ -303,7 +363,7 @@ extension MacTools {
         return String(page[g])
     }
 
-    /// What is done at once: opening, scrolling, sound, tabs and other shortcuts, typing what was said, searching, the time.
+    /// What is done at once: opening, scrolling, sound, tabs and other shortcuts, searching, the time.
     /// Only complete commands run immediately.
     @MainActor func instant(_ q: Speech.Quick?) -> Instant? {
         func plain(_ s: String) -> String { Self.spelled(s.lowercased().swap("[^\\p{L}\\p{N}]+", " ").trimmed) }

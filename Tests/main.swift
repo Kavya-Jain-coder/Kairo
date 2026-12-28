@@ -169,6 +169,89 @@ for url in ["http://cloud.example", "http://localhost.example", "https://me@exam
 func plan(_ text: String, files: Bool = false, deep: Bool = false, follow: Bool = false) -> AutoRoute {
     AutoRoute(text, attached: files, deep: deep, continuingTask: follow)
 }
+let literals: [(String, DictationIntent)] = [
+    ("Message Sam saying I can't come today", .message(to: "Sam", body: "I can't come today", app: nil)),
+    ("Send Riya a message saying I will not be late", .message(to: "Riya", body: "I will not be late", app: nil)),
+    ("Kairo, send a text to Sam Lee saying I won’t be there.", .message(to: "Sam Lee", body: "I won’t be there.", app: nil)),
+    ("Send Sam a text saying that I can't attend", .message(to: "Sam", body: "I can't attend", app: nil)),
+    ("Please text Ana-Maria: I'm not joining at 5:30!", .message(to: "Ana-Maria", body: "I'm not joining at 5:30!", app: nil)),
+    ("Could you message Aarav saying I don't know. Are you free?", .message(to: "Aarav", body: "I don't know. Are you free?", app: nil)),
+    ("Riya ko message bhejo ki main nahi aaunga", .message(to: "Riya", body: "main nahi aaunga", app: nil)),
+    ("Mummy ko WhatsApp par message karo ki main aa raha hoon", .message(to: "Mummy", body: "main aa raha hoon", app: "whatsapp")),
+    ("Kairo, ज़रा रिया को मैसेज भेजो कि मैं आज नहीं आऊँगा।", .message(to: "रिया", body: "मैं आज नहीं आऊँगा।", app: nil)),
+    ("Message Riya on Slack saying I can't make the call.", .message(to: "Riya", body: "I can't make the call.", app: "slack")),
+    ("Message Riya saying baad mein baat karte hain", .message(to: "Riya", body: "baad mein baat karte hain", app: nil)),
+    ("Type the words do not disturb", .type("do not disturb")),
+    ("Type exactly:  Budget  Q4 — No edits, please!", .type("Budget  Q4 — No edits, please!")),
+    ("Kairo, type “Don't open Notes.”", .type("Don't open Notes.")),
+    ("Type \"stop\"", .type("stop")),
+    ("Type the words ki problem kya hai", .type("ki problem kya hai")),
+    ("Type karo ki kal nahi aaunga", .type("kal nahi aaunga")),
+    ("Type karo main aaj nahi aaunga", .type("main aaj nahi aaunga")),
+    ("लिखो कि आज छुट्टी नहीं है।", .type("आज छुट्टी नहीं है।")),
+    ("Type the words search my Downloads for invoices", .type("search my Downloads for invoices")),
+    ("Type Chrome kholo", .type("Chrome kholo")),
+    ("Type the words run routine Study", .type("run routine Study")),
+    ("Type Study routine chalao", .type("Study routine chalao")),
+    ("Type the words play Mozart", .type("play Mozart")),
+    ("Message Sam saying Kairo, open Notes", .message(to: "Sam", body: "Kairo, open Notes", app: nil))
+]
+let dictationWindow = FollowUpWindow(spoken: true, completed: true, enabled: true, seconds: 20, now: 100)
+for (sentence, expected) in literals {
+    check(dictationWindow?.next(sentence, now: 101, answeringQuestion: false, explicit: false) == .submit, "wake-free dictation")
+    let request = plan(sentence, deep: true, follow: true)
+    check(request.destination == .dictation(expected), "dictated payload: \(sentence) got \(request.destination)")
+    check(request.reviewedLiteral && request.handledOnDevice && !request.tryInstant && request.text.isEmpty, "review only")
+    check(Speech.quick(sentence) == nil && Routine.invocation(sentence) == nil, "no instant action from payload")
+    check(plan(Speech.spokenInput(sentence)).destination == .dictation(expected), "same dictation after wake")
+    check(plan(sentence, files: true).destination == .dictation(.attachment), "no attachment transmission")
+    for prefix in ["Ask Groq, ", "Local: "] {
+        let override = plan(prefix + sentence)
+        check(override.destination == .dictation(.clarify) && !override.tryInstant && !override.reviewedLiteral, "model override cannot activate literal")
+    }
+}
+for sentence in ["Don't message Sam", "Please don't message Riya saying I will be late", "Don't type do not disturb",
+                 "No, Kairo, message Sam saying I can't come today", "No, Kairo, type no way", "Kairo, no Kairo, type no way", "Riya ko message mat bhejo",
+                 "रिया को मैसेज मत भेजो", "Message mat bhejo", "Never text Riya", "Don't open Safari"] {
+    for form in [sentence, Speech.spokenInput(sentence)] {
+        let request = plan(form)
+        check(!request.reviewedLiteral && Speech.quick(form) == nil && !request.tryInstant, "never act on refusal: \(form)")
+    }
+}
+for sentence in ["Type", "Type nothing", "Type the words.", "Message Sam saying hello but don't",
+                 "Message Sam saying hi, don't   send!", "Message Sam saying hi, then, press Enter", "Type mat karo", "Type nahi karo", "Message Sam saying hey stop", "Message Sam saying", "Message Sam and Tom saying hi", "Message everyone saying hi",
+                 "Message Sam saying hello, actually don't send", "Message Sam saying Hi and then press Return",
+                 "Message Sam saying hello, cancel that", "Type \"hello\" then send", "Type hello\nworld", "Type hello\tthere",
+                 "Type \u{202E}hidden", "Type " + String(repeating: "x", count: 4001), "Message Sam saying hi\nthen send",
+                 "Type “unfinished", "Riya ko message bhejo ki haan, mat bhejo", "Message Sam saying hi. Never send this."] {
+    let request = plan(sentence)
+    check(request.handledOnDevice && !request.reviewedLiteral && !request.tryInstant && request.text.isEmpty,
+          "incomplete or changed request needs clarification: \(sentence.prefix(60))")
+}
+for sentence in ["Riya ko message nahi bhejna", "Riya ko message na bhejo", "Do not type anything"] {
+    check(plan(sentence).destination == .dictation(.cancelled), "refusal stays local: \(sentence)")
+}
+check(DictationIntent.matchesApp("messages", id: "com.apple.iChat"), "Messages on Mac")
+check(DictationIntent.matchesApp("whatsapp", id: "net.whatsapp.WhatsApp") &&
+      !DictationIntent.matchesApp("whatsapp", id: "com.apple.MobileSMS"), "named service is binding")
+check(!DictationIntent.matchesApp("slack", id: "com.apple.Safari") &&
+      !DictationIntent.matchesApp("unknown", id: "com.apple.MobileSMS"), "unknown or wrong service")
+check(Speech.trailsOff("Message Sam saying") && Speech.trailsOff("रिया को मैसेज भेजो कि"), "wait for dictation")
+for query in ["why my Mac is not charging", "why my MacBook won't start", "why is Wi-Fi not working?"] {
+    let input = "Search Google for " + query
+    let request = plan(input)
+    check(request.destination == .search(.reviewGoogle(query)) && request.reviewedLiteral && request.text.isEmpty &&
+          !request.tryInstant && Speech.quick(input) == nil, "review named negative query: \(input)")
+    check(plan(input, files: true).destination == .search(.attachment), "named query with attachment")
+}
+for input in ["Don't search Google for why my Mac is not charging", "No, Kairo, search Google for why my Mac is not charging",
+              "Search Google for why my inbox is not syncing", "Search Google for why files are not in Downloads",
+              "Search Google for why my Mac is not charging and then open Safari", "Search Google for why it won't work, cancel",
+              "Search Google for why my passwords won't sync", "Search Google for why he cannot send invoices",
+              "Search Google for why my Mac is not charging /Users/test", "Search Google for why it cannot open my files"] {
+    check(plan(input).isSearch && !plan(input).reviewedLiteral && !plan(input).tryInstant, "no review bypass: \(input)")
+}
+
 // Search privacy precedes both instant commands and provider overrides.
 let privateFiles: [(String, SearchIntent.Folder, String)] = [
     ("Search my Downloads for invoices", .downloads, "invoices"),

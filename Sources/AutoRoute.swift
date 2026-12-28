@@ -3,10 +3,25 @@ import Foundation
 /// Decide before any model sees the request. The instant command parser still
 /// gets first refusal on single commands, unless the person picked a model.
 struct AutoRoute {
-    enum Destination: Equatable { case local, groq, blocked, search(SearchIntent), clarify }
+    enum Destination: Equatable { case local, groq, blocked, search(SearchIntent), dictation(DictationIntent), clarify }
     var isSearch: Bool {
         if case .search = destination { return true }
         return false
+    }
+    var handledOnDevice: Bool {
+        switch destination {
+        case .search, .dictation: return true
+        default: return false
+        }
+    }
+
+    // These routes may only reach the dedicated, on-screen review flow.
+    var reviewedLiteral: Bool {
+        switch destination {
+        case .dictation(let intent): return intent.requiresReview
+        case .search(.reviewGoogle): return true
+        default: return false
+        }
     }
     let destination: Destination
     let text: String
@@ -21,6 +36,12 @@ struct AutoRoute {
         // A provider override is never permission to turn a private search
         // into a prompt or to perform an action in a chat-only request.
         let request = explicit ? spoken.swap(spoken.has(local) ? local : cloud, "", [.caseInsensitive]).trimmed : input
+        if let literal = DictationIntent.parse(request) {
+            destination = .dictation(attached ? .attachment : explicit ? .clarify : literal)
+            text = ""
+            tryInstant = false
+            return
+        }
         if let search = SearchIntent.parse(request) {
             let decision: SearchIntent = attached ? .attachment : explicit ? .clarify : search
             destination = .search(decision)
