@@ -96,3 +96,34 @@ Open the installed Kairo app. Keep the same settings for an idle run and a secon
 Each run writes a separate folder under `build/bench`. The summary includes average CPU (one core equals 100%), average and sampled peak resident memory, and successful command completion times when accessible in the macOS log. Timings run from command handling to result, excluding speech recognition and playback. Samples include only the main Kairo process. WebKit helpers, system speech services and Ollama may consume additional resources.
 
 For a rough battery comparison, use longer equal runs such as 1800 seconds, unplug throughout, match brightness and background load, and compare with an equally long interval with Kairo quit. Read the battery percentage manually for that last interval. The percentage covers the whole Mac, has coarse resolution and cannot isolate Kairo’s energy use. Repeat before drawing conclusions.
+
+## Phase 10 performance checks
+
+Run the two isolated comparisons from the repository root.
+
+```bash
+./Benchmarks/performance.sh
+```
+
+The benchmark runs the previous and current microphone history algorithms on 50,000 synthetic 512-sample blocks. It also compares parsing the same 240 spoken commands twice versus once inside the request handler. Each comparison checks identical outputs, warms up once, alternates order and reports the median of seven rounds. It cannot estimate overall CPU, recognition quality, model latency or battery life.
+
+### Compare two versions on one Mac
+
+Keep the same window visibility, wake and voice settings, output device, power mode and background apps. After each launch, allow the greeting to finish. Run a **before** sample with the old app open, and **after** with the updated app. The Phase 10 download includes a standalone copy of the profiler for measuring the earlier version. If using the updated checkout with an old installed binary, the equivalent commands are
+
+```bash
+./Benchmarks/profile.sh 120 before
+# Update the installed app, launch it and repeat the same workload.
+./Benchmarks/profile.sh 120 after
+```
+
+Try a time question immediately, a second one after a minute of silence, then the same local chat request in Automatic mode if you use Ollama. Repeat several times and compare similar runs. The short run helps check idle memory and responsiveness. For whole-Mac battery comparisons use the longer protocol above. The profiler writes a new private folder on each run. The latest summaries for each label and duration also appear under `build/bench`. A same-duration **after** run prints the most recent **before** summary, if present.
+
+**First text** measures the first spoken or display fragment at the controller. It can precede a visible word, speech playback or an interrupted response. **Completion** includes successful results only. Neither timing includes recognition. Earlier builds do not emit first-text samples. A missing entry is unavailable, never zero. Timing records contain categories and durations only.
+
+### What changed
+
+- The microphone retains 600 ms in a fixed circular buffer. The request handler reuses its spoken command classification. Follow-ups keep their own intent checks.
+- Automatic local chat streams Ollama text. Kairo can speak a short answer while details are arriving. Only a complete reply enters the local model history. Cancellation discards late fragments. The loopback endpoint, context limit and cloud controls stay the same.
+- Kairo releases the idle Kokoro model after 45 seconds on Macs with up to 8 GiB, 30 seconds in Low Power Mode and 120 seconds otherwise. Returning to speech after eviction can take longer. macOS may keep freed pages resident. Ollama manages its own model separately.
+- Low Power Mode pauses a settled floating icon, slows idle animation and samples the visible system gauges every six seconds. A new command wakes the animation immediately. The hidden clock stops redrawing. Native alarms and wake listening keep their existing behavior.

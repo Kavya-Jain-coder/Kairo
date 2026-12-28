@@ -7,11 +7,12 @@ bash -n release.sh
 ./Tests/distribution.sh
 bash -n Benchmarks/run.sh
 bash -n Benchmarks/profile.sh
+bash -n Benchmarks/performance.sh
 swiftc -frontend -parse Benchmarks/*.swift
-swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -typecheck Sources/{RecognitionTurn,VoiceGeneration,SingleUse}.swift
+swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -typecheck Sources/{Performance,RecognitionTurn,VoiceGeneration,SingleUse}.swift
 swiftc -frontend -parse Sources/*.swift
 swiftc -frontend -parse -D PROBE Sources/*.swift
-swiftc -swift-version 5 Sources/{RecognitionTurn,VoiceGeneration,SingleUse,TargetPolicy,RecipientPolicy,ActivityLabel,ActionScope,AutoRoute,LocalChat,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/main.swift -o build/tests/core
+swiftc -swift-version 5 Sources/{Performance,RecognitionTurn,VoiceGeneration,SingleUse,TargetPolicy,RecipientPolicy,ActivityLabel,ActionScope,AutoRoute,LocalChat,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/main.swift -o build/tests/core
 ./build/tests/core
 if [[ ${1:-} != --swift-only ]]; then
   for file in UI/{app,core,doc}.js; do node --check "$file"; done

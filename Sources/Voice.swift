@@ -49,7 +49,11 @@ final class Voice {
 
     // MARK: Speaking
 
-    func preload() { unload?.cancel(); work.async { self.load() } }
+    func preload() {
+        work.async { self.load() }
+        // A follow-up can time out with no synthesis and no later settle().
+        scheduleUnload()
+    }
     func prepareForLaunch() {
         guard !active else { return }
         preload()
@@ -66,7 +70,8 @@ final class Voice {
         _ = wake()
     }
     func feed(_ d: String) { open = true; chunker.hurry = ahead < 4; for p in chunker.feed(d) { make(p) } }
-    func flush() { chunker.hurry = ahead < 4; for p in chunker.flush() { make(p) }; open = false; settle() }
+    func finishSentence() { chunker.hurry = ahead < 4; for p in chunker.flush() { make(p) } }
+    func flush() { finishSentence(); open = false; settle() }
     func say(_ text: String) { begin(); feed(text); flush() }
 
     func stop() {
@@ -184,7 +189,22 @@ final class Voice {
     }
     private func doze() { // let the sound hardware sleep soon, and hand back the model's memory later
         rest?.cancel(); let r = DispatchWorkItem { [weak self] in guard let self, !self.active else { return }; if self.wired { self.player.stop(); self.fx.stop(); self.engine.stop() } }; rest = r; DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: r)
-        unload?.cancel(); let u = DispatchWorkItem { [weak self] in guard let self, !self.active else { return }; self.work.async { if let t = self.tts { SherpaOnnxDestroyOfflineTts(t); self.tts = nil; self.tried = false } } }; unload = u; DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: u)
+        scheduleUnload()
+    }
+
+    private func scheduleUnload() {
+        unload?.cancel()
+        let u = DispatchWorkItem { [weak self] in
+            guard let self, !self.active else { return }
+            self.work.async {
+                if let t = self.tts { SherpaOnnxDestroyOfflineTts(t); self.tts = nil }
+                self.tried = false
+            }
+        }
+        unload = u
+        let info = ProcessInfo.processInfo
+        let delay = Performance.voiceIdleSeconds(memory: info.physicalMemory, lowPower: info.isLowPowerModeEnabled)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: u)
     }
 
     func chime(_ c: Chime) {

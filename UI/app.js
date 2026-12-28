@@ -79,7 +79,19 @@ function onTimers() {
   const r = $('#timers').getBoundingClientRect(), hole = timers.length ? [Math.floor(r.left), Math.ceil(r.right)] : [0, 0];
   if (hole.join() !== onTimers.hole) { onTimers.hole = hole.join(); send({ t: 'hole', x0: hole[0], x1: hole[1] }); }
 }
-function clock() { const d = new Date(); $('#clock').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }); $('#date').textContent = d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }); if (timers.length) onTimers(); setTimeout(clock, 1000 - d.getMilliseconds()); }
+let clockTick, hudVisible = true;
+function clock() {
+  clearTimeout(clockTick);
+  clockTick = undefined;
+  if (!hudVisible) return;
+  const d = new Date();
+  $('#clock').textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  $('#date').textContent = d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  if (timers.length) onTimers();
+  // Countdown labels show seconds. The normal clock only shows minutes.
+  const period = timers.length ? 1000 : 60000;
+  clockTick = setTimeout(clock, period - d.getTime() % period);
+}
 
 const TIPS = ['What can you do?', 'Brief me on today’s top news', 'How is my Mac doing?', 'What’s on my screen?'];
 function tips() { $('#tips').replaceChildren(...TIPS.map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => submit(t); return b; })); }
@@ -195,12 +207,13 @@ const H = {
     setMode(state);
   },
   approveGone(e) { if (approval && approval.id === e.id) { approval = null; $('#approve').hidden = true; $('#input').focus(); setMode(state); } },
-  timers(e) { timers = e.list; onTimers(); }, settings(e) { settings(e.settings); if (naming && S.name) { naming = false; setMode(state); if (!ex) tips(); } },
+  timers(e) { timers = e.list; if (!timers.length) onTimers(); clock(); }, settings(e) { settings(e.settings); if (naming && S.name) { naming = false; setMode(state); if (!ex) tips(); } },
   notice(e) { feed('', e.text, e.bad ? 'bad' : ''); if (e.caption) { capPlain(e.text); if (e.bad) { setMode('error'); setTimeout(() => state === 'error' && setMode('idle'), 2600); } } },
   view(e) { if (e.v === 'settings') toggleSettings(); if (e.v === 'history' && ($('#log').children.length || view === 'dossier')) show(view === 'dossier' ? 'core' : 'dossier'); if (e.v === 'focus') $('#input').focus(); },
   cleared() { ex = null; $('#log').replaceChildren(); $('#feed').replaceChildren(); capPlain(''); show('core'); tips(); setMode('idle'); },
   files(e) { $('#files').replaceChildren(...e.list.map((n, i) => { const li = el('li'), x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + n); x.onclick = () => send({ t: 'detach', i }); li.append(el('span', '', n), x); return li; })); if (!busy && !naming) input.placeholder = e.list.length ? 'Ask about ' + (e.list.length > 1 ? 'these files' : 'this file') : 'Ask anything'; },
-  visible(e) { Core.pause(!e.on); }, away(e) { Core.rest(e.on); }
+  power(e) { Core.power(e.saving); },
+  visible(e) { hudVisible = e.on; Core.pause(!e.on); clock(); }, away(e) { Core.rest(e.on); }
 };
 window.KairoUI = { on(e) { const f = H[e.t]; if (!f) return; try { f(e); } catch (x) { console.error(e.t, x); send({ t: 'log', text: `${e.t}: ${x.message}` }); } } };
 

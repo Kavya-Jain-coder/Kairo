@@ -133,7 +133,7 @@ const Core = (() => {
   const bands = new Float32Array(BANDS), bandT = new Float32Array(BANDS); let lvlT = 0;
   const tilt = { x: 0, y: 0, tx: 0, ty: 0 };
   const gauge = { cpu: 0, mem: 0, pwr: 0 }, gaugeT = { cpu: 0, mem: 0, pwr: 0 }; let charging = false;
-  let lead = null, leadK = 0, t0 = performance.now(), last = t0, booting = false, calm = false, running = false, failed = false, slowUntil = 0;
+  let lead = null, leadK = 0, t0 = performance.now(), last = t0, booting = false, calm = false, saving = false, running = false, failed = false, slowUntil = 0;
 
   function prog(v, f) {
     const p = gl.createProgram();
@@ -176,14 +176,19 @@ const Core = (() => {
 
   const ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
-  // Every display refresh while something is happening. Idle needs far less: 30 fps, or 15 while another app has the keyboard.
+  // Throttle only settled, idle frames. Commands wake the frame loop immediately.
+  function idleDelay() {
+    if (calm) return 980;
+    if (saving) return away ? 480 : 180;
+    return away ? 110 : 20;
+  }
   let raf = 0, nap = 0;
   const again = () => { nap = 0; raf = requestAnimationFrame(frame); };
   const wake = () => { if (nap) { clearTimeout(nap); again(); } };
 
   function frame(now) {
     raf = 0; if (!running) return;
-    if (mode === 'idle' && now > slowUntil) nap = setTimeout(again, away ? 52 : 20); else again();
+    if (mode === 'idle' && now > slowUntil) nap = setTimeout(again, idleDelay()); else again();
     const dt = Math.min(.05, (now - last) / 1000); last = now;
     const T = (now - t0) / 1000 * (calm ? .25 : 1), m = MODES[mode] || MODES.idle;
     if (cv.width !== Math.round(innerWidth * dpr) || cv.height !== Math.round(innerHeight * dpr)) size();
@@ -279,7 +284,8 @@ const Core = (() => {
     mode(m) { if (MODES[m]) { mode = m; slowUntil = performance.now() + 2500; wake(); } },
     audio(l, b) { lvlT = l; if (b) for (let i = 0; i < BANDS; i++) bandT[i] = b[i] || 0; },
     gauges(g) { Object.assign(gaugeT, { cpu: g.cpu, mem: g.mem, pwr: g.pwr }); charging = g.charging; },
-    rest(on) { away = on; },
+    power(on) { saving = on; wake(); },
+    rest(on) { away = on; if (!on) wake(); },
     pause(p) { cancelAnimationFrame(raf); clearTimeout(nap); raf = nap = 0; running = !p; if (running) { last = performance.now(); again(); } },
     get ok() { return !failed; }
   };

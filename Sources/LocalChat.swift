@@ -24,26 +24,70 @@ struct LocalChat {
         r.timeoutInterval = 90
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model": Self.model, "messages": messages, "stream": false, "think": false,
+            "model": Self.model, "messages": messages, "stream": true, "think": false,
             "keep_alive": "2m", "options": ["num_ctx": 2048, "num_predict": 384]
         ])
         return r
     }
 
-    func reply(_ text: String, loose: Bool) async throws -> String {
-        try ActionScope.check()
-        let (data, response) = try await Self.session.data(for: request(text, loose: loose))
-        try ActionScope.check()
-        return try Self.decode(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+    static func checkStatus(_ status: Int) throws {
+        if status == 404 { throw Issue(message: "Download the local model in Terminal with ollama pull \(model).") }
+        guard status == 200 else { throw Issue(message: "Ollama could not answer. Check the model in Ollama.") }
     }
 
-    static func decode(_ data: Data, status: Int) throws -> String {
-        if status == 404 { throw Issue(message: "Download the local model in Terminal with ollama pull \(model).") }
-        guard status == 200, let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let message = body["message"] as? [String: Any], let answer = message["content"] as? String,
-              !answer.trimmed.isEmpty else { throw Issue(message: "Ollama could not answer. Check the model in Ollama.") }
-        return answer
+    // Read only assistant content. Neither tool calls nor reasoning are UI or speech.
+    struct ReplyStream {
+        private struct Frame: Decodable {
+            struct Message: Decodable { let content: String? }
+            let message: Message?
+            let done: Bool
+            let error: String?
+        }
+        private var answer = ""
+        private var split = Splitter()
+        private(set) var done = false
+        private var remaining = 512 * 1024
+
+        mutating func read(_ line: String) throws -> [Splitter.Part] {
+            try ActionScope.check()
+            guard !done else { throw Issue(message: "Unexpected data after the local reply.") }
+            remaining -= line.utf8.count + 1
+            guard remaining >= 0 else { throw Issue(message: "The local reply was too large.") }
+            guard !line.trimmed.isEmpty else { return [] }
+            guard let frame = try? JSONDecoder().decode(Frame.self, from: Data(line.utf8)),
+                  frame.error == nil, frame.message != nil || frame.done else {
+                throw Issue(message: "Ollama returned an invalid or interrupted reply.")
+            }
+            let delta = frame.message?.content ?? ""
+            answer += delta
+            done = frame.done
+            var parts = split.feed(delta)
+            if done { parts += split.finish() }
+            return parts
+        }
+
+        func result() throws -> String {
+            try ActionScope.check()
+            guard done, !answer.trimmed.isEmpty else { throw Issue(message: "Ollama did not finish the reply.") }
+            return answer
+        }
     }
+
+    #if os(macOS)
+    func reply(_ text: String, loose: Bool, deliver: @MainActor ([Splitter.Part]) -> Void) async throws -> String {
+        try ActionScope.check()
+        let (bytes, response) = try await Self.session.bytes(for: request(text, loose: loose))
+        defer { bytes.task.cancel() }
+        try Self.checkStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
+        var stream = ReplyStream()
+        for try await line in bytes.lines {
+            let parts = try stream.read(line)
+            if !parts.isEmpty { await deliver(parts) }
+            if stream.done { break }
+        }
+        return try stream.result()
+    }
+    #endif
 
     mutating func remember(_ text: String, _ answer: String) {
         history += [["role": "user", "content": text.clipped(400)], ["role": "assistant", "content": answer.clipped(500)]]

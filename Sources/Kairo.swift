@@ -39,6 +39,7 @@ import UserNotifications
     private var history: [Exchange] = [], cards: [Card] = [], cardClock: DispatchWorkItem?
     private var hindi = false, half = ""
     private var lastToolSucceeded = false
+    private var awaitingFirstPart = false
     private var followUp: FollowUpWindow?
     private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
     private var attachedKeys: [URL: String] = [:]
@@ -84,12 +85,13 @@ import UserNotifications
     func ask(_ raw: String, spoken s: Bool = false, loose: Bool = false) {
         let text = raw.trimmed; guard !locked, !text.isEmpty else { return }
         if Speech.isHush(text) { return stop() }
-        if files.isEmpty, s, Speech.quick(text) == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() } // "okay", "thank you": heard, and there is nothing to do
+        let spokenCommand = files.isEmpty && s ? Speech.quick(text) : nil
+        if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() } // "okay", "thank you": heard, and there is nothing to do
         let route = store.settings.automatic ? AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
             continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60) : nil
         let informational = Speech.blocksActions(text)
         let routine = informational || route?.explicit == true ? nil : Routine.invocation(text)
-        let quick = files.isEmpty && routine == nil && route?.tryInstant != false ? tools.instant(text) : nil
+        let quick = files.isEmpty && routine == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine"))")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
         turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
@@ -134,20 +136,27 @@ import UserNotifications
     }
     private func chat(_ text: String, _ loose: Bool) {
         let id = turn
+        awaitingFirstPart = true
         if store.settings.voiceOn { voice.begin() }
         localJob = Task {
             do {
-                let answer = try await localChat.reply(text, loose: loose)
-                guard id == turn, busy, !ActionScope.stopped else { return }
-                localChat.remember(text, answer)
-                var split = Splitter()
-                let parts = split.feed(answer) + split.finish()
-                for part in parts {
-                    switch part {
-                    case .say(let words): heard(.say(words), id)
-                    case .show(let words): heard(.show(words), id)
+                let answer = try await localChat.reply(text, loose: loose) { parts in
+                    guard id == self.turn, self.busy, !ActionScope.stopped else { return }
+                    for part in parts {
+                        switch part {
+                        case .say(let words): self.heard(.say(words), id)
+                        case .show(let words):
+                            // Speak the short answer while the longer details are still arriving.
+                            if self.history.last?.show.isEmpty == true {
+                                self.caption("", last: true)
+                                if self.store.settings.voiceOn { self.voice.finishSentence() }
+                            }
+                            self.heard(.show(words), id)
+                        }
                     }
                 }
+                guard id == turn, busy, !ActionScope.stopped else { return }
+                localChat.remember(text, answer)
                 heard(.done(stopped: false, trouble: nil), id)
             } catch {
                 guard id == turn, busy, !ActionScope.stopped else { return }
@@ -157,6 +166,7 @@ import UserNotifications
         }
     }
     private func think(_ text: String, _ loose: Bool) {
+        awaitingFirstPart = true
         if store.settings.voiceOn { voice.begin() }
         let auto = store.settings.automatic
         let about = auto ? "" : Prompt.about(name: store.settings.name, memory: store.memory)
@@ -205,6 +215,14 @@ import UserNotifications
             return
         }
         guard t == turn, busy, !history.isEmpty else { return }; let i = history.count - 1
+        if awaitingFirstPart {
+            switch e {
+            case .say, .show:
+                awaitingFirstPart = false
+                Trace.note("first", (localJob == nil ? "remote " : "local ") + Trace.ms(started))
+            default: break
+            }
+        }
         switch e {
         case .say(let d): caption(d); if store.settings.voiceOn { voice.feed(d) }
         case .show(let d): history[i].show += d; ui(["t": "show", "d": d])

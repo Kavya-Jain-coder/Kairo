@@ -221,10 +221,43 @@ let messages = body["messages"] as! [[String:String]]
 check(messages.count == 8 && messages[1]["content"] == "question 3" && messages.last?["content"] == "hello", "bounded separate chat history")
 check(body["tools"] == nil && body["model"] as? String == "qwen3:1.7b" && body["think"] as? Bool == false, "small chat model without tools")
 check((body["options"] as? [String:Int])?["num_ctx"] == 2048, "limited context")
-let answer = try LocalChat.decode(Data(#"{"message":{"content":"<say>Hello</say>","tool_calls":[{}]}}"#.utf8), status:200)
-check(answer == "<say>Hello</say>", "accept text only")
+check(body["stream"] as? Bool == true, "request incremental Ollama replies")
+try LocalChat.checkStatus(200)
+var streamed = LocalChat.ReplyStream()
+let emptyParts = try streamed.read(#"{"message":{"thinking":"private","tool_calls":[{}]},"done":false}"#)
+check(emptyParts.isEmpty, "never render reasoning or tool data")
+let tagParts = try streamed.read(#"{"message":{"content":"<sa"},"done":false}"#)
+check(tagParts.isEmpty, "hold a split tag")
+let openingParts = try streamed.read(#"{"message":{"content":"y>Hello, नमस्ते.</sa"},"done":false}"#)
+check(openingParts == [.say("Hello, नमस्ते.")] && !streamed.done, "emit speech before generation completes")
+let moreParts = try streamed.read(#"{"message":{"content":"y>Details "},"done":false}"#)
+check(moreParts == [.show("Details ")], "show details without reading them aloud")
+let finalParts = try streamed.read(#"{"message":{"content":"here."},"done":true}"#)
+let recorded = try streamed.result()
+check(finalParts == [.show("here.")] && recorded == "<say>Hello, नमस्ते.</say>Details here.", "keep completed answer once")
+var plainStream = LocalChat.ReplyStream()
+let noTag = try plainStream.read(#"{"message":{"content":"A plain reply."},"done":true}"#)
+check(noTag == [.say("A plain reply.")], "flush untagged reply")
+for invalid in ["{", #"{"error":"failed","done":true}"#, #"{"message":{"content":"truncated"},"done":false}"#,
+                #"{"done":true}"#, String(repeating: "x", count: 524289)] {
+    do {
+        var partial = LocalChat.ReplyStream()
+        _ = try partial.read(invalid)
+        _ = try partial.result()
+        check(false, "do not remember incomplete replies")
+    } catch is LocalChat.Issue { check(true, "discard failed reply") }
+}
+let stoppedChat = ActionScope()
+stoppedChat.stop()
+try ActionScope.$current.withValue(stoppedChat) {
+    do {
+        var pending = LocalChat.ReplyStream()
+        _ = try pending.read(#"{"message":{"content":"late"},"done":true}"#)
+        check(false, "discard stale tokens")
+    } catch is CancellationError { check(true, "cancelled stream cannot speak") }
+}
 do {
-    _ = try LocalChat.decode(Data(), status:404)
+    try LocalChat.checkStatus(404)
     check(false, "missing model")
 } catch let issue as LocalChat.Issue {
     check(issue.message.contains("ollama pull qwen3:1.7b"), "actionable model error")
@@ -385,6 +418,27 @@ for phrase in ["Message Riya saying baad mein baat karte hain", "Type baadmei ba
 check(window.next("Tuesday", now: 155, answeringQuestion: true, explicit: false) == .submit, "answer a question")
 check(window.next("Study time", now: 155, answeringQuestion: false, explicit: true) == .submit, "explicit request")
 check(Speech.consent("continue") == nil && Speech.consent("dusra wala") == nil, "follow-ups are not permission")
+
+// The circular buffer must match the old sliding window, including wraparound.
+var audioHistory = AudioHistory()
+var reference: [Float] = []
+for size in [0, 1, 512, 1600, 8192, 0, 9600, 10777, 480, 256] + Array(repeating: 512, count: 64) {
+    let input = (0..<size).map { Float($0 + reference.count) }
+    reference = Array((reference + input).suffix(9600))
+    audioHistory.append(input)
+    check(audioHistory.ordered == reference, "preserve wake audio in chronological order")
+    check(audioHistory.suffix(1024) == reference.suffix(1024), "same 1024 samples reach the meter")
+}
+audioHistory.clear()
+check(audioHistory.ordered.isEmpty && audioHistory.suffix(1024).isEmpty, "discard audio on microphone close")
+let eightGB: UInt64 = 8 * 1024 * 1024 * 1024
+check(Performance.voiceIdleSeconds(memory: eightGB, lowPower: false) == 45, "shorter low-memory voice retention")
+check(Performance.voiceIdleSeconds(memory: eightGB * 2, lowPower: false) == 120, "keep desktop voice retention")
+check(Performance.voiceIdleSeconds(memory: eightGB * 2, lowPower: true) == 30, "low power voice retention")
+check(Performance.orbFPS(visible: true, calm: true, reduceMotion: false, lowPower: true) == 0, "no idle orb timer on low power")
+check(Performance.orbFPS(visible: true, calm: false, reduceMotion: false, lowPower: true) == 30, "feedback stays responsive")
+check(Performance.orbFPS(visible: false, calm: false, reduceMotion: false, lowPower: false) == 0, "covered orb sleeps")
+check(Performance.orbFPS(visible: true, calm: true, reduceMotion: true, lowPower: false) == 0, "preserve reduced motion")
 
 // A cancelled recognizer can finish after the next command has already started.
 var recognition = RecognitionTurn()

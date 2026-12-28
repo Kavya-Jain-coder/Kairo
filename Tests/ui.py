@@ -174,6 +174,18 @@ with sync_playwright() as pw:
         page.keyboard.press("Escape")
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"three","d":"deny"}
         check_drawing_and_styles(page)
+        page.evaluate("""() => {
+            KairoUI.on({t:'power', saving:true});
+            KairoUI.on({t:'visible', on:false});
+            KairoUI.on({t:'timers', list:[{id:'sample', at:Date.now()+90000, label:'Tea'}]});
+        }""")
+        assert page.evaluate("clockTick === undefined")
+        page.evaluate("KairoUI.on({t:'visible', on:true})")
+        assert page.evaluate("clockTick !== undefined")
+        assert "Tea" in page.locator("#timers").text_content()
+        page.evaluate("KairoUI.on({t:'timers', list:[]})")
+        assert page.locator("#timers").text_content() == ""
+        page.evaluate("KairoUI.on({t:'power', saving:false})")
         assert not errors, errors
         assert not page.evaluate("events.some(e => e.t === 'log')")
         print(f"Passed follow-ups, approvals, AI switching and routine editor at {width} × {height}")

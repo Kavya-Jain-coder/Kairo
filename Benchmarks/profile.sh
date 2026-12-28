@@ -5,6 +5,8 @@ export LC_ALL=C
 umask 077
 cd "$(dirname "$0")/.."
 duration=${1:-60}
+label=${2:-}
+case "$label" in ""|before|after) ;; *) echo "Choose before or after." >&2; exit 2 ;; esac
 [[ $duration =~ ^[1-9][0-9]{0,3}$ ]] && ((duration <= 3600)) || { echo 'Choose 1 to 3600 seconds.' >&2; exit 2; }
 pid=$(pgrep -f '^/Applications/Kairo[.]app/Contents/MacOS/Kairo( |$)' || true)
 [[ $pid =~ ^[0-9]+$ ]] || { echo 'Open one installed copy of Kairo first.' >&2; exit 2; }
@@ -34,7 +36,9 @@ final=$(battery)
 # The system log can be unavailable on some managed Macs.
 if ! /usr/bin/log show --start "$start" --end "$end" --style compact \
   --predicate "processIdentifier == $pid AND subsystem == \"local.kairo.assistant\" AND category == \"trace\"" 2>/dev/null |
-  awk '/done (instant|model) [0-9]+ms$/ {sub(/ms$/, "", $NF); print $(NF-1),$NF}' |
+  awk '
+    /done (instant|model) [0-9]+ms$/ {sub(/ms$/, "", $NF); print $(NF-1),$NF}
+    /first (local|remote) [0-9]+ms$/ {sub(/ms$/, "", $NF); print "first-" $(NF-1),$NF}' |
   sort -k2,2n > "$out/times.txt"; then
   : > "$out/times.txt"
 fi
@@ -58,10 +62,21 @@ fi
     echo "Battery comparison unavailable. Run on battery for both samples."
   fi
   awk '{n[$1]++; v[$1,n[$1]]=$2}
-    function show(k,  m){m=n[k]; if(m)
-      printf "%s completion, %d samples, median %d ms, p95 %d ms\n", k,m,v[k,int((m+1)/2)],v[k,int((m*95+99)/100)]
-      else print k " completion unavailable (no matching log entries)"}
-    END {show("instant"); show("model")}' "$out/times.txt"
-  echo 'Completion runs from receipt of a command to the result. Speech input and playback are excluded.'
+    function show(k,desc,  m,mid){m=n[k]; if(m) {
+      mid=(v[k,int((m+1)/2)]+v[k,int((m+2)/2)])/2
+      printf "%s, %d samples, median %.1f ms, p95 %d ms\n",desc,m,mid,v[k,int((m*95+99)/100)]
+    } else print desc " unavailable (no matching log entries)"}
+    END {
+      show("instant","Instant completion"); show("model","Model completion")
+      show("first-local","Local first text"); show("first-remote","Remote first text")
+    }' "$out/times.txt"
+  echo 'Timings start at command handling. First text is the first reply fragment, excluding recognition and playback.'
 } | tee "$out/summary.txt"
+if [[ -n "$label" ]]; then
+  cp "$out/summary.txt" "build/bench/$label-$duration.txt"
+  if [[ $label == after && -f build/bench/before-$duration.txt ]]; then
+    echo "Previous $duration second sample for comparison"
+    cat "build/bench/before-$duration.txt"
+  fi
+fi
 echo "Saved in $out"

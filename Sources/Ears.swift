@@ -14,7 +14,7 @@ final class Ears: @unchecked Sendable {
     private let q = DispatchQueue(label: "kairo.ears", qos: .userInteractive), bands = Bands(rate: 16000)
     private var mode = Mode.off, mic: Mic?, arrived = Date.distantPast, misses = 0, told = false, again: DispatchWorkItem?, guardian: DispatchSourceTimer?, seer: NSObjectProtocol?, vad: OpaquePointer?, session: Hearing?
     private var turn = RecognitionTurn()
-    private var ring: [Float] = [], queue: [Float] = [], clock = 0.0, lastVoice = 0.0, began = 0.0, patience = 8.0
+    private var ring = AudioHistory(), queue: [Float] = [], clock = 0.0, lastVoice = 0.0, began = 0.0, patience = 8.0
     private var deaf = 0.0, loose = false, speech = false, voiced = false, heard = false, woke = false, text = "", hints: [String] = ["Kairo"]
     private var kit: (Locale, AVAudioFormat)?, preparing = false, judged = ("", 1.0)
     private var mine: [String] = [], mineUntil = 0.0 // what Kairo is saying, so its own voice is not taken for the person's
@@ -67,7 +67,7 @@ final class Ears: @unchecked Sendable {
             let (found, why) = await Hearing.prepare()
             self.q.async { [found, why] in
                 self.preparing = false; self.kit = found
-                if found != nil { if self.mode == .command, self.session == nil { self.hear(); self.session?.feed(self.ring) } }
+                if found != nil { if self.mode == .command, self.session == nil { self.hear(); self.session?.feed(self.ring.ordered) } }
                 else if self.mode == .command { self.fail(why) }
             }
         }
@@ -99,7 +99,7 @@ final class Ears: @unchecked Sendable {
     private func take(_ s: [Float]) {
         dispatchPrecondition(condition: .onQueue(q))
         guard mode != .off else { return }
-        clock += Double(s.count) / 16000; ring.append(contentsOf: s); if ring.count > 9600 { ring.removeFirst(ring.count - 9600) }
+        clock += Double(s.count) / 16000; ring.append(s)
         if mode == .command, clock < deaf { lastVoice = clock; return }
         if vad == nil { vad = Self.detector() }
         queue.append(contentsOf: s)
@@ -121,7 +121,7 @@ final class Ears: @unchecked Sendable {
             } else if !heard, clock - began > patience { text.trimmed.contains(" ") && patience < 9 && !loose ? conclude() : deliver("") } else if clock - began > 90 { conclude() }
         case .wake:
             if let session { session.feed(s); if quiet > 0.7 || clock - began > 25 { conclude() } }
-            else if speech { began = clock; hear(); session?.feed(ring) }
+            else if speech { began = clock; hear(); session?.feed(ring.ordered) }
         default: break
         }
     }
@@ -213,7 +213,7 @@ final class Ears: @unchecked Sendable {
         #if PROBE
         fake?.cancel(); fake = nil
         #endif
-        again?.cancel(); again = nil; mic?.close(); mic = nil; ring = []
+        again?.cancel(); again = nil; mic?.close(); mic = nil; ring.clear()
         onMain { self.onLevel(0, [Float](repeating: 0, count: 32)) }
     }
 

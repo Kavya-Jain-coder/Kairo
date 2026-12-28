@@ -305,8 +305,7 @@ extension MacTools {
 
     /// What is done at once: opening, scrolling, sound, tabs and other shortcuts, typing what was said, searching, the time.
     /// Only complete commands run immediately.
-    @MainActor func instant(_ text: String) -> Instant? {
-        let q = Speech.quick(text)
+    @MainActor func instant(_ q: Speech.Quick?) -> Instant? {
         func plain(_ s: String) -> String { Self.spelled(s.lowercased().swap("[^\\p{L}\\p{N}]+", " ").trimmed) }
         func tool(_ n: String, _ a: Args) async -> Bool { !(await call(n, a)).1 }
         func opening(_ n: String, sure: Int = 130) -> Instant? {

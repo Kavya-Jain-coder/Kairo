@@ -43,6 +43,9 @@ final class Strip: NSView {
         if !small.setFrameUsingName("pocket") { corner(NSScreen.main) }; small.setFrameAutosaveName("pocket")
         box = NSView(frame: NSRect(x: 0, y: 0, width: 1240, height: 800)); bridge.web.frame = box.bounds; bridge.web.autoresizingMask = [.width, .height]; box.addSubview(bridge.web)
         strip = Strip(frame: NSRect(x: 0, y: box.bounds.height - 52, width: box.bounds.width, height: 52)); strip.autoresizingMask = [.width, .minYMargin]; box.addSubview(strip)
+        _ = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shown() }
+        }
         move(to: pocket ? small : roomy); floating(kairo.store.settings.widget); kairo.start(); if !login, !widget.isOn { show() }
         #if PROBE
         Probe.run(self)
@@ -120,8 +123,11 @@ final class Strip: NSView {
     func windowDidBecomeKey(_ n: Notification) { bridge.on(["t": "away", "on": false]) }
     func windowDidResignKey(_ n: Notification) { bridge.on(["t": "away", "on": true]) }
     private func shown() {
+        let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
+        widget.orb.lowPower = saving
+        bridge.on(["t": "power", "saving": saving])
         let on = seen; widget.covered = on; bridge.on(["t": "visible", "on": on]); bridge.on(["t": "away", "on": !window.isKeyWindow]); tick?.invalidate(); tick = nil; guard on else { return }
-        measure(); let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.measure() } }; t.tolerance = 0.3; RunLoop.main.add(t, forMode: .common); tick = t
+        measure(); let t = Timer(timeInterval: saving ? 6 : 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.measure() } }; t.tolerance = 0.3; RunLoop.main.add(t, forMode: .common); tick = t
     }
     private func measure() {
         Task(priority: .utility) { [weak self, tele] in

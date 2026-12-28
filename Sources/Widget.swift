@@ -34,9 +34,13 @@ final class Orb: NSView {
 
     // MARK: Time: 30 frames a second while something happens, 8 while it only breathes, none when nobody can see it
 
+    var lowPower = false { didSet { if lowPower != oldValue { run() } } }
     var awake = false { didSet { if awake != oldValue { run() } } }
     private func run() {
-        let calm = mode == "idle" && !hover && CACurrentMediaTime() > calmAt, still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && calm, want = !awake || still ? 0 : calm ? 8.0 : 30
+        let calm = mode == "idle" && !hover && CACurrentMediaTime() > calmAt
+        let want = Performance.orbFPS(visible: awake, calm: calm,
+                                      reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                                      lowPower: lowPower)
         guard want != pace else { return }; pace = want; clock?.invalidate(); clock = nil; last = CACurrentMediaTime(); needsDisplay = true; guard want > 0 else { return }
         let t = Timer(timeInterval: 1 / want, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.step() } }; t.tolerance = 0.2 / want; RunLoop.main.add(t, forMode: .common); clock = t
     }
