@@ -392,9 +392,35 @@ do {
         try fm.createSymbolicLink(at: filesTest.appendingPathComponent(source), withDestinationURL: filesTest.appendingPathComponent(target))
     }
     let matches = LocalSearch.scan(.downloads, term: "budget", home: filesTest)
-    check(matches?.paths == ["Downloads/2026/Budget.PDF"] && matches?.partial == false, "only permitted filenames in scope")
+    func expectNames(_ result: LocalSearch?, _ expected: [String], _ label: String) {
+        // Print synthetic, relative fixture names only, never the actual home or temp directory.
+        let observed = result.map { "paths=\($0.paths.sorted()), partial=\($0.partial)" } ?? "cancelled"
+        check(result?.paths.sorted() == expected.sorted() && result?.partial == false, "\(label) — \(observed)")
+    }
+    expectNames(matches, ["Downloads/2026/Budget.PDF"], "only permitted filenames in scope")
     check(LocalSearch.scan(.downloads, term: "contents-only", home: filesTest)?.paths == [], "no file contents")
-    check(LocalSearch.scan(.finder, term: "BUDGET", home: filesTest)?.paths.count == 3, "Finder restricted to three folders")
+    expectNames(LocalSearch.scan(.finder, term: "BUDGET", home: filesTest),
+                ["Downloads/2026/Budget.PDF", "Documents/Budget.docx", "Desktop/Budget.xlsx"], "Finder restricted to three folders")
+
+    // Alternate spellings of the home directory are fine. Links below it are not.
+    let fixtureHome = filesTest.appendingPathComponent("private/var/Case #1 with spaces", isDirectory: true)
+    try fixture("private/var/Case #1 with spaces/Downloads/2026/April #1/College Budget.PDF")
+    try fixture("private/var/Case #1 with spaces/Downloads-old/Budget.pdf")
+    try fixture("private/var/Case #1 with spaces/Downloads/Example.APP/Contents/Budget.txt")
+    try fixture("private/var/Case #1 with spaces/Downloads/2026/.ignored/Budget.pdf")
+    try fixture("private/var/Case #1 with spaces/Downloads/2026/Budget.key")
+    try fm.createSymbolicLink(at: filesTest.appendingPathComponent("var"),
+                              withDestinationURL: filesTest.appendingPathComponent("private/var"))
+    for (link, target) in [("Budget alias", "Downloads/2026/April #1/College Budget.PDF"),
+                           ("Budget other", "Downloads-old/Budget.pdf"), ("link", "Downloads-old"),
+                           ("again", "Downloads/2026"), ("loop", "Downloads"), ("Budget missing", "missing")] {
+        try fm.createSymbolicLink(at: fixtureHome.appendingPathComponent("Downloads/" + link),
+                                  withDestinationURL: fixtureHome.appendingPathComponent(target))
+    }
+    for home in [fixtureHome, filesTest.appendingPathComponent("var/Case #1 with spaces", isDirectory: true)] {
+        expectNames(LocalSearch.scan(.downloads, term: "budget", home: home),
+                    ["Downloads/2026/April #1/College Budget.PDF"], "aliased parent, nested file and excluded links")
+    }
     check(LocalSearch.scan(.downloads, term: "unsafe", home: filesTest)?.display.contains("unsafe���name") == true, "untrusted markdown escaped")
     check(LocalSearch.scan(.desktop, term: "budget", home: filesTest, entryLimit: 0)?.partial == true, "entry limit")
     check(LocalSearch.scan(.desktop, term: "budget", home: filesTest, seconds: 0)?.partial == true, "time limit")

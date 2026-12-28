@@ -23,25 +23,40 @@ struct LocalSearch: Sendable {
         return await withTaskCancellationHandler(operation: { await worker.value }, onCancel: { worker.cancel() })
     }
 
+    // Foundation can spell the same temporary location /var/... or /private/var/...
+    // Use the filesystem's spelling on both sides of every containment check.
+    private static func canonical(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(validatingCString: resolved)
+    }
+
+    // attributesOfItem describes the link itself. A link to a regular file
+    // is never a match, even if its target is inside an approved directory.
+    private static func kind(_ path: String) -> FileAttributeType? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        return attributes?[.type] as? FileAttributeType
+    }
+
     static func scan(_ folder: SearchIntent.Folder, term: String, home: URL,
                      entryLimit: Int = 12_000, seconds: Double = 3) -> Self? {
+        guard !ActionScope.stopped else { return nil }
+        guard let base = canonical(home.path) else { return Self(partial: true) }
         var result = Self()
         let fm = FileManager.default
         let deadline = ProcessInfo.processInfo.systemUptime + seconds
-        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey, .isPackageKey]
-        let base = home.resolvingSymlinksInPath().standardizedFileURL
         var remaining = entryLimit
         for name in folder.roots {
             guard !ActionScope.stopped else { return nil }
-            let root = base.appendingPathComponent(name, isDirectory: true)
-            guard let info = try? root.resourceValues(forKeys: keys), info.isDirectory == true,
-                  info.isSymbolicLink == false, root.resolvingSymlinksInPath().path == root.path,
-                  fm.isReadableFile(atPath: root.path) else {
+            let root = base + "/" + name
+            guard kind(root) == .typeDirectory, canonical(root) == root,
+                  fm.isReadableFile(atPath: root) else {
                 result.partial = true
                 continue
             }
             let readFailed = Mutex(false)
-            guard let entries = fm.enumerator(at: root, includingPropertiesForKeys: Array(keys),
+            let directory = URL(fileURLWithPath: root, isDirectory: true)
+            guard let entries = fm.enumerator(at: directory, includingPropertiesForKeys: [],
                 options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, _ in
                     readFailed.withLock { $0 = true }
                     return !ActionScope.stopped
@@ -56,19 +71,30 @@ struct LocalSearch: Sendable {
                     return result
                 }
                 remaining -= 1
-                guard let values = try? url.resourceValues(forKeys: keys) else {
+                guard let type = kind(url.path) else {
                     result.partial = true
                     entries.skipDescendants()
                     continue
                 }
-                if values.isSymbolicLink != false || values.isPackage == true || url.pathExtension.lowercased() == "app" {
-                    entries.skipDescendants()
+                // DirectoryEnumerator does not traverse symbolic links. Only
+                // ask it to prune descendants when processing a directory.
+                if type == .typeDirectory {
+                    if url.lastPathComponent.hasPrefix(".") || url.pathExtension.lowercased() == "app" ||
+                        (try? url.resourceValues(forKeys: [.isPackageKey]).isPackage) == true {
+                        entries.skipDescendants()
+                    }
                     continue
                 }
-                guard values.isRegularFile == true, !isSensitive(url),
-                      url.lastPathComponent.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil,
-                      url.path.hasPrefix(root.path + "/"), url.resolvingSymlinksInPath().path == url.path else { continue }
-                result.paths.append(String(url.path.dropFirst(base.path.count + 1)))
+                guard type == .typeRegular, !isSensitive(url), !url.lastPathComponent.hasPrefix("."),
+                      url.pathExtension.lowercased() != "app",
+                      url.lastPathComponent.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { continue }
+                guard let file = canonical(url.path), file.hasPrefix(root + "/") else {
+                    result.partial = true
+                    continue
+                }
+                let relative = String(file.dropFirst(base.count + 1))
+                guard !relative.split(separator: "/").contains(where: { $0.hasPrefix(".") }) else { continue }
+                result.paths.append(relative)
                 if result.paths.count == 12 {
                     result.partial = true
                     return result
