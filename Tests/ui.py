@@ -4,6 +4,56 @@ from playwright.sync_api import expect, sync_playwright
 import os
 import sys
 
+
+def check_names(page):
+    examples = {
+        "Priya": "Priya", "Hi, Kairo! Please call me kavya jain.": "Kavya Jain",
+        "I'm Priya": "Priya", "my name is A. P. Singh...": "A. P. Singh",
+        "Hey, O’Neill!": "O’Neill", "This is Anne-Marie": "Anne-Marie",
+        "काव्या जैन": "काव्या जैन", "call me boss": "Boss",
+        "I'm tired": "", "latest news": "", "What time is it?": "",
+        "Open Notes": "", "one two three four": "", "Hi Kairo": "",
+        "A" + "." * 30000 + "?": "", "Raj" + "." * 30000: "Raj",
+    }
+    values = page.evaluate("items => items.map(nameIn)", list(examples))
+    assert values == list(examples.values()), values
+
+
+def check_drawing_and_styles(page):
+    # Decorative layers must stay out of keyboard navigation while still painting.
+    assert page.locator("canvas[inert]").count() == 2
+    assert page.evaluate("""() => {
+        const input = document.querySelector('#input');
+        input.focus();
+        for (const canvas of document.querySelectorAll('canvas')) canvas.focus();
+        return document.activeElement === input;
+    }""")
+    page.wait_for_function("""() => {
+        const c = document.querySelector('#bezel');
+        return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(x => x > 0);
+    }""", timeout=10000)
+    # KaTeX sets individual style properties through the DOM. Static inline styles stay blocked.
+    assert page.evaluate(r"""() => {
+        const box = document.createElement('div');
+        document.body.append(box);
+        Doc.render(box, 'Formula $\\frac{1}{2}$', true);
+        const rendered = box.querySelector('.katex .mfrac') &&
+            box.querySelector('.katex .katex-strut')?.style.height &&
+            document.querySelector('#voice').style.top.endsWith('px');
+        box.remove();
+        return Boolean(rendered);
+    }""")
+    assert page.evaluate("violations") == []
+    assert page.evaluate("""() => {
+        const style = document.createElement('style');
+        style.textContent = 'body { --test-inline: enabled }';
+        document.head.append(style);
+        const blocked = !getComputedStyle(document.body).getPropertyValue('--test-inline');
+        style.remove();
+        return blocked;
+    }""")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"), headless=True)
     for width, height in [(380, 530), (1240, 800)]:
@@ -11,6 +61,8 @@ with sync_playwright() as pw:
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.add_init_script("""window.events = [];
+            window.violations = [];
+            document.addEventListener('securitypolicyviolation', e => violations.push(e.effectiveDirective));
             window.webkit = {messageHandlers:{kairo:{postMessage:m=>events.push(m)}}}""")
         ui = Path(__file__).resolve().parents[1] / "UI"
         page.route("https://kairo.test/**", lambda route: route.fulfill(path=ui / route.request.url.split("kairo.test/")[1]))
@@ -19,11 +71,17 @@ with sync_playwright() as pw:
         assert "⌃⌥K" in page.locator("#mic").get_attribute("title")
         assert page.evaluate("typeof window.KairoUI.on") == "function"
         assert page.evaluate("events.some(e => e.t === 'ready')")
+        check_names(page)
         page.evaluate("""() => {
             KairoUI.on({t:'init',settings:{name:'Test',routines:[],voiceOn:false}});
             KairoUI.on({t:'view',v:'settings'});
         }""")
         page.set_default_timeout(5000)
+        page.evaluate("""KairoUI.on({t:'settings',settings:{voice:'george',
+            voices:[{id:'george',name:'George',note:'British, warm'}]}})""")
+        voice = page.get_by_role("radio", name="George British, warm")
+        assert voice.get_attribute("aria-checked") == "true"
+        assert voice.evaluate("b => Math.abs(b.offsetWidth - b.parentElement.clientWidth - 20) <= 1")
         follow = page.locator("#s-follow")
         duration = page.locator("#s-followSeconds")
         page.evaluate("KairoUI.on({t:'settings',settings:{follow:false}})")
@@ -115,6 +173,7 @@ with sync_playwright() as pw:
         assert detail.is_hidden() and detail.input_value() == "" and once.is_enabled()
         page.keyboard.press("Escape")
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"three","d":"deny"}
+        check_drawing_and_styles(page)
         assert not errors, errors
         assert not page.evaluate("events.some(e => e.t === 'log')")
         print(f"Passed follow-ups, approvals, AI switching and routine editor at {width} × {height}")

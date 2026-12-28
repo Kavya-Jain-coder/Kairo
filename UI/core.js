@@ -202,7 +202,7 @@ const Core = (() => {
     if (!at.init) { Object.assign(at, to, { init: true }); } else { at.x = ease(at.x, to.x, 5.2, dt); at.y = ease(at.y, to.y, 5.2, dt); at.r = ease(at.r, to.r, 5.2, dt); }
     leadK = ease(leadK, lead ? 1 : 0, lead ? 4 : 10, dt);
     if (!failed) draw(T);
-    drawBezel(T);
+    drawBezel();
   }
 
   function draw(T) {
@@ -223,7 +223,8 @@ const Core = (() => {
   const TAU = Math.PI * 2, rad = d => d * Math.PI / 180;
   function live(a) { // same blend as the shader, for the 2D layer
     const mix = (p, q, k) => p + (q - p) * k, w = cur.warm, r = cur.red;
-    return `rgba(${mix(mix(150, 255, w), 255, r) | 0},${mix(mix(214, 190, w), 110, r) | 0},${mix(mix(255, 118, w), 90, r) | 0},${a})`;
+    const channel = (cool, warm, alert) => Math.trunc(mix(mix(cool, warm, w), alert, r));
+    return `rgba(${channel(150, 255, 255)},${channel(214, 190, 110)},${channel(255, 118, 90)},${a})`;
   }
   function arc(r, a, b, w, style) { bx.beginPath(); bx.arc(at.x, at.y, r, a, b); bx.lineWidth = w; bx.strokeStyle = style; bx.stroke(); }
   function curved(txt, r, mid, flip, style) {

@@ -211,10 +211,22 @@ function fit() { input.style.height = '38px'; input.style.height = Math.min(148,
 // knows what was asked. "Priya", "I'm Priya", "call me boss" are clear; "latest news" and "i'm tired" are not.
 const NOTNAME = /^(?:hi|hello|hey|yo|kairo|yes|yeah|no|nope|ok|okay|sure|thanks|thank|please|test|testing|skip|later|nothing|none|there|what|who|why|how|when|where|which|can|could|do|does|is|are|will|would|should|tell|show|open|play|pause|set|start|stop|search|find|give|write|explain|help|good|not|weather|news|time|date|today|tomorrow|calendar|reminders?|timer|alarm|music|spotify|safari|chrome|youtube|google|gmail|email|notes?|battery|volume|settings|summari[sz]e|translate|define|calculate|convert|compare|draft|brief|joke|quit|exit|cancel|mute|screen|clipboard|maths?|code)$/i;
 function nameIn(t) {
-  const m = /^(?:(?:hi|hello|hey)\b[\s,!.]*(?:kairo\b[\s,!.]*)?)?(?:((?:you can |please |just )*call me|my name(?:['’]?s| is)|the name['’]?s)\s+|(it['’]?s|i['’]?m|i am|this is)\s+)?(\p{L}[\p{L}\p{M}'’.-]*(?:\s+\p{L}[\p{L}\p{M}'’.-]*){0,2})[\s.!]*$/iu.exec(t);
-  if (!m) return ''; const words = m[3].replace(/\.+$/, '').split(/\s+/), low = words.some(w => /^\p{Ll}/u.test(w));
-  if (NOTNAME.test(words[0]) || low && !m[1] && (m[2] || words.length > 1)) return '';
-  return words.map(w => m[3] === m[3].toLowerCase() ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
+  // Strip sentence punctuation once, before testing individual name words.
+  // A period may also belong to an initial, as in "A. P. Singh".
+  let end = t.length;
+  while (end && /[\s.!]/u.test(t[end - 1])) end--;
+  let name = t.slice(0, end);
+  const greeting = /^(?:hi|hello|hey)\b[\s,!.]*/i.exec(name);
+  if (greeting) name = name.slice(greeting[0].length).replace(/^kairo\b[\s,!.]*/i, '');
+  const explicit = /^(?:(?:you can |please |just )*call me|my name(?:['’]?s| is)|the name['’]?s)\s+/i.exec(name);
+  const intro = explicit || /^(?:it['’]?s|i['’]?m|i am|this is)\s+/i.exec(name);
+  if (intro) name = name.slice(intro[0].length);
+  const words = name.split(/\s+/, 4);
+  if (words.length > 3 || NOTNAME.test(words[0])) return '';
+  if (!words.every(w => /^\p{L}[\p{L}\p{M}'’.-]*$/u.test(w))) return '';
+  if (!explicit && (intro || words.length > 1) && words.some(w => /^\p{Ll}/u.test(w))) return '';
+  const lowercase = name === name.toLowerCase();
+  return words.map(w => lowercase ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
 }
 function submit(text) {
   text = text.trim(); if (!text) return; input.value = ''; fit();
