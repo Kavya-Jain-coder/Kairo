@@ -3,7 +3,11 @@ import Foundation
 /// Decide before any model sees the request. The instant command parser still
 /// gets first refusal on single commands, unless the person picked a model.
 struct AutoRoute {
-    enum Destination { case local, groq, blocked }
+    enum Destination: Equatable { case local, groq, blocked, search(SearchIntent), clarify }
+    var isSearch: Bool {
+        if case .search = destination { return true }
+        return false
+    }
     let destination: Destination
     let text: String
     let tryInstant: Bool
@@ -14,9 +18,19 @@ struct AutoRoute {
         let local = #"^(?:local\s*[,:]|ask locally\b)[\s,:]*"#
         let cloud = #"^(?:groq\s*[,:]|ask groq\b)[\s,:]*"#
         explicit = spoken.has(local) || spoken.has(cloud)
+        // A provider override is never permission to turn a private search
+        // into a prompt or to perform an action in a chat-only request.
+        let request = explicit ? spoken.swap(spoken.has(local) ? local : cloud, "", [.caseInsensitive]).trimmed : input
+        if let search = SearchIntent.parse(request) {
+            let decision: SearchIntent = attached ? .attachment : explicit ? .clarify : search
+            destination = .search(decision)
+            text = ""
+            tryInstant = decision.instant != nil
+            return
+        }
         if explicit {
             let privateChat = spoken.has(local)
-            text = spoken.swap(privateChat ? local : cloud, "", [.caseInsensitive]).trimmed
+            text = request
             tryInstant = false
             destination = text.isEmpty || (privateChat && attached) ? .blocked : privateChat ? .local : .groq
             return
@@ -27,7 +41,19 @@ struct AutoRoute {
         let compound = words.has(#"\b(?:and then|then|phir|fir|uske baad|फिर|and|aur|और)\s+(?:open|close|type|send|click|search|play|check|read|find|set|write|save|create|copy|paste|summari[sz]e|go|switch|run|kholo|bhejo|likho|खोलो|भेजो)\b|\b(?:kholo|khol|karo|bhejo|खोलो)\s+(?:aur|and|phir|fir|और|फिर)\b"#)
         tryInstant = !attached && !compound && !Speech.blocksActions(input)
         let followUp = continuingTask && Speech.isContinuation(words)
+        if tryInstant && !followUp && Self.deviceCommand(words) {
+            // This is the fallback only when the instant action cannot be resolved.
+            destination = .clarify
+            return
+        }
         destination = attached || deep || compound || followUp || Self.needsTools(words) ? .groq : .local
+    }
+
+    private static func deviceCommand(_ words: String) -> Bool {
+        guard !words.has(#"^(?:what|how|why|when|which|explain|tell me about|kaise|कैसे)\b"#) else { return false }
+        return words.has(#"^(?:bring up|pull up|open|launch|close|quit|scroll|skip|mute|unmute|next (?:song|track)|previous (?:song|track)|take me (?:back )?to the (?:top|bottom)|(?:turn|lower|raise|adjust) (?:the |my )?(?:volume|sound|speakers))\b"#)
+            || words.has(#"\b(?:open it|launch it|start (?:karo|kar do|karna|kar dena)|khol(?:o|na|iye| do| dena)|खोलना|खोलो|खोल दीजिए|दिखाओ|चालू कर दीजिए|scroll|स्क्रॉल|mute|म्यूट|आवाज़|आवाज|गाना|नया टैब|page ke (?:top|bottom)|सबसे (?:ऊपर|नीचे))\b"#)
+            || words.has(#"\b(?:volume|sound|awaaz|speakers?|tab|gaana|song|track)\b.*\b(?:karo|karna|kar do|kar dena|chalao|bajao|baja do|up|down)\b"#)
     }
 
     private static func needsTools(_ s: String) -> Bool {

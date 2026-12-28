@@ -169,14 +169,81 @@ for url in ["http://cloud.example", "http://localhost.example", "https://me@exam
 func plan(_ text: String, files: Bool = false, deep: Bool = false, follow: Bool = false) -> AutoRoute {
     AutoRoute(text, attached: files, deep: deep, continuingTask: follow)
 }
+// Search privacy precedes both instant commands and provider overrides.
+let privateFiles: [(String, SearchIntent.Folder, String)] = [
+    ("Search my Downloads for invoices", .downloads, "invoices"),
+    ("Kairo, search Finder for budget", .finder, "budget"),
+    ("Search my desktop for receipts", .desktop, "receipts"),
+    ("Find the PDF in Downloads", .downloads, "PDF"),
+    ("Please look in my Documents folder for Project A.pdf", .documents, "Project A.pdf"),
+    ("Find May budget.xlsx on my Desktop", .desktop, "May budget.xlsx"),
+    ("Downloads mein fees search karo", .downloads, "fees"),
+    ("Mere Desktop mein bill dhundho", .desktop, "bill"),
+    ("डाउनलोड में रसीद खोजो", .downloads, "रसीद"),
+    ("डाउनलोड्स में रसीद खोजो", .downloads, "रसीद"),
+    ("डेस्कटॉप पर बजट ढूँढो", .desktop, "बजट")
+]
+for (text, folder, query) in privateFiles {
+    let route = plan(text, deep: true, follow: true)
+    check(route.destination == .search(.files(folder, query)), "local filenames: \(text) got \(route.destination)")
+    check(!route.tryInstant && route.text.isEmpty && Speech.quick(text) == nil, "no private instant or prompt")
+    check(plan(text, files: true).destination == .search(.attachment), "search attachment stays local")
+    for prefix in ["Ask Groq, ", "Local: "] {
+        check(plan(prefix + text).destination == .search(.clarify), "provider cannot override protection")
+    }
+}
+for input in ["Search my inbox for the invoice", "Search my calendar for meetings", "Look through my Gmail for interviews",
+              "Search my clipboard for launch", "Find my notes", "Search Google for my Downloads", "Search YouTube for my files",
+              "Search ~/Documents for budget", "Search Downloads for budget on Google", "Search Chrome history for receipts",
+              "Downloads mein receipts dhoondo aur open karo", "Search Downloads for ../bank", "Look up my passwords", "In Downloads", "Where’s my file?", "Search my mail for budget",
+              "Search my Down\u{200B}loads for receipts", "Mere Documents mein invoice search karna",
+              "Find photos in iCloud", "Play the video in my Downloads", "Find my files in Google Drive",
+              "मेरे मेल में बिल खोजो", "इनबॉक्स में बिल सर्च करो", "मेरी फ़ाइल ढूंढो",
+              "Search Downloads for " + String(repeating: "a", count: 1000)] {
+    let route = plan(input)
+    check(route.isSearch && !route.tryInstant && route.text.isEmpty && Speech.quick(input) == nil, "private or mixed search: \(input)")
+}
+for input in ["Search for pandas", "Can you help me search for a receipt?", "Search invoices", "Find receipts", "budget search karo", "Search for bills online",
+              "Open Safari and search for scholarships", "Search Downloads for bills and then open Chrome"] {
+    check(plan(input).destination == .search(.clarify) && Speech.quick(input) == nil, "ask before choosing a destination: \(input)")
+}
+for input in ["Don't search my Downloads for bills", "Google pe budget search mat karo", "मेरे मेल में मत खोजो"] {
+    check(plan(input).destination == .search(.blocked) && Speech.quick(input) == nil, "do not search: \(input)")
+}
+for (input, site) in [("Search Google for Swift tutorials", "google"), ("Google Swift tutorials", "google"),
+                      ("Search for Swift tutorials on Google", "google"), ("Swift tutorials Google pe search karo", "google"),
+                      ("Search YouTube for Swift tutorials", "youtube"), ("Search for Swift tutorials on YouTube", "youtube")] {
+    let route = plan(input)
+    check(Speech.quick(input) == .find(site, "swift tutorials") && route.tryInstant &&
+          route.destination == .search(.web(site, "swift tutorials")), "named web target: \(input) got \(route.destination)")
+}
+for input in ["Bring up the other one", "Safari please start karna", "Scroll somewhere", "ज़रा ऐप खोलना", "Skip ahead two tracks"] {
+    check(plan(input).destination == .clarify && Speech.quick(input) == nil, "unclear command stays on device: \(input)")
+}
+check(!plan("Write a function to find the largest number").isSearch, "coding question")
+check(Speech.quick("Open Google Maps") == .open("Google Maps"), "a named app is not a Google query")
+for input in ["Explain binary search", "What is a search engine?", "How do I scroll down?", "What is Google?"] {
+    check(plan(input).destination == .local && Speech.quick(input) == nil, "ordinary question: \(input)")
+}
+for input in ["Don't bring up Calendar", "Maybe pull up Notes", "क्या सफ़ारी चालू कर दीजिए", "Skip ahead to the next track and delete it",
+              "Please mute my speakers then open Calendar", "मुझे कैलेंडर मत दिखाओ", "Bring up Safari with my account"] {
+    check(Speech.quick(input) == nil, "indirect forms require a complete unambiguous request: \(input)")
+}
+for (input, expected) in [("Could you pull up Maps?", Speech.Quick.open("Maps")), ("मेरे लिए कैलेंडर खोल दीजिए", .open("Calendar")),
+                         ("I want the Calculator, launch it", .open("Calculator")), ("Music please start karo", .open("Music")),
+                         ("Scroll up just a little", .scroll("up")), ("Take me to the bottom of the page", .scroll("bottom")),
+                         ("Turn volume up a bit", .volume("up")), ("Skip to next song", .music("next")), ("Ek naya tab kholna", .keys("newtab"))] {
+    check(plan(input).tryInstant && Speech.quick(input) == expected, "device command: \(input)")
+}
+
 for question in ["Tell me a joke", "Kya haal hai?", "Meri help karo", "Recursion explain karo", "What happened then?", "What is a screenshot?", "Explain recursion",
                  "How do I send an email?", "What is photosynthesis?", "Local weathering means what?", "अभी तुम कैसे हो"] {
     check(plan(question).destination == .local, "ordinary chat \(question)")
 }
 for task in ["What's on my screen?", "What is on the screen?", "Click the blue button", "Kal ka mausam batao", "कल का मौसम बताओ",
              "इस स्क्रीन को पढ़ो", "Mummy ko WhatsApp pe message bhejo", "Summarize this page",
-             "Open Safari and search for scholarships", "What are my meetings tomorrow?", "Read my clipboard",
-             "Find the PDF in Downloads", "Set a timer", "Debug this Swift code", "आज की समाचार बताओ"] {
+             "What are my meetings tomorrow?", "Read my clipboard",
+             "Set a timer", "Debug this Swift code", "आज की समाचार बताओ"] {
     check(plan(task).destination == .groq, "cloud task \(task)")
 }
 check(plan("Chrome kholo").tryInstant && plan("volume up", deep: true).tryInstant, "instant actions have priority")
@@ -308,6 +375,43 @@ check(!Draft.typed("a", before: "old", after: "other a", replace: false), "unrel
 let filesTest = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: filesTest, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: filesTest) }
+// Use a synthetic home. Only visible filenames from approved roots can match.
+do {
+    let fm = FileManager.default
+    func fixture(_ name: String) throws {
+        let url = filesTest.appendingPathComponent(name)
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("contents-only".utf8).write(to: url)
+    }
+    for name in ["Downloads/2026/Budget.PDF", "Desktop/Budget.xlsx", "Documents/Budget.docx",
+                 "Downloads/Budget.pem", "Downloads/.hidden/Budget.txt", "Downloads/.budget.txt", "Downloads/Budget.app/Budget",
+                 "Downloads/credentials-budget", "Other/Budget.txt", "Downloads/unsafe```name.txt"] {
+        try fixture(name)
+    }
+    for (source, target) in [("Downloads/Budget link", "Other/Budget.txt"), ("Downloads/link", "Other")] {
+        try fm.createSymbolicLink(at: filesTest.appendingPathComponent(source), withDestinationURL: filesTest.appendingPathComponent(target))
+    }
+    let matches = LocalSearch.scan(.downloads, term: "budget", home: filesTest)
+    check(matches?.paths == ["Downloads/2026/Budget.PDF"] && matches?.partial == false, "only permitted filenames in scope")
+    check(LocalSearch.scan(.downloads, term: "contents-only", home: filesTest)?.paths == [], "no file contents")
+    check(LocalSearch.scan(.finder, term: "BUDGET", home: filesTest)?.paths.count == 3, "Finder restricted to three folders")
+    check(LocalSearch.scan(.downloads, term: "unsafe", home: filesTest)?.display.contains("unsafe���name") == true, "untrusted markdown escaped")
+    check(LocalSearch.scan(.desktop, term: "budget", home: filesTest, entryLimit: 0)?.partial == true, "entry limit")
+    check(LocalSearch.scan(.desktop, term: "budget", home: filesTest, seconds: 0)?.partial == true, "time limit")
+    for i in 0..<15 { try fixture("Documents/Report-\(i).txt") }
+    let capped = LocalSearch.scan(.documents, term: "report", home: filesTest)
+    check(capped?.paths.count == 12 && capped?.partial == true, "output cap")
+    let alternate = filesTest.appendingPathComponent("Other")
+    try fm.createSymbolicLink(at: alternate.appendingPathComponent("Downloads"), withDestinationURL: filesTest.appendingPathComponent("Desktop"))
+    let outside = LocalSearch.scan(.downloads, term: "budget", home: alternate)
+    check(outside?.paths == [] && outside?.partial == true, "no root symlink")
+    check(LocalSearch.scan(.documents, term: "budget", home: alternate)?.partial == true, "missing folder is incomplete")
+    let cancelled = ActionScope()
+    cancelled.stop()
+    let stopped = ActionScope.$current.withValue(cancelled) { LocalSearch.scan(.finder, term: "budget", home: filesTest) }
+    check(stopped == nil, "cancelled scan")
+}
+
 let fileA = filesTest.appendingPathComponent("A.txt"), fileB = filesTest.appendingPathComponent("B.txt")
 try Data("original".utf8).write(to: fileA)
 try Data("original".utf8).write(to: fileB)

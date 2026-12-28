@@ -92,7 +92,7 @@ extension MacTools {
         guard u.path.hasPrefix(home + "/") || u.path.hasPrefix("/Volumes/") || u.path.hasPrefix("/Applications/") else { throw Fail("Kairo only reads files in the person's home folder and on external drives.") }
         let rel = u.path.hasPrefix(home + "/") ? u.path.dropFirst(home.count + 1).split(separator: "/") : u.path.split(separator: "/")
         let app = rel.first == "Library" && !(rel.count > 1 && ["Mobile Documents", "CloudStorage"].contains(String(rel[1])))
-        if app || rel.contains(where: { $0.hasPrefix(".") }) || ["pem", "key", "p12", "pfx", "keychain", "keychain-db", "kdbx", "ppk", "env"].contains(u.pathExtension.lowercased()) || u.lastPathComponent.has("^(id_rsa|id_ed25519|credentials)") { throw Fail("Kairo does not read hidden files, app data or key files.") }
+        if app || rel.contains(where: { $0.hasPrefix(".") }) || LocalSearch.isSensitive(u) { throw Fail("Kairo does not read hidden files, app data or key files.") }
     }
     func readFile(_ a: Args) async throws -> [Out] {
         let u = try resolve(str(a, "path")), key = try FileAccess.key(u)

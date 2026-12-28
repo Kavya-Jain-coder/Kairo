@@ -26,6 +26,17 @@ Built-in commands cover common actions such as opening apps, navigating tabs, sc
 
 With a suitable model and permissions, Kairo can read a window, click controls, check a calendar, draft email, read files or run a Shortcut. Review actions in unfamiliar apps. Model accuracy varies by language and task.
 
+## Searching by name
+
+Try “Search Downloads for invoice”, “Find budget.xlsx in Documents”, “Desktop mein report search karo” or “डाउनलोड्स में रसीद खोजो”. Select **Allow once** on the permission card to search the displayed folders. A spoken “yes” cannot approve this search. macOS may also ask for folder access.
+
+- **Scope.** Choose Downloads, Desktop or Documents. “Search Finder for budget” checks those three folders under your home directory. Kairo matches a substring in the filename, including its extension, ignoring case and accents. It skips hidden entries, symlinks, application bundles, package contents and common key files.
+- **Results.** Kairo shows relative paths on screen and speaks a count. It reads no file contents and grants no permission to open or share a match. The scan stops at 12 matches, 12,000 entries or about three seconds of scanning. Access errors or limits produce an incomplete search notice. A macOS permission prompt or a slow filesystem can extend the wait.
+- **Privacy.** For recognized filename searches, Kairo keeps the query and results out of model prompts and web requests. They remain visible in the current conversation. Search is checked before Deep, AI switching, or a model prefix. Remove attachments and repeat the full search without a provider prefix. Stop or deny to cancel.
+- **Other destinations.** “Search for budget” asks for the destination. Kairo does not remember the missing search terms for you. Say the whole request again. Conflicting destinations and unsupported private searches such as “Search my inbox for invoices” stay on the Mac. “Search YouTube for Swift tutorials” and “Search Google for Swift tutorials” contact the named website.
+
+These rules recognize specific phrasing. Other AI tasks, including “Check my calendar”, file reads and requests about your screen, can send information to your chosen service. Keep sensitive content out of general AI requests.
+
 ## Conversation context
 
 Wait for the listening indicator between spoken steps. These shortcuts also work when typed.
@@ -88,10 +99,10 @@ A ChatGPT or Claude subscription does not include prepaid API credit. Check your
 
 ## Automatic mode
 
-[Enable automatic switching](../README.md#automatic-ai-switching) with Ollama running and Groq selected. Built-in commands and routines run first unless you explicitly request a model. The full window shows **On Mac · Command**, **On Mac · Ollama** or **Cloud · Groq** for the selected route.
+[Enable automatic switching](../README.md#automatic-ai-switching) with Ollama running and Groq selected. Built-in commands and routines run first unless you explicitly request a model. If a single app, scrolling, volume or playback command is unclear or unavailable, Kairo can ask you to rephrase it on the Mac. The full window shows **On Mac · Command**, **On Mac · Ollama** or **Cloud · Groq** for the selected route.
 
 - The local chat path uses `qwen3:1.7b` at `127.0.0.1:11434` with a 2,048-token context, up to three short prior exchanges and no Mac tools. The standalone Ollama service is separate and can offer tools.
-- Tasks, attachments, Deep questions and some short follow-ups within one minute of a cloud answer use Groq. The request can include the front app's name, file paths and tool results. Automatic mode omits the saved memory list and the record of instant commands from cloud prompts.
+- Outside the built-in search path, tasks, attachments, Deep questions and some short follow-ups within one minute of a cloud answer use Groq. The request can include the front app's name, file paths and tool results. Automatic mode omits the saved memory list and the record of instant commands from cloud prompts.
 - Use `Local: Explain this sentence` for text-only local chat. If an attachment is present, Kairo asks you to remove it. Use `Groq: Compare these options` to explicitly use Groq.
 - Each model has its own history. A failed request stays with the selected service. A new conversation clears both histories. Switching away from Groq disables automatic mode.
 

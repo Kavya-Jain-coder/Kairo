@@ -198,6 +198,16 @@ with sync_playwright() as pw:
         page.evaluate("KairoUI.on({t:'timers', list:[]})")
         assert page.locator("#timers").text_content() == ""
         page.evaluate("KairoUI.on({t:'power', saving:false})")
+        # Search results contain untrusted filenames. They must stay literal in the answer pane.
+        sample = "Downloads/[read](https://example.com) <b>Budget</b>.txt"
+        page.evaluate("""sample => {
+            KairoUI.on({t:'approveGone',id:'three'});
+            KairoUI.on({t:'ask',text:'Search Downloads for Budget'});
+            KairoUI.on({t:'show',d:'```Filenames\\n' + sample + '\\n```'});
+            KairoUI.on({t:'end',ms:5,stopped:false});
+        }""", sample)
+        assert page.locator(".blk pre code").last.text_content().strip() == sample
+        assert page.locator(".blk a, .blk b").count() == 0
         assert not errors, errors
         assert not page.evaluate("events.some(e => e.t === 'log')")
         print(f"Passed follow-ups, approvals, AI switching and routine editor at {width} × {height}")

@@ -92,7 +92,19 @@ Try **“Kairo, open Calculator”** followed by **“Usko close karo.”** Chec
 
 **To interrupt a task**, press **Control + Option + Period** or say **“Kairo, stop.”** An action already handed to macOS can still finish.
 
-Kairo also recognizes common commands in Devanagari, including **“समय बताओ”**, **“क्रोम खोलो”** and **“नया टैब खोलो”**. Speech recognition depends on your Mac’s installed languages. The [voice and performance guide](Benchmarks/README.md) covers the original 300 regression examples, a [90-phrase challenge](Benchmarks/README.md#phase-8-challenge) and [voice tests in your own words](Benchmarks/README.md#your-own-words). The challenge matched 46/90 before tuning and 59/90 after fixes. These are written parser results.
+Kairo also recognizes common commands in Devanagari, including **“समय बताओ”**, **“क्रोम खोलो”** and **“नया टैब खोलो”**. Speech recognition depends on your Mac’s installed languages. The [voice and performance guide](Benchmarks/README.md) covers the original 300 regression examples, a [90-phrase challenge](Benchmarks/README.md#phase-8-challenge) and [voice tests in your own words](Benchmarks/README.md#your-own-words). The challenge matched 46/90 before tuning, 59/90 in Phase 8 and 81/90 in Phase 13. These are written parser results.
+
+### Choose where to search
+
+| Try this | What happens |
+| --- | --- |
+| “Search my Downloads for budget” | Review the folder and name, then select **Allow once**. Kairo checks filenames locally. |
+| “Desktop mein invoice search karo” | Searches Desktop after the same on-screen approval. |
+| “Search Finder for notes” | Checks Downloads, Documents and Desktop only. |
+| “Search for scholarships” | Kairo asks where to search. Repeat the full request with a destination. |
+| “Search Google for scholarships” | Sends the search to Google in your browser. |
+
+The built-in filename search works without an AI service. Inbox and calendar searches are unsupported in this path. [Search scope and privacy](docs/guide.md#searching-by-name)
 
 ## Add AI
 
@@ -134,7 +146,7 @@ Complete both setups above, leaving **Groq** selected. In **Settings → Mac**, 
 | “Check my calendar” | Groq, with calendar access |
 | “What's on my screen?” | Groq, with any window text or screenshot needed for the request |
 
-The full window shows which route was selected. Routing uses keyword rules and can make mistakes. **Attachments and Deep questions go to Groq.** Type `Local:` before sensitive text or say “Ask locally” to force local chat. Remove attachments first. Use `Groq:` or “Ask Groq” to request the cloud model. [How switching handles data](docs/guide.md#automatic-mode).
+The full window shows which route was selected. Routing uses keyword rules and can make mistakes. **Attachments and Deep questions normally go to Groq.** Recognized search requests are checked first, including in manual mode. Type `Local:` before sensitive text or say “Ask locally” to force local chat. Remove attachments first. Use `Groq:` or “Ask Groq” to request the cloud model. [How switching handles data](docs/guide.md#automatic-mode).
 
 ## Study time
 

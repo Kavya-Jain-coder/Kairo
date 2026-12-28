@@ -1,0 +1,86 @@
+import Foundation
+
+/// Resolve the destination before an instant action, routine or model can see a
+/// search. An unparseable private request must not become a web query.
+enum SearchIntent: Equatable {
+    enum Folder: String, Sendable {
+        case downloads = "Downloads", documents = "Documents", desktop = "Desktop", finder = "Finder"
+
+        var roots: [String] {
+            self == .finder ? [Folder.downloads.rawValue, Folder.documents.rawValue, Folder.desktop.rawValue] : [rawValue]
+        }
+
+        fileprivate static func named(_ token: String) -> Folder? {
+            switch token.lowercased() {
+            case "downloads", "डाउनलोड", "डाउनलोड्स": return .downloads
+            case "desktop", "डेस्कटॉप": return .desktop
+            case "documents", "डॉक्यूमेंट्स", "डॉक्युमेंट्स": return .documents
+            case "finder", "फाइंडर", "फ़ाइंडर": return .finder
+            default: return nil
+            }
+        }
+    }
+
+    case files(Folder, String)
+    case web(String, String)
+    case clarify, unsupported, blocked, attachment
+
+    var instant: Speech.Quick? {
+        if case let .web(site, query) = self { return .find(site, query) }
+        return nil
+    }
+
+    private static let seeking = #"\b(?:search(?:ing)?|sarch|serch|find|locate|hunt for|look\s+(?:up|for|in|through)|google|d(?:hu+|ho+)ndh?\w*|khoj\w*|ढ[ूु][ँं]ढ\w*|खोज\w*|सर्च|गूगल)\b"#
+    private static let personal = #"\b(?:downloads?|desktop|documents?|finder|trash|screenshots?|recent files|spotlight|folders?|files?|pdfs?|photos?|pictures?|icloud|macbook|dropbox|onedrive|(?:my|this|on) mac|local(?:ly)?|inbox|mails?|mailbox|e-?mails?|calendar|contacts?|messages?|whatsapp|chats?|notes?|reminders?|clipboard|passwords?|keychain|private|confidential|gmail|history|drive|मेरे|मेरी|मेरा|डाउनलोड(?:्स)?|डेस्कटॉप|डॉक्युमेंट्स|डॉक्यूमेंट्स|फ़?ाइंडर|फ़?ाइल\w*|फ़?ोल्डर|मेल|ईमेल|इनबॉक्स|नोट्स|कैलेंडर|संदेश|फोटो|पासवर्ड)\b|(?:~|/Users|/Volumes|/private)/"#
+    private static let webSite = #"\b(?:google|youtube|you tube|गूगल|यूट्यूब|bing|online|internet|web)\b"#
+    private static let compound = #"\b(?:then|and|phir|fir|aur|फिर|और)\s+(?:open|close|copy|read|delete|type|send|click|play|search|find|show|upload|share|run|kholo|bhej\w*|खोलो|भेजो)\b|[;\r\n]"#
+
+    static func parse(_ input: String) -> Self? {
+        let raw = input.precomposedStringWithCompatibilityMapping.swap(#"[\u200B\uFEFF]"#, "")
+        let hasSearch = raw.has(seeking)
+        let media = raw.has(#"\b(?:play|bajao|baja do|chalao|chala do|suna do|videos? dikhao|चलाओ|बजाओ)\b"#)
+        let location = raw.has(#"\b(?:where(?: is| are|’s|'s) my|show me my|कहाँ|kahan)\b|^(?:in|on) (?:my )?(?:downloads|documents|desktop|finder)\b"#)
+        guard hasSearch || media || location else { return nil }
+        let sensitive = raw.has(personal)
+        guard hasSearch || sensitive else { return nil }
+        let words = Speech.bare(raw).swap(#"\s+"#, " ")
+        // Keep app names, educational questions and arithmetic out of search.
+        let product = #"google(?: chrome| maps| drive| meet| docs| sheets| calendar)?"#
+        if words.has(#"^(?:(?:open|launch|close|quit) \#(product)|\#(product) (?:kholo|khol do|band karo|open karo))$"#) { return nil }
+        if !sensitive {
+            if words.has(#"^(?:what|why|how|explain|tell me about|describe)\b"#) { return nil }
+            if words.has(#"^(?:write|implement|debug|explain) (?:a |an )?(?:function|algorithm|program|code)\b"#) { return nil }
+            if words.has(#"^find (?:the )?(?:derivative|integral|sum|product|roots|value|area|limit|mean|median)\b"#) { return nil }
+        }
+        guard !Speech.blocksActions(raw), !raw.has(#"\bna (?:search|dhund|khoj)\b"#) else { return .blocked }
+        guard raw.utf8.count <= 768, !raw.has(compound) else { return .clarify }
+        if sensitive {
+            guard !raw.has(webSite), let result = fileRequest(words) else { return .unsupported }
+            return result
+        }
+        guard raw.has(webSite), !raw.has(#"\b(?:my|our|mera|meri|mere|apna|apni|apne)\b"#),
+              !raw.has(#"\p{Devanagari}"#), words.count <= 140,
+              case let .find(site, query)? = Speech.hunt(Speech.plain(words), explicitWeb: true),
+              !query.has(webSite) else { return .clarify }
+        return .web(site, query)
+    }
+
+    private static let forms: [(NSRegularExpression, Int, Int)] = [
+        (#"^(?:search|look in|look through|search in) (?:my |the )?(\S+)(?: folder)? for (.+)$"#, 1, 2),
+        (#"^(?:find|search for|locate|look for) (.+?) (?:in|on|under|from) (?:my |the )?(\S+)(?: folder)?$"#, 2, 1),
+        (#"^(?:(?:mere|meri|merey|मेरे|मेरी) )?(\S+) (?:mein|me|mei|में|pe|par|पर) (.+?) (?:search (?:karo|kar do|karna)|d(?:hu+|ho+)ndh?(?:o| do)|khojo|खोजो|ढ[ूु][ँं]ढो|सर्च करो)$"#, 1, 2)
+    ].map { (try! NSRegularExpression(pattern: $0.0, options: .caseInsensitive), $0.1, $0.2) }
+
+    private static func fileRequest(_ words: String) -> Self? {
+        for (regex, location, query) in forms {
+            guard let match = regex.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)),
+                  let at = Range(match.range(at: location), in: words), let name = Range(match.range(at: query), in: words),
+                  let folder = Folder.named(String(words[at])) else { continue }
+            let term = String(words[name]).trimmed.swap(#"^the (pdf|csv|zip|txt|docx|xlsx)$"#, "$1", [.caseInsensitive])
+            guard (2...80).contains(term.count), term.has(#"[\p{L}\p{N}]"#),
+                  !term.has(#"[/\\\p{C}]|\b(?:downloads|desktop|documents|finder|inbox|calendar|खोजो|search|open|send|delete|upload|share|kholo|bhejo|डेस्कटॉप|डाउनलोड(?:्स)?)\b"#) else { return nil }
+            return .files(folder, term)
+        }
+        return nil
+    }
+}

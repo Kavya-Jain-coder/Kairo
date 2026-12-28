@@ -1,15 +1,21 @@
 import Foundation
+import Synchronization
 
 /* Pure text logic: no AppKit, no audio, so it can be tested on its own. */
 
 /// Patterns are compiled once: a spoken sentence is tried against a few hundred of them.
 private enum Patterns {
-    private static var made: [String: NSRegularExpression] = [:]
-    private static let lock = NSLock()
+    private static let patterns = Mutex<[String: NSRegularExpression]>([:])
+
     static func get(_ p: String, _ o: NSRegularExpression.Options) -> NSRegularExpression? {
-        let k = "\(o.rawValue)\u{1}\(p)"; lock.lock(); defer { lock.unlock() }
-        if let r = made[k] { return r }; guard let r = try? NSRegularExpression(pattern: p, options: o) else { return nil }
-        if made.count > 3000 { made.removeAll() }; made[k] = r; return r
+        let key = "\(o.rawValue)\u{1}\(p)"
+        return patterns.withLock { cache in
+            if let cached = cache[key] { return cached }
+            guard let regex = try? NSRegularExpression(pattern: p, options: o) else { return nil }
+            if cache.count > 3000 { cache.removeAll() }
+            cache[key] = regex
+            return regex
+        }
     }
 }
 extension String {
@@ -237,6 +243,14 @@ enum Speech {
     static func opens(_ s: String) -> String? {
         guard !blocksActions(s) else { return nil }
         let t = bare(s)
+        // Indirect forms require a named built-in app. Never infer a target from "it" alone.
+        let app = #"(Notes|Calculator|Safari|Calendar|Finder|Chrome|Maps|Mail|Reminders|Music|Photos|Preview|Settings|Terminal|TextEdit)"#
+        for pattern in [#"^(?:bring|pull) up (?:the )?\#(app)(?: app)?$"#,
+                        #"^i (?:need|want) (?:the )?\#(app)(?: app)?[,]? (?:please )?(?:open|launch) it$"#,
+                        #"^\#(app) (?:please )?(?:start|chalu) (?:karo|kar do|kar dijiye)$"#,
+                        #"^(?:mujhe )?\#(app) (?:dikhao|dikha do)$"#] {
+            if t.has(pattern) { return t.swap(pattern, "$1", [.caseInsensitive]) }
+        }
         for p in ["^(?:open(?:s|ed)?|launch)\\s+(?:up\\s+)?(?:the\\s+|my\\s+|mera\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?$", "^(?:mera\\s+|meri\\s+)?(.{2,32}?)(?:\\s+app(?:lication)?)?(?:\\s+ko)?(?:\\s+ek baar)?\\s+(?:k(?:h)?ol(?:o|na|iye|do)?(?:\\s+(?:do|de|dena|dijiye|na))?|open\\s+(?:karo|kar\\s?do|kardo|kar|karna|kijiye|kar\\s+dena|kar\\s+dijiye))$"] {
             if let r = try? NSRegularExpression(pattern: p, options: .caseInsensitive), let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let g = Range(m.range(at: 1), in: t) {
                 let n = String(t[g]).trimmed; if n.lowercased() == "app" { return "WhatsApp" } // "Kairo, WhatsApp" said fast is heard as "Kairo app"
@@ -249,27 +263,33 @@ enum Speech {
     /// Small commands that are done on the spot.
     enum Quick: Equatable { case open(String), scroll(String), volume(String), music(String), keys(String), find(String, String), close(String), tell(String), nothing }
     static let quicks: [(String, Quick)] = {
-        let bit: String = "(?:(?:thod[aie]|zara|aur|a bit|a little|some|more|ek baar|phir se)\\s+)*"
-        let kar: String = "(?:\\s+(?:karo|kar ?do|kar|kijiye|karna|jao|chalo|lo|ho ?jao))?"
+        let bit: String = "(?:(?:thod[aie](?: sa)?|sa|ekdum|zara|aur|a bit|a little|some|more|ek baar|phir se)\\s+)*"
+        let kar: String = "(?:\\s+(?:karo|kar ?do|kar|kijiye|karna|kar dena|kar dijiye|jao|chalo|lo|ho ?jao))?"
         let down: String = "(?:neeche|niche|nichey|neechey|down)"
         let up: String = "(?:upar|uper|oopar|upper|up)"
         let vol: String = "(?:the\\s+)?(?:volume|awaa?z|aavaa?z|sound)(?:\\s+ko)?"
-        let song: String = "(?:the\\s+)?(?:music|gaan[aeo]|song|songs|spotify)"
+        let song: String = "(?:the\\s+)?(?:music|gaan[aeo]|song|songs|track|spotify)"
         let parts: [String: String] = ["bit": bit, "kar": kar, "down": down, "up": up, "vol": vol, "song": song]
         var all: [(String, Quick)] = []
         func add(_ p: String, _ q: Quick) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((t, q)) }
+        add(#"(?:take me|go|scroll) (?:back )?to (?:the )?top of (?:this |the )?page|(?:(?:is )?page (?:ke|mein) )?(?:sabse upar|top)(?: pe| par)? (?:le )?jao"#, .scroll("top"))
+        add(#"(?:take me|go|scroll) (?:back )?to (?:the )?bottom of (?:this |the )?page|(?:(?:is )?page (?:ke|mein) )?(?:sabse neeche|bottom)(?: pe| par)? (?:le )?jao"#, .scroll("bottom"))
+        add(#"turn (?:the )?volume down (?:a little|a bit)|lower (?:the )?volume (?:a little|a bit)"#, .volume("down"))
+        add(#"turn (?:the )?volume up (?:a little|a bit)|raise (?:the )?volume (?:a little|a bit)"#, .volume("up"))
+        add(#"mute (?:my |the )?speakers|<vol> ekdum band<kar>"#, .volume("mute"))
+        add(#"skip (?:ahead )?to (?:the )?next <song>"#, .music("next"))
         add("(?:sabse|ekdum|bilkul)\\s+<down>(?:\\s+scroll)?<kar>|(?:scroll|go)\\s+to\\s+(?:the\\s+)?(?:bottom|end)|(?:page|scroll)\\s+(?:all the way|to the)\\s+(?:down|bottom)", .scroll("bottom"))
         add("(?:sabse|ekdum|bilkul)\\s+<up>(?:\\s+scroll)?<kar>|(?:scroll|go)\\s+(?:back\\s+)?to\\s+(?:the\\s+)?(?:top|start)", .scroll("top"))
-        add("(?:page\\s+(?:ko\\s+)?)?<bit>(?:<down>\\s+scroll|scroll\\s+<bit><down>|<down>)(?:\\s+(?:more|a bit|a little|further))?<kar>|scroll<kar>|page\\s+down", .scroll("down"))
-        add("(?:page\\s+(?:ko\\s+)?)?<bit>(?:<up>\\s+scroll|scroll\\s+<bit><up>|<up>)(?:\\s+(?:more|a bit|a little|further))?<kar>|page\\s+up", .scroll("up"))
+        add("(?:page\\s+(?:ko\\s+)?)?<bit>(?:<down>\\s+scroll|scroll\\s+<bit><down>|<down>)(?:\\s+(?:more|a bit|(?:just )?a little|further))?<kar>|scroll<kar>|page\\s+down", .scroll("down"))
+        add("(?:page\\s+(?:ko\\s+)?)?<bit>(?:<up>\\s+scroll|scroll\\s+<bit><up>|<up>)(?:\\s+(?:more|a bit|(?:just )?a little|further))?<kar>|page\\s+up", .scroll("up"))
         add("<vol>\\s+<bit>(?:up|badha(?:o| ?do| dijiye)|bada(?:o| ?do)|zyada<kar>|jyada<kar>|tez<kar>|increase<kar>|high<kar>)|turn\\s+(?:up\\s+<vol>|<vol>\\s+up|it up)|increase\\s+<vol>|(?:a bit\\s+)?louder|raise\\s+<vol>", .volume("up"))
         add("<vol>\\s+<bit>(?:down|kam<kar>|dheer[ae]<kar>|dheemi?<kar>|ghata(?:o| ?do| dijiye)|decrease<kar>|low<kar>|lower)|turn\\s+(?:down\\s+<vol>|<vol>\\s+down|it down)|(?:decrease|lower|reduce)\\s+<vol>|(?:a bit\\s+)?quieter", .volume("down"))
         add("(?:un ?mute<kar>|unmute\\s+<vol>|<vol>\\s+(?:on|chalu|chaalu|unmute)<kar>)", .volume("unmute"))
         add("(?:mute<kar>|mute\\s+<vol>|<vol>\\s+(?:off|band|mute)<kar>)", .volume("mute"))
         add("(?:pause<kar>|pause\\s+<song>|(?:stop|band karo)\\s+<song>|<song>\\s+(?:ko\\s+)?(?:pause<kar>|rok(?:o| ?do)|roko|stop<kar>|band<kar>|bandh<kar>))", .music("pause"))
         add("(?:resume<kar>|(?:resume|continue)\\s+<song>|play\\s+(?:some\\s+)?<song>|play(?:\\s+karo)?|(?:(?:koi|ek|kuch)\\s+(?:achh?a\\s+|accha\\s+)?)?<song>\\s+(?:ko\\s+)?(?:play<kar>|resume<kar>|chala(?:o| ?do)|baja(?:o| ?do)|laga(?:o| ?do)|suna(?:o| ?do)|chalu<kar>))", .music("play"))
-        add("(?:play\\s+)?(?:the\\s+)?next(?:\\s+<song>)?<kar>|skip(?:\\s+(?:this|<song>))?<kar>|(?:agla|dusra|doosra|next wala)\\s+<song>(?:\\s+(?:chala|laga|baja)(?:o| ?do))?|(?:<song>\\s+)(?:change<kar>|badl(?:o| ?do)|badal(?:o| ?do))", .music("next"))
-        add("(?:play\\s+)?(?:the\\s+)?previous(?:\\s+<song>)?<kar>|(?:pichh?la|pehle wala)\\s+<song>(?:\\s+(?:chala|laga|baja)(?:o| ?do))?", .music("previous"))
+        add("(?:play\\s+)?(?:the\\s+)?next(?:\\s+<song>)?<kar>|skip(?:\\s+(?:this|<song>))?<kar>|(?:agla|dusra|doosra|next wala)\\s+<song>(?:\\s+(?:chala|laga|baja|suna)(?:o| ?do))?|(?:<song>\\s+)(?:change<kar>|badl(?:o| ?do)|badal(?:o| ?do))", .music("next"))
+        add("(?:play\\s+)?(?:the\\s+)?previous(?:\\s+<song>)?<kar>|(?:pichh?la|pehle wala)\\s+<song>(?:\\s+(?:chala|laga|baja|suna)(?:o| ?do))?", .music("previous"))
         return all
     }()
     /// Did the person name this app, even if the recogniser bent the name a little ("whaspp", "what's app")?

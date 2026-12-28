@@ -40,6 +40,8 @@ data = json.loads((BUILD / "challenge.json").read_text())
 assert len(data["rows"]) == len(data["prompts"]) == len(data["baseline"]) == 90
 assert sum(data["baseline"][r["id"]] == r["expected"] for r in data["rows"]) == 46
 assert all(r["passed"] for r in data["rows"] if r["mode"] == "negative")
+commands = [r for r in data["rows"] if r["mode"] == "command"]
+assert len(commands) == 36 and all(r["passed"] for r in commands)
 first, full = session(["Time kya hai", "Notes kholo", "Safari mat kholo", "nahi",
                        "Kairo date batao", "Bas itna hi"])
 assert len(full["rows"]) == full["planned"] == 6 and all(r["passed"] for r in full["rows"])

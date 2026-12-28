@@ -48,7 +48,7 @@ extension Speech {
         let parts: [String: String] = ["kar": kar, "khol": khol, "band": band, "this": this, "go": go, "dabao": dabao]
         var all: [(String, String)] = []
         func add(_ id: String, _ p: String) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((id, t)) }
-        add("newtab", "(?:ek\\s+)?(?:naya|nayi|naye|new)\\s+tab<khol>|open\\s+(?:a\\s+)?(?:new|fresh)\\s+tab|new\\s+tab\\s+open<kar>")
+        add("newtab", "(?:ek\\s+)?(?:naya|nayi|naye|new)\\s+tab(?:\\s+kholna|<khol>)|open\\s+(?:a\\s+)?(?:new|fresh)\\s+tab|new\\s+tab\\s+open<kar>")
         add("reopentab", "<band>\\s+(?:kiya hua\\s+|hua\\s+)?tab\\s+(?:wapas|vapas|dobara|phir se)(?:\\s+(?:kholo|khol ?do|lao|le aao))?|reopen\\s+(?:the\\s+)?(?:closed\\s+|last\\s+)?tab|tab\\s+wapas\\s+(?:kholo|lao)")
         add("closetab", "<this>(?:tab|window)(?:\\s+ko)?\\s+<band><kar>|close\\s+<this>(?:tab|window)|<this>(?:tab|window)\\s+hata(?:o| ?do)")
         add("nexttab", "(?:agl[aei]|next|dusr[aei]|doosr[aei])\\s+tab<go>|go to (?:the )?next tab|switch tabs?|tab\\s+(?:change|badlo|badal ?do|switch)<kar>")
@@ -85,12 +85,18 @@ extension Speech {
         func add(_ kind: String, _ p: String) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((kind, t)) }
         add("play", "youtube\\s+<on>\\s+(.+?)\\s+<play>"); add("play", "(.+?)\\s+youtube\\s+<on>\\s+<play>"); add("play", "play\\s+(.+?)\\s+on\\s+youtube")
         add("youtube", "youtube\\s+<on>\\s+(.+?)\\s+<seek>"); add("youtube", "(.+?)\\s+youtube\\s+<on>\\s+<seek>"); add("youtube", "search\\s+(?:for\\s+)?(.+?)\\s+on\\s+youtube"); add("youtube", "(?:open\\s+)?youtube\\s+(?:and\\s+|aur\\s+)?search\\s+(?:for\\s+)?(.+)")
-        add("google", "google\\s+<on>\\s+(.+?)\\s+<seek>"); add("google", "(.+?)\\s+google\\s+<on>\\s+<seek>"); add("google", "(?:search|google)\\s+(?:for\\s+|karo\\s+)?(.+?)(?:\\s+on\\s+google)?"); add("google", "(.+?)\\s+(?:google|search|sarch)\\s+(?:karo|kar ?do|kar|kijiye|maro)")
+        add("youtube", #"search youtube for (.+)"#)
+        add("google", "google\\s+<on>\\s+(.+?)\\s+<seek>")
+        add("google", "(.+?)\\s+google\\s+<on>\\s+<seek>")
+        add("google", #"search google for (.+)"#)
+        add("google", #"search (?:for )?(.+?) on google"#)
+        add("google", #"google (?:for |karo )?(.+)"#)
+        add("google", #"(.+?) google (?:karo|kar ?do|kar|kijiye|maro)"#)
         add("play", "(.+?\\s+<media>)\\s+<play>"); add("play", "(?:mujhe\\s+)?(.+?)\\s+baja(?:o| ?do)"); add("play", "play\\s+(?:the\\s+)?(?:song\\s+|video\\s+)?(.+)")
         return all
     }()
-    private static func hunt(_ t: String) -> Quick? {
-        for (kind, p) in hunts {
+    static func hunt(_ t: String, explicitWeb: Bool = false) -> Quick? {
+        for (kind, p) in hunts where explicitWeb || kind == "play" {
             guard let r = try? NSRegularExpression(pattern: "^(?:\(p))$"), let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let g = Range(m.range(at: 1), in: t) else { continue }
             let q = String(t[g]).swap("^(?:the|a|an|ek|koi|mujhe|for)\\s+", "").trimmed, n = q.split(separator: " ").count
             guard q.count > 1, q.count <= 80, n <= 12 else { return nil }
@@ -148,6 +154,9 @@ extension Speech {
     /// Normalize command vocabulary only. Never translate consent, a message
     /// body or a search query, or delete an unfamiliar word to get a match.
     private static let hindiCommands: [String: String] = [
+        "मेरे":"mere", "लिए":"liye", "मुझे":"mujhe", "दिखाओ":"dikhao", "खोलना":"kholna",
+        "ज़रा":"zara", "जरा":"zara", "सफ़ारी":"Safari", "इस":"is", "में":"mein",
+        "थोड़ी":"thodi", "धीमी":"dheemi", "एकदम":"ekdum", "सुना":"suna",
         "अभी":"abhi", "अब":"ab", "कृपया":"please", "एक":"ek", "को":"ko", "यह":"yeh",
         "खोलो":"kholo", "खोल":"khol", "खोलिए":"kholiye", "दो":"do", "करो":"karo",
         "कर":"kar", "करिए":"kijiye", "कीजिए":"kijiye", "दबाओ":"dabao", "जाओ":"jao",
@@ -185,6 +194,7 @@ extension Speech {
 
     /// Small commands that are done on the spot. nil: this needs thinking.
     static func quick(_ s: String) -> Quick? {
+        if let search = SearchIntent.parse(s) { return search.instant }
         guard !blocksActions(s), let command = commandWords(s) else { return nil }
         let b = bare(command), t = plain(command); guard !t.isEmpty, t.count <= 140 else { return nil }
         if t.has("^\(acks)$") { return .nothing }

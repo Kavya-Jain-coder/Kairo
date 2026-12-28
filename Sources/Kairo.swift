@@ -12,7 +12,7 @@ import UserNotifications
     private var scope = ActionScope()
     private var localJob: Task<Void, Never>?
     func scopeForClaude(_ id: Int) -> ActionScope? {
-        busy && id == turn && brain is Brain && !locked && !scope.stopped ? scope : nil
+        busy && id == turn && replySource == .selected && brain is Brain && !locked && !scope.stopped ? scope : nil
     }
     private func cancelWork() {
         scope.stop()
@@ -35,7 +35,7 @@ import UserNotifications
     struct Ask {
         let key, title, detail: String
         var always = true, lasts = false, en = "", hi = ""
-        var manual: Bool { key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+        var manual: Bool { key == "local.search" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 
@@ -89,23 +89,29 @@ import UserNotifications
     func ask(_ raw: String, spoken s: Bool = false, loose: Bool = false) {
         let text = raw.trimmed; guard !locked, !text.isEmpty else { return }
         if Speech.isHush(text) { return stop() }
-        let spokenCommand = files.isEmpty && s ? Speech.quick(text) : nil
-        if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() } // "okay", "thank you": heard, and there is nothing to do
-        let route = store.settings.automatic ? AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
-            continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60) : nil
-        let reference = route?.explicit == true ? nil : ReferenceIntent.parse(text)
+        let plan = AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
+            continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60)
+        let route = store.settings.automatic || plan.isSearch ? plan : nil
+        let spokenCommand = !plan.isSearch && files.isEmpty && s ? Speech.quick(text) : nil
+        if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() }
+        let reference = plan.isSearch || route?.explicit == true ? nil : ReferenceIntent.parse(text)
         let informational = Speech.blocksActions(text) || (reference != nil && reference != .closeApp)
-        let routine = informational || route?.explicit == true || reference != nil ? nil : Routine.invocation(text)
-        let quick = files.isEmpty && reference == nil && routine == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
+        let routine = plan.isSearch || informational || route?.explicit == true || reference != nil ? nil : Routine.invocation(text)
+        let quick: MacTools.Instant?
+        if case let .search(search) = plan.destination {
+            quick = search.instant.flatMap { tools.instant($0) }
+        } else {
+            quick = files.isEmpty && reference == nil && routine == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
+        }
         let app = lastApp, answer = lastAnswer
         clearReferences()
-        let kind = reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine")
+        let kind = plan.isSearch ? "search" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine")
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
         turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
         hindi = store.settings.replyLanguage.usesHindi(text, previous: hindi); voice.hindi = hindi
         // Only a request that can use tools can authorize a later action in another app.
-        if reference == nil && !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
+        if !plan.isSearch && reference == nil && !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
             recent = recent.filter { $0.1.timeIntervalSinceNow > -600 }.suffix(3) + [(text, Date())]
         }
         facing = Hands.target?.bundleIdentifier ?? ""
@@ -114,16 +120,22 @@ import UserNotifications
         ActionScope.$current.withValue(scope) {
             if route != nil {
                 lastCloudReply = nil
-                if routine != nil || quick != nil { showRoute("On Mac · Command") }
+                if plan.isSearch { showRoute(quick == nil ? "On Mac · Search" : "Web · Search") }
+                else if routine != nil || quick != nil { showRoute("On Mac · Command") }
             }
             if let reference {
                 follow(reference, text: text, loose: loose, app: app, answer: answer)
             } else if let routine {
                 startRoutine(routine)
             } else if let quick {
-                act(quick, text)
+                act(quick, text, remember: !plan.isSearch)
             } else if let route {
                 switch route.destination {
+                case .search(let request):
+                    handleSearch(request)
+                case .clarify:
+                    showRoute("On Mac · Clarify")
+                    finishLocal(hindi ? "मैं यह कमांड पक्की नहीं कर पाया। ऐप या काम का नाम साफ़ बोलो।" : "I couldn't confirm that command. Try one action with a specific target, like “open Notes” or “scroll down”.", failed: false)
                 case .blocked:
                     finishLocal(route.text.isEmpty ? "Add a question after the model name." : "Local chat cannot read attachments. Remove them to chat locally.", failed: true)
                 case .local:
@@ -144,6 +156,53 @@ import UserNotifications
     private func showRoute(_ label: String) {
         heard(.link(good: true, text: label), turn)
     }
+    private func handleSearch(_ request: SearchIntent) {
+        switch request {
+        case .files(let folder, let term):
+            confirmSearch(folder, term: term)
+        case .clarify:
+            finishLocal(hindi ? "कहाँ ढूँढूँ? पूरा सवाल फिर से बोलो, जैसे Downloads mein budget search karo या Google pe budget search karo।" : "Where should I search? Repeat the full request, like “Search Downloads for budget” or “Search Google for budget”.", failed: false)
+        case .unsupported:
+            finishLocal(hindi ? "मैं सिर्फ़ Downloads, Desktop और Documents में फ़ाइल के नाम ढूँढ सकता हूँ। मैंने कुछ नहीं भेजा।" : "I can search filenames in Downloads, Desktop or Documents. Try “Search Downloads for budget”. Nothing was sent.", failed: false)
+        case .attachment:
+            finishLocal("Remove the attachment before searching. Nothing was sent.", failed: true)
+        case .blocked, .web:
+            finishLocal(hindi ? "मैंने खोज नहीं की।" : "I didn't run a search.", failed: false)
+        }
+    }
+
+    private func confirmSearch(_ folder: SearchIntent.Folder, term: String) {
+        let id = turn
+        localJob = Task {
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            let folders = folder.roots.joined(separator: ", ")
+            let question = Ask(key: "local.search", title: "Search filenames on this Mac?",
+                               detail: "Folders — \(folders)\nName contains “\(term)”\nNo contents are read. Results stay in this window.", always: false)
+            let decision = await approval(question)
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            guard decision == .yes else {
+                return finishLocal(hindi ? "मैंने खोज नहीं की।" : "I didn't search your files.", failed: true)
+            }
+            #if PROBE
+            if MacTools.dry { return finishLocal("Skipped file search in dry run.", failed: false) }
+            #endif
+            guard let result = await LocalSearch.run(folder, term: term),
+                  id == turn, busy, !ActionScope.stopped else { return }
+            let count = result.paths.count
+            var answer: String
+            if hindi {
+                answer = count == 1 ? "एक फ़ाइल मिली।" : "\(count) फ़ाइलें मिलीं।"
+            } else {
+                answer = count == 1 ? "I found one file." : "I found \(count) files."
+            }
+            if result.partial {
+                answer = count == 0 ? "" : answer + " "
+                answer += hindi ? "खोज पूरी नहीं हो सकी।" : "The search was incomplete. Check folder access or try a narrower search."
+            }
+            finishLocal(answer, failed: result.partial && count == 0, details: result.display)
+        }
+    }
+
     /// Resolve only the immediately preceding turn. No inferred target or
     /// replayed text becomes an authorization or a new model message.
     private func follow(_ intent: ReferenceIntent, text: String, loose: Bool, app: OpenedApp?, answer: LastAnswer?) {
@@ -252,7 +311,7 @@ import UserNotifications
         files = []; showFiles()
     }
     /// Opening an app or turning the volume down needs no thinking, so it happens at once and Claude hears about it next time.
-    private func act(_ job: MacTools.Instant, _ text: String) {
+    private func act(_ job: MacTools.Instant, _ text: String, remember: Bool = true) {
         let t = turn, i = history.count - 1; ui(["t": "tool", "id": "now", "label": job.now, "detail": job.what])
         localJob = Task {
             guard t == turn, !ActionScope.stopped else { return }
@@ -268,7 +327,7 @@ import UserNotifications
             let s = hindi ? Roman.from(r.hi) : r.en
             scope.stop()
             busy = false
-            if !store.settings.automatic { did.append("“\(text)”: \(r.en)") }
+            if remember && !store.settings.automatic { did.append("“\(text)”: \(r.en)") }
             history[i].say = s; history[i].ms = Int(Date().timeIntervalSince(started) * 1000)
             Trace.note("done", "instant \(history[i].ms)ms")
             ui(["t": "tool", "id": "now", "done": true, "text": s, "error": false]); ui(["t": "say", "d": s]); ui(["t": "end", "ms": history[i].ms, "stopped": false])
@@ -578,7 +637,7 @@ import UserNotifications
         }
     }
 
-    private func finishLocal(_ message: String, failed: Bool) {
+    private func finishLocal(_ message: String, failed: Bool, details: String = "") {
         guard let i = history.indices.last else { return }
         let ms = Int(Date().timeIntervalSince(started) * 1000)
         busy = false
@@ -586,6 +645,10 @@ import UserNotifications
         scope.stop()
         history[i].ms = ms
         caption(message, last: true)
+        if !details.isEmpty {
+            history[i].show = details
+            ui(["t": "show", "d": details])
+        }
         ui(["t": "end", "ms": ms, "stopped": failed])
         if store.settings.voiceOn { voice.say(message) } else { voice.chime(failed ? .fail : .done) }
         settle()
