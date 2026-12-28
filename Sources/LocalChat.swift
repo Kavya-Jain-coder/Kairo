@@ -10,13 +10,14 @@ struct LocalChat {
     private var history: [[String: String]] = []
     struct Issue: Error { let message: String }
 
-    func request(_ text: String, loose: Bool) throws -> URLRequest {
+    func request(_ text: String, loose: Bool, guidance: String = "") throws -> URLRequest {
         var prompt = """
-        You are Kairo, running locally on a Mac. Reply briefly in the user's language, including Hinglish.
+        You are Kairo, running locally on a Mac. Reply briefly. Follow explicit language requests, then the default reply preference, otherwise match the user's language, including Hinglish.
         Start with <say>one or two short spoken sentences</say>. Put any extra details or code after it.
         You can only chat. Never claim to see the screen, look up live data, or take actions.
         For a task that requires tools, suggest starting the request with “Ask Groq”.
         """
+        if !guidance.isEmpty { prompt += "\n" + guidance }
         if loose { prompt += "\nThis was heard without the wake word. For background speech reply only <say></say>." }
         let messages = [["role": "system", "content": prompt]] + history + [["role": "user", "content": text]]
         var r = URLRequest(url: URL(string: "http://127.0.0.1:11434/api/chat")!)
@@ -74,9 +75,9 @@ struct LocalChat {
     }
 
     #if os(macOS)
-    func reply(_ text: String, loose: Bool, deliver: @MainActor ([Splitter.Part]) -> Void) async throws -> String {
+    func reply(_ text: String, loose: Bool, guidance: String, deliver: @MainActor ([Splitter.Part]) -> Void) async throws -> String {
         try ActionScope.check()
-        let (bytes, response) = try await Self.session.bytes(for: request(text, loose: loose))
+        let (bytes, response) = try await Self.session.bytes(for: request(text, loose: loose, guidance: guidance))
         defer { bytes.task.cancel() }
         try Self.checkStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
         var stream = ReplyStream()

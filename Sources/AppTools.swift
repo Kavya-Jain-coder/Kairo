@@ -290,7 +290,7 @@ extension MacTools {
 
     // MARK: Done at once, without asking Claude
 
-    struct Instant { let now, what: String; var aloud = false; let run: @MainActor () async -> (ok: Bool, en: String, hi: String) }
+    struct Instant { let now, what: String; var aloud = false; var exactApp: URL? = nil; let run: @MainActor () async -> (ok: Bool, en: String, hi: String) }
     static let sites: [String: String] = ["youtube": "www.youtube.com", "you tube": "www.youtube.com", "gmail": "mail.google.com", "google": "www.google.com", "instagram": "www.instagram.com", "insta": "www.instagram.com", "facebook": "www.facebook.com", "twitter": "x.com", "linkedin": "www.linkedin.com", "linked in": "www.linkedin.com", "github": "github.com", "chatgpt": "chatgpt.com", "chat gpt": "chatgpt.com", "claude": "claude.ai", "reddit": "www.reddit.com", "netflix": "www.netflix.com", "amazon": "www.amazon.in", "flipkart": "www.flipkart.com", "google maps": "maps.google.com", "google drive": "drive.google.com", "google docs": "docs.google.com", "google sheets": "sheets.google.com", "google calendar": "calendar.google.com", "google meet": "meet.google.com", "google photos": "photos.google.com", "hotstar": "www.hotstar.com", "wikipedia": "www.wikipedia.org", "whatsapp": "web.whatsapp.com", "whatsapp web": "web.whatsapp.com", "telegram": "web.telegram.org", "spotify": "open.spotify.com", "pinterest": "www.pinterest.com", "quora": "www.quora.com", "perplexity": "www.perplexity.ai"]
 
     /// The first video that YouTube finds for these words, so that "… chalao" plays instead of showing a list.
@@ -309,7 +309,12 @@ extension MacTools {
         func plain(_ s: String) -> String { Self.spelled(s.lowercased().swap("[^\\p{L}\\p{N}]+", " ").trimmed) }
         func tool(_ n: String, _ a: Args) async -> Bool { !(await call(n, a)).1 }
         func opening(_ n: String, sure: Int = 130) -> Instant? {
-            if let (u, score) = Self.match(n), score >= sure { let name = u.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "\u{200e}", with: ""); return Instant(now: "Opening", what: name) { (await tool("open_app", ["name": name]), "Opened \(name).", "\(name) खोल दिया।") } }
+            if let (u, score) = Self.match(n), score >= sure {
+                let name = u.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "\u{200e}", with: "")
+                return Instant(now: "Opening", what: name, exactApp: score == 200 ? u : nil) {
+                    (await tool("open_app", ["name": name]), "Opened \(name).", "\(name) खोल दिया।")
+                }
+            }
             guard let site = Self.sites[plain(n)] else { return nil }; let name = n.prefix(1).uppercased() + n.dropFirst()
             return Instant(now: "Opening", what: name) { (await tool("open_url", ["url": "https://" + site]), "Sent \(name) to your browser.", "\(name) browser में भेजा।") }
         }

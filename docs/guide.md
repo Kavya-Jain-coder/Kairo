@@ -26,6 +26,26 @@ Built-in commands cover common actions such as opening apps, navigating tabs, sc
 
 With a suitable model and permissions, Kairo can read a window, click controls, check a calendar, draft email, read files or run a Shortcut. Review actions in unfamiliar apps. Model accuracy varies by language and task.
 
+## Conversation context
+
+Wait for the listening indicator between spoken steps. These shortcuts also work when typed.
+
+| First request | Follow-up | What Kairo does |
+| --- | --- | --- |
+| “Kairo, open Calculator” | “Usko close karo” or “उसे बंद करो” | Asks whether to quit that whole app. Say “No” to leave it open. |
+| “What time is it?” | “Repeat that” or “Phir se bolo” | Replays the previous answer locally, including the original time. Ask for the time again to update it. |
+| “Explain recursion” | “Hindi mein samjhao”, “Make it shorter” or “Ek example do” | Asks the same AI to rephrase its answer using that service’s history. |
+
+**App references** work for the next request within 60 seconds of an exact built-in app launch. Kairo checks the running app again after your one-time approval. Switching to another app, relaunching the target, or waiting too long invalidates the reference. Websites, Finder, routines and model launches do not establish one. A normal quit can still show a save dialog. Check the app before retrying.
+
+**Answer references** work for the previous completed answer for up to two minutes. Replay uses only the spoken portion, up to 4,096 UTF-8 bytes. It cannot run a command again. Asking for a rewrite keeps local Ollama answers local even with Deep selected. An AI can lose older context or miss a preference. Explicit model requests use the normal routing rules. Remove any attachments before using a shortcut.
+
+**Stop**, screen lock, a new conversation or changing the AI service clears these shortcuts. Say “stop listening” to end a spoken interaction. Use **Command + N** to start fresh with both AI histories cleared. The shortcuts do not extend the microphone timer.
+
+**Settings → Replies** lets you choose Match me, English, Hindi or Hinglish and request shorter AI answers. Kairo saves those choices on the Mac and includes selected preferences in AI requests. Built-in replies use the English or Hindi version available for that command. Choose **Match me** and turn off **Prefer short answers** to restore defaults.
+
+**Saved memories** are separate from these shortcuts. Review the proposed text on screen before allowing an AI to save it. A manual AI service may receive saved memories in later prompts. Automatic mode omits that list. Use **Settings → What Kairo remembers → Forget** to remove an entry, then start a new conversation. This cannot retract information already sent to a provider.
+
 ## Voice routines
 
 Follow the [Study time example](../README.md#study-time). Choose a name up to 40 characters long without the wake word. Enter one to eight steps, one per line.

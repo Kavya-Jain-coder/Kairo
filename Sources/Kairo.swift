@@ -23,6 +23,10 @@ import UserNotifications
     }
     private var localChat = LocalChat()
     private var lastCloudReply: Date?
+    private var lastApp: OpenedApp?
+    private var lastAnswer: LastAnswer?
+    private var replySource: LastAnswer.Source?
+    private var speechBuffer: String? = ""
     private var mcp: URL?
     private lazy var door = MCPServer(tools)
 
@@ -31,7 +35,7 @@ import UserNotifications
     struct Ask {
         let key, title, detail: String
         var always = true, lasts = false, en = "", hi = ""
-        var manual: Bool { key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+        var manual: Bool { key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 
@@ -89,15 +93,19 @@ import UserNotifications
         if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() } // "okay", "thank you": heard, and there is nothing to do
         let route = store.settings.automatic ? AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
             continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60) : nil
-        let informational = Speech.blocksActions(text)
-        let routine = informational || route?.explicit == true ? nil : Routine.invocation(text)
-        let quick = files.isEmpty && routine == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
-        Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine"))")
+        let reference = route?.explicit == true ? nil : ReferenceIntent.parse(text)
+        let informational = Speech.blocksActions(text) || (reference != nil && reference != .closeApp)
+        let routine = informational || route?.explicit == true || reference != nil ? nil : Routine.invocation(text)
+        let quick = files.isEmpty && reference == nil && routine == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
+        let app = lastApp, answer = lastAnswer
+        clearReferences()
+        let kind = reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine")
+        Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
         turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
-        hindi = Speech.isHindi(text) || hindi && text.split(separator: " ").count < 3; voice.hindi = hindi
+        hindi = store.settings.replyLanguage.usesHindi(text, previous: hindi); voice.hindi = hindi
         // Only a request that can use tools can authorize a later action in another app.
-        if !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
+        if reference == nil && !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
             recent = recent.filter { $0.1.timeIntervalSinceNow > -600 }.suffix(3) + [(text, Date())]
         }
         facing = Hands.target?.bundleIdentifier ?? ""
@@ -108,7 +116,9 @@ import UserNotifications
                 lastCloudReply = nil
                 if routine != nil || quick != nil { showRoute("On Mac · Command") }
             }
-            if let routine {
+            if let reference {
+                follow(reference, text: text, loose: loose, app: app, answer: answer)
+            } else if let routine {
                 startRoutine(routine)
             } else if let quick {
                 act(quick, text)
@@ -134,13 +144,74 @@ import UserNotifications
     private func showRoute(_ label: String) {
         heard(.link(good: true, text: label), turn)
     }
+    /// Resolve only the immediately preceding turn. No inferred target or
+    /// replayed text becomes an authorization or a new model message.
+    private func follow(_ intent: ReferenceIntent, text: String, loose: Bool, app: OpenedApp?, answer: LastAnswer?) {
+        guard files.isEmpty else {
+            return finishLocal("Remove attachments first. No files were sent.", failed: true)
+        }
+        if intent == .closeApp {
+            if store.settings.automatic { showRoute("On Mac · Command") }
+            guard let app, app.valid(at: uptime) else {
+                return finishLocal(hindi ? "कौन सा ऐप बंद करूँ? नाम के साथ दोबारा बोलो।" : "Which app should I quit? Say “close” followed by the app name.", failed: false)
+            }
+            return confirmQuit(app)
+        }
+        switch answer?.response(to: intent, now: uptime) ?? .unavailable {
+        case .unavailable:
+            if store.settings.automatic { showRoute("On Mac · Follow-up") }
+            finishLocal(hindi ? "कृपया पूरा सवाल फिर से पूछो।" : "Please ask the full question again.", failed: false)
+        case .replay(let words):
+            if store.settings.automatic { showRoute("On Mac · Replay") }
+            lastAnswer = answer
+            voice.hindi = Speech.isHindi(words)
+            finishLocal(words, failed: false)
+        case .rephrase(let source):
+            scope.blockActions()
+            if let requested = ReferenceIntent.language(in: text) {
+                hindi = requested != .english
+                voice.hindi = hindi
+            }
+            let request = "Rephrase only your last answer as requested below. Do not use tools or repeat any action.\n" + text
+            if source == .local {
+                showRoute("On Mac · Ollama")
+                chat(request, loose)
+            } else {
+                if store.settings.automatic { showRoute("Cloud · Groq") }
+                think(request, loose)
+            }
+        }
+    }
+
+    private func confirmQuit(_ app: OpenedApp) {
+        let id = turn
+        localJob = Task {
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            let question = Ask(key: "confirm", title: "Quit \(app.name)?", detail: "This closes the whole app. You may be asked to save your work.",
+                               always: false, en: "Should I quit \(app.name)?", hi: "\(app.name) बंद कर दूँ?")
+            let decision = await approval(question)
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            guard decision == .yes else {
+                return finishLocal(hindi ? "मैंने ऐप बंद नहीं किया।" : "I didn't quit the app.", failed: true)
+            }
+            let closed = await app.quit()
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            if closed {
+                finishLocal(hindi ? "\(app.name) बंद कर दिया।" : "Closed \(app.name).", failed: false)
+            } else {
+                finishLocal("I couldn't verify that \(app.name) quit. Check the app and any save dialog.", failed: true)
+            }
+        }
+    }
+
     private func chat(_ text: String, _ loose: Bool) {
+        replySource = .local
         let id = turn
         awaitingFirstPart = true
         if store.settings.voiceOn { voice.begin() }
         localJob = Task {
             do {
-                let answer = try await localChat.reply(text, loose: loose) { parts in
+                let answer = try await localChat.reply(text, loose: loose, guidance: store.settings.replyGuidance) { parts in
                     guard id == self.turn, self.busy, !ActionScope.stopped else { return }
                     for part in parts {
                         switch part {
@@ -166,6 +237,7 @@ import UserNotifications
         }
     }
     private func think(_ text: String, _ loose: Bool) {
+        replySource = .selected
         awaitingFirstPart = true
         if store.settings.voiceOn { voice.begin() }
         let auto = store.settings.automatic
@@ -175,7 +247,7 @@ import UserNotifications
         for file in files { if let key = attachedKeys[file] { scope.grant(key) } }
         attachedKeys.removeAll()
         let request = scope.informational ? "Explain only. No actions or private reads are authorized.\n" + text : text
-        brain.ask(Prompt.message(request, spoken: spoken, loose: loose, files: files, about: news, front: Hands.name(Hands.target), did: auto ? [] : did), turn: turn)
+        brain.ask(Prompt.message(request, spoken: spoken, loose: loose, files: files, about: news, front: Hands.name(Hands.target), did: auto ? [] : did, guidance: store.settings.replyGuidance), turn: turn)
         did = []
         files = []; showFiles()
     }
@@ -189,6 +261,10 @@ import UserNotifications
                 ui(["t": "tool", "id": "now", "done": true, "text": "\(job.now) \(job.what) did not work", "error": true])
                 return finishLocal("I couldn't verify that command. Check the app before trying again. I didn't retry it.", failed: true)
             }
+            if let url = job.exactApp, let pid = scope.verifiedLaunch {
+                lastApp = OpenedApp(pid: pid, url: url, now: uptime)
+            }
+            if job.aloud { lastAnswer = LastAnswer(.instant, at: uptime, spoken: hindi ? r.hi : r.en) }
             let s = hindi ? Roman.from(r.hi) : r.en
             scope.stop()
             busy = false
@@ -224,7 +300,12 @@ import UserNotifications
             }
         }
         switch e {
-        case .say(let d): caption(d); if store.settings.voiceOn { voice.feed(d) }
+        case .say(let d):
+            if let size = speechBuffer?.utf8.count {
+                if size + d.utf8.count <= LastAnswer.replayLimit { speechBuffer?.append(d) }
+                else { speechBuffer = nil }
+            }
+            caption(d); if store.settings.voiceOn { voice.feed(d) }
         case .show(let d): history[i].show += d; ui(["t": "show", "d": d])
         case .tool(let id, let name, let input):
             if ["WebSearch", "WebFetch"].contains(name) { scope.observeExternal() }
@@ -241,6 +322,11 @@ import UserNotifications
             // can indicate background talk, which must not start another window.
             clean = FollowUpWindow.hasReply(said: history[i].say, shown: history[i].show, toolSucceeded: lastToolSucceeded)
             busy = false; dismissCards(); history[i].ms = Int(Date().timeIntervalSince(started) * 1000); history[i].stopped = stopped; if stopped || trouble != nil { clean = false }
+            if clean, let replySource, !history[i].say.trimmed.isEmpty || !history[i].show.trimmed.isEmpty {
+                lastAnswer = LastAnswer(replySource, at: uptime, spoken: speechBuffer ?? "")
+            }
+            replySource = nil
+            speechBuffer = ""
             Trace.note("done", "model \(history[i].ms)ms\(stopped ? " stopped" : "")\(trouble != nil ? " trouble" : "")")
             if stopped { voice.stop() } else { voice.flush() }
             ui(["t": "end", "ms": history[i].ms, "stopped": stopped]); if let trouble { explain(trouble) }
@@ -293,8 +379,14 @@ import UserNotifications
         dismissCards()
         spoken = false
     }
-    func stop() { stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
-    func hush() { stopListening(); voice.stop(); spoken = false; ui(["t": "quiet"]); refresh(); rest() }
+    private func clearReferences() {
+        lastApp = nil
+        lastAnswer = nil
+        replySource = nil
+        speechBuffer = ""
+    }
+    func stop() { clearReferences(); lastCloudReply = nil; hindi = false; stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
+    func hush() { clearReferences(); lastCloudReply = nil; stopListening(); voice.stop(); spoken = false; ui(["t": "quiet"]); refresh(); rest() }
     func fresh() { stop(); attachedKeys.removeAll(); turn += 1; busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
 
     private func level(_ l: Float, _ b: [Float]) { ui(["t": "level", "l": Double(l), "b": b.map { (Double($0) * 100).rounded() / 100 }]) }
@@ -571,6 +663,9 @@ import UserNotifications
         case "name": store.settings.name = s.clipped(40); applyVoice(); if first { announceFirst() }
         case "sound": store.settings.sound = s; applyVoice(); if preview, !s.isEmpty, !store.settings.name.isEmpty { sample("Hello, \(store.settings.name).") }
         case "voice": if Voice.all.contains(where: { $0.id == s }) { store.settings.voice = s; applyVoice(); if preview { sample("This is how I will sound from now on.") } }
+        case "replyLanguage":
+            if let value = ReplyLanguage(rawValue: s) { store.settings.replyLanguage = value }
+        case "briefReplies": store.settings.briefReplies = on
         case "speed": store.settings.speed = min(1.3, max(0.8, n)); applyVoice(); if preview { sample("I will speak at this pace.") }
         case "voiceOn": store.settings.voiceOn = on; if !on { voice.stop(); ui(["t": "quiet"]); refresh() }
         case "deep": store.settings.deep = on; brain.think(deep: on)

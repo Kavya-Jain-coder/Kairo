@@ -10,6 +10,7 @@ extension Kairo {
         return ["routines": s.routines.map { ["name": $0.name, "steps": $0.lines.joined(separator: "\n")] },
                 "name": s.name, "sound": s.sound, "voiceOn": s.voiceOn, "deep": s.deep, "speed": s.speed, "wake": s.wake, "follow": s.follow, "followSeconds": s.followSeconds, "widget": s.widget, "hands": Hands.allowed, "screen": CGPreflightScreenCaptureAccess(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "login": SMAppService.mainApp.status == .enabled, "voice": s.voice,
                 "voices": Voice.all.map { ["id": $0.id, "name": $0.name, "note": $0.note] }, "memory": store.memory.map { ["id": $0.id, "text": $0.text] }, "allowed": s.allowed.sorted { $0.value < $1.value }.map { ["id": $0.key, "title": $0.value] },
+                "replyLanguage": s.replyLanguage.rawValue, "briefReplies": s.briefReplies,
                 "canSwitch": s.canSwitch, "automatic": s.automatic,
                 "brain": "\(s.service.label), \(s.service.source)",
                 "about": s.automatic ? "Automatic AI uses separate conversations for Ollama and Groq. Weather data by Open-Meteo.com." : "Answers come from \(s.service.label), \(s.service.source). Listening and speaking happen on this Mac. Weather data by Open-Meteo.com."]

@@ -622,4 +622,82 @@ let activity = Label("mcp__mac__read_file", ["path": "/Users/example/report.txt"
 check(activity.what == "report.txt", "activity uses only the last path component")
 check(Label("send", ["to": "Demo"]).done == "Send attempted", "activity cannot claim verified delivery")
 
+// Context references never replace names inside arbitrary text or answer approvals.
+let references: [(ReferenceIntent, [String])] = [
+    (.closeApp, ["Close it", "Kairo, quit that app.", "Ab usko close karo", "Usko band kar do", "Isko close kardo", "काइरो, उसे बंद करो।", "अब इस ऐप को बंद कर दो"]),
+    (.repeatAnswer, ["Repeat that.", "Say it again", "Phir se bolo", "फिर से बताओ", "दोबारा बोलो"]),
+    (.rephrase, ["Make it shorter", "In English", "Explain that in Hindi", "Hindi mein samjhao", "Ab Hinglish mei batao", "English me bolo", "आसान शब्दों में बताओ", "हिन्दी में समझाओ", "Give me an example", "Ek example do"])
+]
+for (expected, examples) in references {
+    for words in examples {
+        check(ReferenceIntent.parse(words) == expected, "understand \(words)")
+        check(followWindow(0)!.next(words, now: 2, answeringQuestion: false, explicit: false) == .submit, "voice follow-up \(words)")
+        check(Speech.consent(words) != .yes, "never consent from \(words)")
+    }
+}
+for words in ["don't close it", "No Kairo, close it", "usko band mat karo", "इसे बंद मत करो", "How do I close it?",
+              "Close it?", "Close Notes", "Close the tab", "usko bhej do", "yes", "okay", "send it", "message mat bhejo",
+              "tell Riya to close it", "type repeat that", "search for in Hindi", "close it and send a message",
+              "groq: close it", "Ask locally, make it shorter", "I heard you. Kairo, close it", "Baad mei baat karte h",
+              "Close it\nopen Chrome", "close it, maybe", "repeat the command", "remember that", "na usko band karo"] {
+    check(ReferenceIntent.parse(words) == nil, "reject as a reference \(words)")
+}
+check(ReferenceIntent.language(in: "English mein batao") == .english, "switch pronunciation to English")
+check(ReferenceIntent.language(in: "in Hinglish") == .hinglish, "switch pronunciation to Hinglish")
+check(ReferenceIntent.language(in: "हिंदी में बताओ") == .hindi, "switch pronunciation to Hindi")
+let rememberedApp = AppReference(pid: 41, bundle: "org.example.Notes", revision: 2, opened: 100)
+check(rememberedApp.matches(pid: 41, bundle: "org.example.Notes", revision: 2, now: 160), "app inside deadline")
+check(!rememberedApp.matches(pid: 41, bundle: "org.example.Notes", revision: 2, now: 161), "expired app")
+check(!rememberedApp.matches(pid: 41, bundle: "org.example.Notes", revision: 3, now: 101), "switched away and back")
+check(!rememberedApp.matches(pid: 42, bundle: "org.example.Notes", revision: 2, now: 101), "relaunched app")
+check(!rememberedApp.matches(pid: 41, bundle: "org.example.Mail", revision: 2, now: 101), "reused pid")
+check(!rememberedApp.matches(pid: 41, bundle: nil, revision: 2, now: 101), "missing bundle")
+check(!AppReference(pid: 5, bundle: "com.apple.finder", revision: 1, opened: 0).matches(pid: 5, bundle: "com.apple.finder", revision: 1, now: 1), "Finder excluded")
+let launchScope = ActionScope(targetPID: 11)
+check(launchScope.verifiedLaunch == nil, "foreground alone does not imply launch")
+launchScope.opened(41)
+check(launchScope.verifiedLaunch == 41, "bind verified launch")
+launchScope.stop()
+check(launchScope.verifiedLaunch == nil, "no reuse of stopped launch")
+let rewriteScope = ActionScope(informational: true)
+rewriteScope.blockActions()
+for name in ["send", "message", "quit_app", "remember", "read_clipboard", "open_app", "type_text", "calculate"] {
+    check(rewriteScope.beginTool(name, args: [:]) == .deny, "rewriting cannot call \(name)")
+}
+for source in [LastAnswer.Source.instant, .local, .selected] {
+    let answer = LastAnswer(source, at: 10, spoken: "समय पाँच बजे है।")
+    check(answer.response(to: .repeatAnswer, now: 130) == .replay("समय पाँच बजे है।"), "retain original pronunciation")
+    check(answer.response(to: .repeatAnswer, now: 131) == .unavailable, "expired replay")
+    check(answer.response(to: .rephrase, now: 2) == .unavailable, "ignore negative age")
+    check(answer.response(to: .closeApp, now: 12) == .unavailable, "an answer is not an app")
+    check(answer.response(to: .rephrase, now: 12) == (source == .instant ? .unavailable : .rephrase(source)), "stay on original service")
+}
+for words in ["  ", String(repeating: "क", count: 1500)] {
+    check(LastAnswer(.local, at: 0, spoken: words).response(to: .repeatAnswer, now: 1) == .unavailable, "no empty or truncated replays")
+}
+check(oldSettings.replyGuidance.isEmpty && oldSettings.replyLanguage == .auto, "default preferences are neutral")
+let badLanguage = try JSONDecoder().decode(Settings.self, from: Data(#"{"replyLanguage":"custom prompt","briefReplies":"yes"}"#.utf8))
+check(badLanguage.replyGuidance.isEmpty, "unknown preferences cannot inject text")
+for language in ReplyLanguage.allCases {
+    var choice = Settings()
+    choice.name = "PRIVATE TEST NAME"
+    choice.replyLanguage = language
+    choice.briefReplies = true
+    let restored = try roundTrip(choice)
+    check(restored.replyLanguage == language && restored.briefReplies, "save reply choices")
+    let guide = restored.replyGuidance
+    check(!guide.contains(choice.name) && guide.contains("one or two sentences"), "only style data")
+    let local = try LocalChat().request("hello", loose: false, guidance: guide)
+    let payload = try JSONSerialization.jsonObject(with: local.httpBody!) as! [String: Any]
+    let rows = payload["messages"] as! [[String: String]]
+    check(rows.first?["content"]?.contains(guide) == true && rows.last?["content"] == "hello", "preferences stay separate from the user request")
+    let remote = Prompt.message("hello", spoken: true, files: [], about: nil, guidance: guide)
+    check(remote.contains(guide) && remote.hasSuffix("hello") && !remote.contains(choice.name), "private name excluded")
+}
+check(!ReplyLanguage.auto.usesHindi("Open Notes", previous: true), "switch back on a short English command")
+check(ReplyLanguage.auto.usesHindi("Notes kholo", previous: false), "switch to Hinglish")
+check(ReplyLanguage.auto.usesHindi("Continue", previous: true), "neutral continuation")
+check(ReplyLanguage.english.usesHindi("समय बताओ", previous: true) == false, "English preference")
+check(ReplyLanguage.hinglish.usesHindi("Time", previous: false), "Hinglish preference")
+
 print("Passed \(checks) checks")

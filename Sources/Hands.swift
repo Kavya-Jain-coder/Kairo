@@ -41,7 +41,12 @@ final class Hands {
 
     // MARK: The app being worked in
 
-    @MainActor private(set) static var target: NSRunningApplication?
+    @MainActor private(set) static var focusRevision: UInt64 = 0
+    @MainActor private(set) static var target: NSRunningApplication? {
+        didSet {
+            if oldValue?.processIdentifier != target?.processIdentifier { focusRevision &+= 1 }
+        }
+    }
     /// What the person calls this app.
     static func name(_ a: NSRunningApplication?) -> String? {
         #if PROBE
@@ -58,6 +63,12 @@ final class Hands {
             guard let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a.processIdentifier != getpid() else { return }; MainActor.assumeIsolated { target = a }
         }
     }
+    // Activation notifications can arrive just after openApplication returns.
+    @MainActor static func trackLaunch(_ app: NSRunningApplication) {
+        guard app.processIdentifier != getpid(), NSWorkspace.shared.frontmostApplication?.isEqual(app) == true else { return }
+        target = app
+    }
+
     /// The app to act in, brought to the front if Kairo itself is there.
     @MainActor private func front() async throws -> NSRunningApplication {
         #if PROBE

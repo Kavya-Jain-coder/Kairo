@@ -109,7 +109,7 @@ extension Speech {
         for p in ["^(.{2,30}?)(?:\\s+(?:ko|app))?\\s+(?:band|bandh|bund|quit|exit)\\s*(?:karo|kar ?do|kar|kijiye|kar dena)$", "^(?:quit|exit|close)\\s+(?:the\\s+)?(.{2,30}?)(?:\\s+app(?:lication)?)?$"] {
             guard let r = try? NSRegularExpression(pattern: p, options: .caseInsensitive), let m = r.firstMatch(in: b, range: NSRange(b.startIndex..., in: b)), let g = Range(m.range(at: 1), in: b) else { continue }
             let n = String(b[g]).trimmed
-            return n.has("\\b(?:and|aur|then|phir|sab|all|everything|music|gaan[aeo]|song|volume|awaaz|sound|video|light|screen|mic|microphone|wifi|bluetooth|kairo|it|this|that|ye|yeh|isko|ise|tab|window|page|file|chat)\\b") ? nil : n
+            return n.has("\\b(?:and|aur|then|phir|sab|all|everything|music|gaan[aeo]|song|volume|awaaz|sound|video|light|screen|mic|microphone|wifi|bluetooth|kairo|it|this|that|ye|yeh|isko|ise|usko|usse|use|tab|window|page|file|chat)\\b") ? nil : n
         }
         return nil
     }
@@ -267,8 +267,43 @@ struct FollowUpWindow {
         if s.has(#"^(?:धन्यवाद|शुक्रिया|हो गया)[।.!]?$"#) || words.has(#"^(?:thanks|thank you(?: so much)?|shukriya|done|ho gaya|bas itna hi|that's (?:it|all)|kuch nahi|nothing)$"#) { return .stop }
         let quick = Speech.quick(s)
         if quick != .nothing && (explicit || answeringQuestion || quick != nil ||
-            Speech.addressed(s) || Speech.isContinuation(Speech.bare(s))) { return .submit }
+            Speech.addressed(s) || Speech.isContinuation(Speech.bare(s)) || ReferenceIntent.parse(s) != nil) { return .submit }
         let left = deadline - now
         return left >= 0.5 ? .resume(left) : .stop
     }
+}
+
+/// Match the entire utterance. Never substitute a reference into an app name,
+/// quoted message, recipient, search query, permission answer or compound task.
+enum ReferenceIntent: Equatable {
+    case closeApp, repeatAnswer, rephrase
+
+    static func parse(_ raw: String) -> Self? {
+        guard raw.utf8.count <= 240, !Speech.blocksActions(raw) else { return nil }
+        let words = (Speech.afterWake(raw, first: true) ?? raw).lowercased().trimmed
+            .swap(#"[.!।…]+$"#, "").swap(#"\s+"#, " ")
+            .swap(#"^(?:(?:ab|now|please|अब|कृपया)[, ]+){1,2}"#, "")
+            .swap(#"[,]? please$"#, "")
+        if words.has(#"^(?:close|quit) (?:it|that|this|that app|this app|the app you opened)$"#)
+            || words.has(#"^(?:usko|us ko|isko|is ko|ise|usse|use|us app ko|is app ko) (?:close|quit|bandh?) (?:karo|kar ?do|kijiye)$"#)
+            || words.has(#"^(?:इसे|उसे|इसको|उसको|उस ऐप को|इस ऐप को) (?:बंद|बन्द|क्लोज) (?:करो|कर दो|कीजिए)$"#) {
+            return .closeApp
+        }
+        if words.has(#"^(?:repeat (?:that|it|your (?:last )?answer)|say (?:that|it) again)$"#)
+            || words.has(#"^(?:phir se|fir se|dobara|dubara|ek baar aur) (?:bolo|batao|bol do)$"#)
+            || words.has(#"^(?:फिर से|दोबारा|एक बार और) (?:बोलो|बताओ)$"#) {
+            return .repeatAnswer
+        }
+        return rewrites.contains(where: { words.has($0) }) ? .rephrase : nil
+    }
+
+    private static let rewrites = [
+        #"^(?:make (?:it|that) (?:shorter|simpler)|simplify (?:it|that)|give me an example)$"#,
+        #"^explain (?:it|that) (?:simply|in simple words|with an example)$"#,
+        #"^(?:(?:explain|say|repeat|translate) (?:it|that) )?in (?:hindi|english|hinglish)$"#,
+        #"^(?:(?:isko|ise|ye|yeh) )?(?:hindi|english|hinglish|short|detail|simple words|aasaan shabdon|aasan shabdon) (?:me|mei|mein|main)(?: (?:batao|bolo|samjhao|samjha do|bata do))?$"#,
+        #"^(?:ek )?example (?:do|de do)$"#,
+        #"^(?:इसे |इसको )?(?:हिंदी|हिन्दी|अंग्रेजी|अंग्रेज़ी|हिंग्लिश|आसान शब्दों|संक्षेप) में(?: (?:बताओ|समझाओ|बोलो))?$"#,
+        #"^(?:एक )?उदाहरण दो$"#
+    ]
 }

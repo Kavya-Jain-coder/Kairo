@@ -145,11 +145,13 @@ function settings(s) {
   $('#deep').title = S.automatic ? 'Send questions to Groq. Ask locally overrides Deep.' : 'Think harder before answering. Slower, better on hard problems';
   $('#mute').setAttribute('aria-pressed', S.voiceOn); $('#deep').setAttribute('aria-pressed', !!S.deep);
   for (const [id, k] of [['name', 'name'], ['sound', 'sound']]) if (document.activeElement !== $('#s-' + id)) $('#s-' + id).value = S[k] || '';
+  $('#s-replyLanguage').value = S.replyLanguage || 'auto';
+  $('#s-briefReplies').checked = !!S.briefReplies;
   $('#s-followSeconds').value = String(S.followSeconds || 20);
   $('#s-followSeconds').disabled = !S.follow;
   $('#s-speed').value = S.speed || 1; $('#s-wake').checked = !!S.wake; $('#s-follow').checked = !!S.follow; $('#s-widget').checked = !!S.widget; for (const k of ['mic', 'hands', 'screen']) { $('#p-' + k).classList.toggle('on', !!S[k]); $('#p-' + k + ' button').textContent = S[k] ? 'On' : 'Turn on'; $('#p-' + k + ' button').disabled = !!S[k]; } $('#s-login').checked = !!S.login; $('#brain-now').textContent = S.brain || '';
   if (S.voices) $('#s-voices').replaceChildren(...S.voices.map(v => { const b = el('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', v.id === S.voice); b.append(el('span', '', v.name), el('small', '', v.note)); b.onclick = () => send({ t: 'set', k: 'voice', v: v.id }); return b; }));
-  if (S.memory) $('#s-memory').replaceChildren(...(S.memory.length ? S.memory.map(m => { const li = el('li'), b = el('button', '', 'Forget'); b.onclick = () => send({ t: 'forget', id: m.id }); li.append(el('span', '', m.text), b); return li; }) : [el('li', 'none', 'Nothing yet. Say “remember that…” and it lands here.')]));
+  if (S.memory) $('#s-memory').replaceChildren(...(S.memory.length ? S.memory.map(m => { const li = el('li'), b = el('button', '', 'Forget'); b.onclick = () => send({ t: 'forget', id: m.id }); li.append(el('span', '', m.text), b); return li; }) : [el('li', 'none', 'Nothing yet. Say “remember that…” and review the request.')]));
   if (S.allowed) { const box = $('#s-allow'); box.replaceChildren(); if (S.allowed.length) { const ul = el('ul'); for (const a of S.allowed) { const li = el('li'), b = el('button', '', 'Ask again'); b.onclick = () => send({ t: 'revoke', id: a.id }); li.append(el('span', '', 'Always allowed: ' + a.title), b); ul.append(li); } box.append(ul); } }
   if (S.about) $('#s-about').textContent = S.about;
 }
@@ -269,8 +271,9 @@ for (const [id, k] of [['name', 'name'], ['sound', 'sound']]) $('#s-' + id).onch
 $('#s-speed').onchange = e => send({ t: 'set', k: 'speed', v: +e.target.value });
 for (const k of ['mic', 'hands', 'screen']) $('#p-' + k + ' button').onclick = () => send({ t: 'permit', k });
 $('#p-brain button').onclick = () => send({ t: 'brain' });
+$('#s-replyLanguage').onchange = e => send({ t: 'set', k: 'replyLanguage', v: e.target.value });
 $('#s-followSeconds').onchange = e => send({ t: 'set', k: 'followSeconds', v: Number(e.target.value) });
-for (const k of ['widget', 'wake', 'follow', 'login', 'automatic']) $('#s-' + k).onchange = e => send({ t: 'set', k, v: e.target.checked });
+for (const k of ['widget', 'wake', 'follow', 'login', 'automatic', 'briefReplies']) $('#s-' + k).onchange = e => send({ t: 'set', k, v: e.target.checked });
 // a pasted screenshot becomes an attachment
 input.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return; e.preventDefault(); const r = new FileReader(); r.onload = () => send({ t: 'image', data: String(r.result).split(',')[1] }); r.readAsDataURL(f); });
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => e.preventDefault());

@@ -82,6 +82,18 @@ with sync_playwright() as pw:
         voice = page.get_by_role("radio", name="George British, warm")
         assert voice.get_attribute("aria-checked") == "true"
         assert voice.evaluate("b => Math.abs(b.offsetWidth - b.parentElement.clientWidth - 20) <= 1")
+        language = page.get_by_role("combobox", name="Reply language")
+        brief = page.locator("#s-briefReplies")
+        assert language.input_value() == "auto" and not brief.is_checked()
+        for choice in ["hinglish", "hindi", "english", "auto"]:
+            language.select_option(choice)
+            assert page.evaluate("events.at(-1)") == {"t":"set","k":"replyLanguage","v":choice}
+            page.evaluate("v => KairoUI.on({t:'settings', settings:{replyLanguage:v}})", choice)
+            assert language.input_value() == choice
+        brief.click()
+        assert page.evaluate("events.at(-1)") == {"t":"set","k":"briefReplies","v":True}
+        page.evaluate("KairoUI.on({t:'settings',settings:{briefReplies:true}})")
+        assert brief.is_checked()
         follow = page.locator("#s-follow")
         duration = page.locator("#s-followSeconds")
         page.evaluate("KairoUI.on({t:'settings',settings:{follow:false}})")

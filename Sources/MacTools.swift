@@ -121,7 +121,7 @@ final class MacTools {
             Tool(name: "draft_email", about: "Open a filled-in draft in the default mail app. The person reviews and sends it themselves.", props: ["to": s("Address, optional"), "subject": s("Subject"), "body": s("Plain text")], need: ["subject", "body"], run: email),
             Tool(name: "list_shortcuts", about: "Names of the Shortcuts the person has made. Useful for smart-home and other actions.", props: [:], need: [], run: listShortcuts),
             Tool(name: "run_shortcut", about: "Run one of the person's Shortcuts by its exact name.", props: ["name": s("Exact name from list_shortcuts"), "input": s("Text to pass in, optional")], need: ["name"], run: runShortcut),
-            Tool(name: "remember", about: "Store one short fact or preference about the person for future conversations.", props: ["text": s("One self-contained sentence")], need: ["text"], run: remember),
+            Tool(name: "remember", about: "Only on explicit request, propose one short fact or preference for on-screen review. Never store secrets.", props: ["text": s("One self-contained sentence")], need: ["text"], run: remember),
             Tool(name: "forget", about: "Delete a stored memory.", props: ["id": s("Id of the memory")], need: ["id"], run: forget),
             Tool(name: "kairo_settings", about: "Change how Kairo itself behaves when asked: voice, speaking pace, whether answers are spoken, the person's name and how to pronounce it.", props: ["voice": one(Voice.all.map(\.id), "Voice"), "pace": n("0.8 slow to 1.3 fast, 1 is normal"), "speak_aloud": b("Speak answers"), "name": s("What to call the person"), "name_sounds_like": s("Phonetic spelling, e.g. Shiv-awn")], need: [], run: adjust)
         ]
@@ -192,6 +192,8 @@ final class MacTools {
     @MainActor private func remember(_ a: Args) async throws -> [Out] {
         try ActionScope.check()
         let t = str(a, "text").clipped(300); guard let host, !t.isEmpty else { throw Fail("Nothing to remember.") }
+        try await need("memory", "Save for future chats?", t, always: false)
+        try ActionScope.check()
         return [.text("Stored as \(host.addMemory(t)).")]
     }
     @MainActor private func forget(_ a: Args) async throws -> [Out] {

@@ -13,6 +13,8 @@ final class ActionScope: @unchecked Sendable {
     private var blocked = false
     let informational: Bool
 
+    private var launchedPID: Int32?
+    var verifiedLaunch: Int32? { lock.withLock { cancelled || blocked || informational ? nil : launchedPID } }
     private var targetPID: Int32?
     init(informational: Bool = false, targetPID: Int32? = nil) {
         self.informational = informational
@@ -20,7 +22,7 @@ final class ActionScope: @unchecked Sendable {
     }
 
     // Only a verified launch may move an existing request to another app.
-    func opened(_ pid: Int32) { lock.withLock { if !cancelled { targetPID = pid } } }
+    func opened(_ pid: Int32) { lock.withLock { if !cancelled { targetPID = pid; launchedPID = pid } } }
     func accepts(_ pid: Int32) -> Bool {
         lock.withLock {
             guard !cancelled, !blocked, !informational else { return false }
