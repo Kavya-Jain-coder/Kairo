@@ -25,8 +25,8 @@ extension Kairo {
     }
 
     func runRoutine(_ name: String) {
-        guard store.settings.routines.contains(where: { $0.name == name }) else { return }
-        ask("Run routine " + name)
+        guard let saved = store.settings.routines.first(where: { $0.name == name }) else { return }
+        ask("Run routine " + saved.name, selectedRoutine: saved)
     }
 
     /// Resolve every app before the first action so a missing app has no side effects.

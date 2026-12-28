@@ -135,7 +135,7 @@ with sync_playwright() as pw:
         assert page.locator("#routine-status").inner_text() == "Check your steps."
         assert page.locator("#routine-name").input_value() == "Study time"
         page.evaluate("""() => {
-            KairoUI.on({t:'settings',settings:{routines:[events.at(-1)]}});
+            KairoUI.on({t:'settings',settings:{routines:[events.at(-1),{name:'Do Not Disturb',steps:'Mute'}]}});
             KairoUI.on({t:'routineResult', saved:'Study time'});
         }""")
         assert not page.locator("#routine-form").is_visible()
@@ -143,6 +143,9 @@ with sync_playwright() as pw:
         assert page.locator("#routine-steps").input_value() == saved["steps"]
         assert page.evaluate("document.querySelector('#settings .body').scrollWidth <= document.querySelector('#settings .body').clientWidth")
         page.locator("#routine-cancel").click()
+        page.get_by_role("button", name="Run Do Not Disturb").click()
+        assert page.evaluate("events.at(-1)") == {"t": "runRoutine", "id": "Do Not Disturb"}
+        page.evaluate("KairoUI.on({t:'view',v:'settings'})")
         page.get_by_role("button", name="Run Study time").click()
         assert page.evaluate("events.at(-1)") == {"t": "runRoutine", "id": "Study time"}
         page.evaluate("KairoUI.on({t:'view',v:'settings'})")
@@ -156,6 +159,7 @@ with sync_playwright() as pw:
         detail = page.locator("#ap-detail")
         once = page.locator("#approve .go")
         assert detail.input_value() == draft and once.is_disabled()
+        expect(page.locator("#ap-guidance")).to_have_text("Voice approval applies once")
         assert detail.evaluate("el => el.readOnly && document.activeElement === el")
         assert page.get_by_role("textbox", name="Send this to Riya?").count() == 1
         assert not page.locator("[data-d=task]").is_visible()
@@ -191,6 +195,8 @@ with sync_playwright() as pw:
             KairoUI.on({t:'approve',id:'draft',title:'Type this draft?',detail:text,manual:true});
         }""", literal)
         assert detail.input_value() == literal and detail.evaluate("el => el.readOnly")
+        expect(page.locator("#ap-guidance")).to_have_text("Approve on screen only")
+        assert page.locator("#approve").evaluate("e => e.scrollWidth <= e.clientWidth")
         assert page.locator("#approve b").count() == 0
         assert not page.locator("[data-d=always]").is_visible()
         assert not page.locator("[data-d=task]").is_visible()

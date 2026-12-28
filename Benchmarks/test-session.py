@@ -42,6 +42,7 @@ assert sum(data["baseline"][r["id"]] == r["expected"] for r in data["rows"]) == 
 assert all(r["passed"] for r in data["rows"] if r["mode"] == "negative")
 commands = [r for r in data["rows"] if r["mode"] == "command"]
 assert len(commands) == 36 and all(r["passed"] for r in commands)
+assert all(r["passed"] for r in data["rows"]), [r["id"] for r in data["rows"] if not r["passed"]]
 first, full = session(["Time kya hai", "Notes kholo", "Safari mat kholo", "nahi",
                        "Kairo date batao", "Bas itna hi"])
 assert len(full["rows"]) == full["planned"] == 6 and all(r["passed"] for r in full["rows"])

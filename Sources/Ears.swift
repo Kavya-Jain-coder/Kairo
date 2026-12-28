@@ -165,7 +165,9 @@ final class Ears: @unchecked Sendable {
     private func deliver(_ t: String) {
         let s = Speech.spokenInput(t)
         if woke, s.isEmpty { command(7, woke: false); onMain { self.onWake(true) }; return } // only "Kairo": now the question
-        drop(); mode = .off; closeMic(); onMain { self.onFinal(s) }
+        drop(); mode = .off; closeMic()
+        // The active permission card needs the complete transcript, including any refusal before the wake word.
+        onMain { self.onFinal(t) }
     }
 
     private static func detector() -> OpaquePointer? {

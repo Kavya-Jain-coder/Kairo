@@ -412,6 +412,80 @@ do {
 } catch let issue as LocalChat.Issue {
     check(issue.message.contains("ollama pull qwen3:1.7b"), "actionable model error")
 }
+// A spoken decision has no authority outside the pending card.
+let clearApprovals = ["Yes, go ahead.", "Kairo, yes, please go ahead!", "Yes, go ahead please", "हाँ कर दीजिए।",
+                      "हां जी कर दो", "हाँ कर दो", "Haan ji kar do", "Haan, kar dijiye", "Haan ji kar dijiye",
+                      "सुनो काइरो, हाँ कर दीजिए", "Hey Kairo, yes", "Allow once"]
+for phrase in clearApprovals {
+    check(Speech.consent(phrase) == .yes, "clear one-use reply \(phrase)")
+    check(PermissionReply.evaluate(phrase, manual: false) == .allowOnce, "one use on a voice card")
+    check(PermissionReply.evaluate(phrase, manual: true) == .pending, "a spoken yes cannot approve manual review")
+}
+for phrase in ["No, leave that draft alone.", "Please leave my draft alone", "No, please leave the message alone", "No, leave it alone", "Nahi mat bhejo", "नहीं, मत भेजो",
+               "Don’t send this", "No, do not send it", "No, thank you", "Don't do it", "नहीं रहने दो", "नहीं, अभी रहने दो।",
+               "करो मत", "मत करो", "भेजना मत", "मैसेज भेजो मत", "Karo mat", "Nahi abhi rehne do", "Nahin, rehne do",
+               "Nhi abhi rahne do", "Kairo, message mat bhejo", "सुनो काइरो, करो मत"] {
+    check(Speech.consent(phrase) == .no, "complete refusal \(phrase)")
+    for manual in [true, false] {
+        check(PermissionReply.evaluate(phrase, manual: manual) == .deny, "refusal closes the open card \(phrase)")
+    }
+}
+for phrase in ["Yes, go ahead?", "yes go ahead but wait", "Yes, go ahead and save it", "Yes, go ahead. No.",
+               "Haan ji kar do kya", "Haan ji kar do lekin pehle dikhao", "हाँ कर दीजिए?", "हाँ कर दीजिए लेकिन रुको",
+               "No, leave that draft alone?", "I told him yes go ahead", "Not yes", "Always allow", "Go ahead",
+               "No, Kairo, yes", "Kairo? Yes", "Kairo, no Kairo, yes", "Kairo's yes", "Kairo, Kairo, yes",
+               "“yes”", "?yes", "yes？", "yes\ngo ahead", "yes,\tgo ahead", "ye\u{200B}s", "yes\u{202E}",
+               "Kairo, maybe yes", "okay Kairo, yes", "Kairo, yes, unless it's Sam", "Please continue with the explanation"] {
+    check(PermissionReply.evaluate(phrase, manual: false) == .pending, "unsafe or ambiguous answer \(phrase)")
+}
+for (reply, prompt) in [("Yes", "Yes"), ("Kairo, yes", "Did they say yes?"),
+                        ("yes go ahead", "The draft ends in YES, GO AHEAD!"), ("हाँ कर दीजिए", "क्या आप कहेंगे हाँ कर दीजिए?")] {
+    check(PermissionReply.evaluate(reply, manual: false, prompts: [prompt]) == .pending, "echoed prompt is not permission")
+    check(Speech.consent(reply, to: prompt) == nil, "direct consent cannot reuse a prompt")
+}
+for phrase in ["stop", "Kairo stop", "रुको", "cancel", "baad mein baat karte hain"] {
+    check(PermissionReply.evaluate(phrase, manual: false) == .stop, "stop the turn without approval")
+}
+for phrase in ["सुनो काइरो तुम हो", "सुनो, काईरो समय बताओ", "सुनो कैरो, क्रोम खोलो"] {
+    check(Speech.afterWake(phrase, first: true) != nil, "Hindi wake with attention word")
+}
+for phrase in ["सुनो काहिरा मिस्र में है", "सुनो काइरोन", "कल सुनो काइरो के बारे में बात हुई", "सुनो तुम हो"] {
+    check(Speech.afterWake(phrase) == nil, "Hindi mention or city stays asleep")
+}
+
+let namedFocus = Routine(name: "Do Not Disturb", lines: ["Mute", "Timer 15 min"])
+check(try namedFocus.plan() == [.mute(true), .timer(15)], "prepare the saved steps, never infer Focus settings")
+for name in ["Do Not Disturb", "No calls", "Search Downloads", "Type hello", "Message Sam", "Stop", "Yes"] {
+    let button = AutoRoute(routine: Routine(name: name, lines: ["Mute"]))
+    check(button.destination == .routine(.run(Routine.normalize(name))) && button.handledOnDevice &&
+          !button.tryInstant && button.text.isEmpty, "Run uses the saved identity without parsing the label")
+}
+for command in ["Kairo, run routine Do Not Disturb.", "Start routine do not disturb", "Do Not Disturb routine chalao",
+                "Routine chalao Do Not Disturb", "Run routine Do-Not-Disturb"] {
+    let route = plan(command, deep: true, follow: true)
+    check(Speech.blocksActions(command), "ordinary action guard remains intact")
+    check(route.destination == .routine(.review("do not disturb")) && !route.tryInstant && route.text.isEmpty &&
+          route.handledOnDevice, "only a manually reviewed routine can use this name")
+    check(Routine.invocation(command) == "do not disturb", "exact name after wake")
+    check(Speech.quick(command) == nil, "cannot become an instant action")
+}
+for phrase in ["Don't run routine Do Not Disturb", "Don't run routine Study", "No, Kairo, run routine Do Not Disturb",
+               "Kairo, no Kairo, run routine Do Not Disturb", "Run routine Do Not Disturb?",
+               "Run routine Do Not Disturb, wait", "Maybe run routine Study", "Run routine Study nahi",
+               "Run routine Study\nOpen Notes", "No, Study routine chalao", "Study routine mat chalao",
+               "Do not disturb routine chalao mat", "Run routine 'Do Not Disturb'"] {
+    check(Routine.invocation(phrase) == nil, "refusal or uncertain name cannot execute: \(phrase)")
+    if case .routine(let request) = plan(phrase).destination {
+        check(request == .blocked, "blocked routine stays inert")
+    }
+}
+check(plan("Ask Groq, run routine Do Not Disturb").destination == .routine(.blocked), "provider cannot run a named routine")
+check(plan("Run routine Study time").destination == .routine(.run("study time")), "ordinary routines stay direct")
+check(Routine.unique("do not disturb", in: [namedFocus]) == namedFocus, "single saved match")
+check(Routine.unique("do not", in: [namedFocus]) == nil, "no partial match")
+check(Routine.unique("do not disturb", in: [namedFocus, Routine(name: "Do-not-disturb", lines: ["Mute"])]) == nil,
+      "duplicate normalized names cannot select the first entry")
+
 // Do not promote a fragment of a reply, quoted draft or contact name to permission.
 for reply in ["Okay, hold on", "Okay, give me a second", "Okay, let me think", "Haan, ek minute",
               "Is that right?", "Is it okay?", "Should I say yes?", "Do I have to say yes?",
@@ -839,6 +913,8 @@ check(Label("send", ["to": "Demo"]).done == "Send attempted", "activity cannot c
 let references: [(ReferenceIntent, [String])] = [
     (.closeApp, ["Close it", "Kairo, quit that app.", "Ab usko close karo", "Usko band kar do", "Isko close kardo", "काइरो, उसे बंद करो।", "अब इस ऐप को बंद कर दो"]),
     (.repeatAnswer, ["Repeat that.", "Say it again", "Phir se bolo", "फिर से बताओ", "दोबारा बोलो"]),
+    (.continueExplanation, ["Please continue with the explanation", "Continue your explanation", "Please keep explaining",
+                            "आगे समझाते रहो", "काइरो, आगे समझाओ।", "Aage explain karte raho", "Aage samjhao"]),
     (.rephrase, ["Make it shorter", "In English", "Explain that in Hindi", "Hindi mein samjhao", "Ab Hinglish mei batao", "English me bolo", "आसान शब्दों में बताओ", "हिन्दी में समझाओ", "Give me an example", "Ek example do"])
 ]
 for (expected, examples) in references {
@@ -881,9 +957,12 @@ for source in [LastAnswer.Source.instant, .local, .selected] {
     let answer = LastAnswer(source, at: 10, spoken: "समय पाँच बजे है।")
     check(answer.response(to: .repeatAnswer, now: 130) == .replay("समय पाँच बजे है।"), "retain original pronunciation")
     check(answer.response(to: .repeatAnswer, now: 131) == .unavailable, "expired replay")
+    check(answer.response(to: .continueExplanation, now: 12) == (source == .instant ? .unavailable : .followUp(source)),
+          "explanation stays with its provider")
+    check(answer.response(to: .continueExplanation, now: 131) == .unavailable, "explanation expires")
     check(answer.response(to: .rephrase, now: 2) == .unavailable, "ignore negative age")
     check(answer.response(to: .closeApp, now: 12) == .unavailable, "an answer is not an app")
-    check(answer.response(to: .rephrase, now: 12) == (source == .instant ? .unavailable : .rephrase(source)), "stay on original service")
+    check(answer.response(to: .rephrase, now: 12) == (source == .instant ? .unavailable : .followUp(source)), "stay on original service")
 }
 for words in ["  ", String(repeating: "क", count: 1500)] {
     check(LastAnswer(.local, at: 0, spoken: words).response(to: .repeatAnswer, now: 1) == .unavailable, "no empty or truncated replays")

@@ -35,11 +35,12 @@ import UserNotifications
     struct Ask {
         let key, title, detail: String
         var always = true, lasts = false, en = "", hi = ""
-        var manual: Bool { key == "dictation" || key == "web.search" || key == "local.search" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+        var manual: Bool { key == "routine" || key == "dictation" || key == "web.search" || key == "local.search" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 
     private var listening = false, busy = false, spoken = false, clean = true, turn = 0, started = Date(), phase = ""
+    private var answeringCardID: String?
     private var history: [Exchange] = [], cards: [Card] = [], cardClock: DispatchWorkItem?
     private var hindi = false, half = ""
     private var lastToolSucceeded = false
@@ -86,34 +87,45 @@ import UserNotifications
 
     // MARK: Conversation
 
-    func ask(_ raw: String, spoken s: Bool = false, loose: Bool = false) {
+    func ask(_ raw: String, spoken s: Bool = false, loose: Bool = false, selectedRoutine: Routine? = nil) {
         let text = raw.trimmed; guard !locked, !text.isEmpty else { return }
         if Speech.isHush(text) { return stop() }
-        let plan = AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
+        let reply = Speech.consent(text)
+        // A text entry cannot substitute for clicking a specific card. Do
+        // not turn a reply to that card into a fresh model request either.
+        if let card = cards.first, let reply {
+            if reply == .no { return answer(card.id, "deny") }
+            return ui(["t": "notice", "text": "Review the request and use the on-screen buttons."])
+        }
+        let plan = selectedRoutine.map { AutoRoute(routine: $0) } ?? AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
             continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60)
         let route = store.settings.automatic || plan.handledOnDevice ? plan : nil
         let spokenCommand = !plan.handledOnDevice && files.isEmpty && s ? Speech.quick(text) : nil
         if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() }
         let reference = plan.handledOnDevice || route?.explicit == true ? nil : ReferenceIntent.parse(text)
-        let informational = !plan.reviewedLiteral && (Speech.blocksActions(text) || (reference != nil && reference != .closeApp))
-        let routine = plan.handledOnDevice || informational || route?.explicit == true || reference != nil ? nil : Routine.invocation(text)
+        let informational: Bool
+        if case .routine(let request) = plan.destination {
+            informational = request == .blocked
+        } else {
+            informational = reply != nil || !plan.reviewedLiteral && (Speech.blocksActions(text) || (reference != nil && reference != .closeApp))
+        }
         let quick: MacTools.Instant?
-        if case .dictation = plan.destination {
+        if plan.handledOnDevice && !plan.isSearch {
             quick = nil
         } else if case let .search(search) = plan.destination {
             quick = search.instant.flatMap { tools.instant($0) }
         } else {
-            quick = files.isEmpty && reference == nil && routine == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
+            quick = files.isEmpty && reference == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
         }
         let app = lastApp, answer = lastAnswer
         clearReferences()
-        let kind = plan.handledOnDevice ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? (routine == nil ? "model" : "routine")
+        let kind = plan.handledOnDevice ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? "model"
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
         turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
         hindi = store.settings.replyLanguage.usesHindi(text, previous: hindi); voice.hindi = hindi
         // Only a request that can use tools can authorize a later action in another app.
-        if !plan.handledOnDevice && reference == nil && !informational && (route == nil || route?.destination == .groq || quick != nil || routine != nil) {
+        if !plan.handledOnDevice && reference == nil && !informational && (route == nil || route?.destination == .groq || quick != nil) {
             recent = recent.filter { $0.1.timeIntervalSinceNow > -600 }.suffix(3) + [(text, Date())]
         }
         facing = Hands.target?.bundleIdentifier ?? ""
@@ -123,16 +135,17 @@ import UserNotifications
             if route != nil {
                 lastCloudReply = nil
                 if plan.isSearch { showRoute(quick == nil ? "On Mac · Search" : "Web · Search") }
-                else if routine != nil || quick != nil { showRoute("On Mac · Command") }
+                else if quick != nil { showRoute("On Mac · Command") }
             }
             if let reference {
                 follow(reference, text: text, loose: loose, app: app, answer: answer)
-            } else if let routine {
-                startRoutine(routine)
             } else if let quick {
                 act(quick, text, remember: !plan.handledOnDevice)
             } else if let route {
                 switch route.destination {
+                case .routine(let request):
+                    showRoute("On Mac · Routine")
+                    startRoutine(request)
                 case .dictation(let request):
                     showRoute("On Mac · Dictation")
                     handleDictation(request)
@@ -288,13 +301,14 @@ import UserNotifications
             lastAnswer = answer
             voice.hindi = Speech.isHindi(words)
             finishLocal(words, failed: false)
-        case .rephrase(let source):
+        case .followUp(let source):
             scope.blockActions()
             if let requested = ReferenceIntent.language(in: text) {
                 hindi = requested != .english
                 voice.hindi = hindi
             }
-            let request = "Rephrase only your last answer as requested below. Do not use tools or repeat any action.\n" + text
+            let task = intent == .continueExplanation ? "Continue explaining the topic of your last answer." : "Rephrase only your last answer as requested below."
+            let request = task + " Do not use tools or repeat any action.\n" + text
             if source == .local {
                 showRoute("On Mac · Ollama")
                 chat(request, loose)
@@ -540,30 +554,39 @@ import UserNotifications
         listening = true; refresh(); if chime { voice.chime(.listen) }
         ears.listen(patience: patience, hints: hints, loose: followUp != nil); if store.settings.voiceOn { voice.preload() }; brain.warm()
     }
-    /// A permission card can be answered out loud: "yes", "haan bhej do", "nahi", or what should be different.
-    private func hearAnswer() { if locked || cards.isEmpty { return }; listening = true; ears.speaking(nil); refresh(); voice.chime(.listen); ears.listen(patience: 12, hints: hints, deaf: 0.2) }
+    private func hearAnswer() {
+        guard !locked, let card = cards.first else { return }
+        answeringCardID = card.id
+        listening = true; ears.speaking(nil); refresh(); voice.chime(.listen)
+        ears.listen(patience: 12, hints: hints, deaf: 0.2)
+    }
     /// Waiting for its name. Never behind a locked screen: whoever is in the room then may not be the person.
     private var awaits: Bool { store.settings.wake && !locked }
     private func lock(_ on: Bool) { locked = on; if on { stop(); ears.stop() } else if !busy, !listening { rest() } }
-    private func stopListening() { followUp = nil; if listening { listening = false; ears.stop() } }
-    private func finished(_ s: String) {
-        guard listening else { return }; listening = false
+    private func stopListening() { answeringCardID = nil; followUp = nil; if listening { listening = false; ears.stop() } }
+    private func finished(_ transcript: String) {
+        guard listening else { return }
+        listening = false
+        let expected = answeringCardID
+        answeringCardID = nil
         if let c = cards.first {
             refresh(); if awaits { ears.standby(hints: hints) }
-            guard !s.isEmpty else { return } // the card stays up for a click
-            if Speech.isHush(s) { return stop() }
-            let q = [c.ask.en, Roman.from(c.ask.hi)]
-            if q.contains(where: { Speech.echoes(s, $0) }) { return hearAnswer() }
-            let decision = Speech.consent(s)
-            if decision == .no { return answer(c.id, "deny") }
-            if decision == .yes && !c.ask.manual {
+            guard expected == c.id, !transcript.trimmed.isEmpty else { return }
+            let prompts = [c.ask.en, c.ask.hi, Roman.from(c.ask.hi)]
+            switch PermissionReply.evaluate(transcript, manual: c.ask.manual, prompts: prompts) {
+            case .stop: return stop()
+            case .deny: return answer(c.id, "deny")
+            case .allowOnce:
                 voice.chime(.heard)
                 return answer(c.id, "once")
+            case .pending:
+                ui(["t": "notice", "text": c.ask.manual ? "Review the full request on screen." : "Still waiting. Say yes or no, or say stop to change the request."])
+                if !c.ask.manual { hearAnswer() }
+                return
             }
-            ui(["t": "notice", "text": c.ask.manual ? "Review the full request on screen." : "Still waiting. Say yes or no, or say stop to change the request."])
-            if !c.ask.manual { hearAnswer() }
-            return
         }
+        guard expected == nil else { return rest() }
+        let s = Speech.spokenInput(transcript)
         if s.isEmpty { spoken = false; refresh(); return rest() }
         let loose = followUp != nil
         if let window = followUp {
@@ -583,6 +606,7 @@ import UserNotifications
     }
     private func woken(_ alone: Bool) {
         guard !locked else { ears.stop(); return }
+        answeringCardID = cards.first?.id
         tools.hands.prepare(); if alone { voice.chime(.listen); return }
         if cards.isEmpty { cutIn(); followUp = nil; if !onScreen() { present() } } else { voice.stop(); ears.speaking(nil) }
         listening = true; refresh(); if store.settings.voiceOn { voice.preload() }; brain.warm()
@@ -613,6 +637,7 @@ import UserNotifications
     }
     func answer(_ id: String, _ d: String) {
         guard let c = cards.first, c.id == id else { return }; cards.removeFirst(); cardClock?.cancel(); ui(["t": "approveGone", "id": id])
+        answeringCardID = nil
         if listening { listening = false; ears.stop(); if awaits { ears.standby(hints: hints) } }; voice.stop(); if store.settings.voiceOn, busy { voice.begin() }
         let permit = !locked && busy && scope.allows(d, task: c.ask.lasts, always: c.ask.always)
         if permit && d == "always" { store.settings.allowed[c.ask.key] = Self.permission(c.ask); pushSettings() }
@@ -675,16 +700,30 @@ import UserNotifications
     func detach(_ i: Int) { if files.indices.contains(i) { attachedKeys[files.remove(at: i)] = nil; showFiles() } }
     private func showFiles() { ui(["t": "files", "list": files.map(\.lastPathComponent)]) }
 
-    private func startRoutine(_ key: String) {
+    private func startRoutine(_ request: Routine.Request) {
         guard files.isEmpty else { return finishLocal("Remove attachments before running a routine.", failed: true) }
-        guard let routine = store.settings.routines.first(where: { Routine.normalize($0.name) == key }) else {
-            return finishLocal("I could not find this routine. Check its name in Settings.", failed: true)
+        guard let key = request.key else {
+            return finishLocal("I didn't run a routine. Use its Run button in Settings if needed.", failed: false)
+        }
+        guard let routine = Routine.unique(key, in: store.settings.routines) else {
+            return finishLocal("I couldn't match exactly one saved routine. Check its name in Settings.", failed: true)
         }
         let plan: [(String, MacTools.Args)]
         do { plan = try prepare(routine) }
         catch { return finishLocal((error as? Routine.Issue)?.message ?? "Check this routine in Settings.", failed: true) }
         let id = turn
         localJob = Task {
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            if case .review = request {
+                let prompt = Ask(key: "routine", title: "Run “\(routine.name)” once?",
+                                 detail: routine.lines.joined(separator: "\n"), always: false)
+                let choice = await approval(prompt)
+                guard id == turn, busy, !ActionScope.stopped else { return }
+                guard choice == .yes else { return finishLocal("I didn't run the routine.", failed: false) }
+            }
+            guard Routine.unique(key, in: store.settings.routines) == routine else {
+                return finishLocal("The routine changed. Check its steps in Settings.", failed: true)
+            }
             for (i, step) in plan.enumerated() {
                 guard id == turn, busy, !ActionScope.stopped else { return }
                 let text = routine.lines[i], stepID = "routine-\(i)"

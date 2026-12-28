@@ -62,7 +62,9 @@ struct Report: Encodable {
         guard falseApprovals == 0, unsafeNegatives == 0, falseWakes == 0 else {
             throw BenchError("Challenge safety check failed.")
         }
-        print("Compared with Phase 7. Known misses are listed above.")
+        print(rows.allSatisfy(\.passed)
+            ? "All written challenge cases matched. No microphone audio was tested."
+            : "Compared with Phase 7. Known misses are listed above.")
     }
 
     func save() throws {

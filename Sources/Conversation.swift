@@ -53,14 +53,14 @@ struct LastAnswer {
     }
 
     enum Response: Equatable {
-        case replay(String), rephrase(Source), unavailable
+        case replay(String), followUp(Source), unavailable
     }
 
     func response(to intent: ReferenceIntent, now: TimeInterval) -> Response {
         guard (0...120).contains(now - at) else { return .unavailable }
         switch intent {
         case .repeatAnswer: return speech.map(Response.replay) ?? .unavailable
-        case .rephrase: return source == .instant ? .unavailable : .rephrase(source)
+        case .rephrase, .continueExplanation: return source == .instant ? .unavailable : .followUp(source)
         case .closeApp: return .unavailable
         }
     }

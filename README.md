@@ -73,7 +73,7 @@ Kairo may ask for access on first launch. **You can skip these prompts for the f
 
 ### Approving a request
 
-For voice-enabled cards, say **“yes”** or **“haan”** to allow one use, or **“no”** or **“abhi nahi”** to decline. If you hesitate, the card stays open. Say **“Kairo, stop”** to cancel and give a corrected instruction. For long messages, choose **Review** on the widget and scroll through the entire draft.
+Check the label above the request. On a voice-enabled card, **“Yes, go ahead”**, **“Haan ji kar do”** and **“हाँ कर दीजिए”** allow one use. **“No”**, **“करो मत”** and **“Nahi abhi rehne do”** decline. **“Yes, but let me read it first”** leaves the card open. On cards marked **Approve on screen only**, use the buttons. Say **“Kairo, stop”** to cancel and give a corrected instruction. For long messages, choose **Review** on the widget and scroll through the entire draft.
 
 **Sending a message** starts with an exact contact check. If two visible contacts share a name, give Kairo a unique full name or address in a new request. If the app only shows a name, check the contact in the app and approve the draft on screen. Sending needs a separate confirmation. If you cannot tell the contacts apart, choose **Not now**.
 
@@ -88,11 +88,11 @@ For voice-enabled cards, say **“yes”** or **“haan”** to allow one use, o
 
 **To keep talking**, turn on **Settings → Hands-free → Keep listening after each answer**. When you see **Listening · No wake word**, say the next command directly. You have 20 seconds by default after each successful spoken turn. Say **“stop listening”** to end follow-ups.
 
-Try **“Kairo, open Calculator”** followed by **“Usko close karo.”** Check the app name on the confirmation card. Say **“No”** to leave it open. After an AI answer, try **“Hindi mein samjhao”** or **“Make it shorter.”** Choose a default language in **Settings → Replies**. [How follow-ups and memory work](docs/guide.md#conversation-context).
+Try **“Kairo, open Calculator”** followed by **“Usko close karo.”** Check the app name on the confirmation card. Say **“No”** to leave it open. After an AI answer, try **“Hindi mein samjhao”**, **“Make it shorter”** or **“आगे समझाते रहो”**. Choose a default language in **Settings → Replies**. [How follow-ups and memory work](docs/guide.md#conversation-context).
 
 **To interrupt a task**, press **Control + Option + Period** or say **“Kairo, stop.”** An action already handed to macOS can still finish.
 
-Kairo also recognizes common commands in Devanagari, including **“समय बताओ”**, **“क्रोम खोलो”** and **“नया टैब खोलो”**. Speech recognition depends on your Mac’s installed languages. The [voice and performance guide](Benchmarks/README.md) covers the original 300 regression examples, a [90-phrase challenge](Benchmarks/README.md#phase-8-challenge) and [voice tests in your own words](Benchmarks/README.md#your-own-words). The challenge matched 46/90 before tuning, 59/90 in Phase 8 and 81/90 in Phase 13. These are written parser results.
+Kairo also recognizes common commands in Devanagari, including **“समय बताओ”**, **“क्रोम खोलो”** and **“नया टैब खोलो”**. Speech recognition depends on your Mac’s installed languages. The [voice and performance guide](Benchmarks/README.md) covers the original 300 regression examples, a [90-phrase challenge](Benchmarks/README.md#phase-8-challenge) and [voice tests in your own words](Benchmarks/README.md#your-own-words). The challenge matched 46/90 before tuning, 59/90 in Phase 8, 81/90 in Phase 13 and 90/90 in Phase 15. These are known written examples used during development. Microphone accuracy and task completion need separate testing.
 
 ### Dictate a line
 
@@ -168,6 +168,8 @@ Timer 25 min
 ```
 
 Click **Save**, then **Run**, or say **“Kairo, Study time routine chalao.”** Kairo opens Notes, sets the volume to 25% and starts a timer. [All supported steps and shortcuts](docs/guide.md#voice-routines).
+
+If you save a routine named **Do Not Disturb**, you can use its **Run** button or say **“Kairo, run routine Do Not Disturb.”** The spoken request shows the saved steps for one-time review. The name alone does not change macOS Focus.
 
 ## Update Kairo
 

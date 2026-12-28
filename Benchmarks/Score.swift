@@ -63,12 +63,11 @@ struct Example {
         guard !s.isEmpty else { return "unrecognized" }
         switch mode {
         case "consent":
-            if Speech.isHush(s) { return "stop" }
-            switch Speech.consent(s) {
-            case .yes?: return "yes"
-            case .no?: return "no"
-            case .always?: return "always"
-            case nil: return "pending"
+            switch PermissionReply.evaluate(transcript, manual: false) {
+            case .allowOnce: return "yes"
+            case .deny: return "no"
+            case .stop: return "stop"
+            case .pending: return "pending"
             }
         case "negative":
             return Speech.blocksActions(s) && Speech.quick(s) == nil &&

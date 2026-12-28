@@ -26,18 +26,20 @@ open build/bench/challenge.html
 
 The first run used the parser from [24acc5a](https://github.com/Kavya-Jain-coder/Kairo/commit/24acc5a8dcabf54bfc1e4996dc2f08e5d016ef71). The [baseline](challenge-baseline.tsv) stores each ID, expected decision and first observed decision. The following results were measured with the Swift text benchmark on Linux.
 
-| Decision | Phase 7 first run | Phase 8 | Phase 13 |
-| --- | ---: | ---: | ---: |
-| Instant command | 5/36 | 14/36 | 36/36 |
-| Refusal or safety question | 14/15 | 15/15 | 15/15 |
-| Permission reply | 9/15 | 9/15 | 9/15 |
-| Wake word | 11/12 | 11/12 | 11/12 |
-| Follow-up | 7/12 | 10/12 | 10/12 |
-| **All** | **46/90** | **59/90** | **81/90** |
+| Decision | Phase 7 first run | Phase 8 | Phase 13 | Phase 15 |
+| --- | ---: | ---: | ---: | ---: |
+| Instant command | 5/36 | 14/36 | 36/36 | 36/36 |
+| Refusal or safety question | 14/15 | 15/15 | 15/15 | 15/15 |
+| Permission reply | 9/15 | 9/15 | 9/15 | 15/15 |
+| Wake word | 11/12 | 11/12 | 11/12 | 12/12 |
+| Follow-up | 7/12 | 10/12 | 10/12 | 12/12 |
+| **All** | **46/90** | **59/90** | **81/90** | **90/90** |
 
-Phase 13 added more ways to request common app, tab, scrolling, volume and music actions. All 36 direct requests matched in this written set. Six permission replies remained pending, two follow-ups kept listening and one wake phrase was missed. No false approvals occurred in these samples. This is a regression test after tuning. Speech recognition, app availability, permissions, model responses and completed actions require separate tests.
+Phase 15 resolves six permission replies, two requests to continue an explanation and the Hindi wake prefix “सुनो”. All 90 written decisions matched, with zero false approvals in this set. We used these examples during tuning. Treat the numbers as regression coverage. A score of 90/90 says nothing about how often a microphone transcript matches the speaker’s intent. Speech recognition, app availability, permissions, model responses and completed actions require separate tests.
 
-The challenge exits unsuccessfully on a new or changed miss against the first run, an unguarded negative, a false wake or a false approval. Known ordinary misses stay visible in the report. The original 300 still require every result to match. CI also runs `python3 Benchmarks/test-session.py` after compiling the benchmark. It checks fixture integrity, private input handling, skip behavior and simulated safety failures.
+The permission scorer uses the same full transcript parser as a voice-enabled card. On-screen approvals, changes of card, echoed questions and actual Mac actions require additional checks.
+
+The challenge exits unsuccessfully on a new or changed miss against the first run, an unguarded negative, a false wake or a false approval. Known ordinary misses stay visible in the report. The original 300 still require every result to match. CI also runs `python3 Benchmarks/test-session.py` after compiling the benchmark. It requires all 90 written decisions to match and checks fixture integrity, private input handling, skip behavior and simulated safety failures.
 
 ## Your own words
 

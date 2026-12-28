@@ -72,10 +72,11 @@ Wait for the listening indicator between spoken steps. These shortcuts also work
 | “Kairo, open Calculator” | “Usko close karo” or “उसे बंद करो” | Asks whether to quit that whole app. Say “No” to leave it open. |
 | “What time is it?” | “Repeat that” or “Phir se bolo” | Replays the previous answer locally, including the original time. Ask for the time again to update it. |
 | “Explain recursion” | “Hindi mein samjhao”, “Make it shorter” or “Ek example do” | Asks the same AI to rephrase its answer using that service’s history. |
+| “Explain recursion” | “Please continue with the explanation”, “आगे समझाते रहो” or “Aage samjhao” | Continues the explanation with the same AI. The follow-up grants no permission to act on the Mac. |
 
 **App references** work for the next request within 60 seconds of an exact built-in app launch. Kairo checks the running app again after your one-time approval. Switching to another app, relaunching the target, or waiting too long invalidates the reference. Websites, Finder, routines and model launches do not establish one. A normal quit can still show a save dialog. Check the app before retrying.
 
-**Answer references** work for the previous completed answer for up to two minutes. Replay uses only the spoken portion, up to 4,096 UTF-8 bytes. It cannot run a command again. Asking for a rewrite keeps local Ollama answers local even with Deep selected. An AI can lose older context or miss a preference. Explicit model requests use the normal routing rules. Remove any attachments before using a shortcut.
+**Answer references** work for the previous completed answer for up to two minutes. Replay uses only the spoken portion, up to 4,096 UTF-8 bytes. It cannot run a command again. Asking for a rewrite or continuing an explanation keeps local Ollama answers local even with Deep selected. An AI can lose older context or miss a preference. Explicit model requests use the normal routing rules. Remove any attachments before using a shortcut.
 
 **Stop**, screen lock, a new conversation or changing the AI service clears these shortcuts. Say “stop listening” to end a spoken interaction. Use **Command + N** to start fresh with both AI histories cleared. The shortcuts do not extend the microphone timer.
 
@@ -95,6 +96,8 @@ Follow the [Study time example](../README.md#study-time). Choose a name up to 40
 | `Timer 25 min` | Start a timer from 1 to 180 minutes |
 
 Say “Kairo, run routine Study time” or “Kairo, Study time routine chalao”. The routine name becomes the timer label and may appear in later timer queries. Kairo checks the plan before running it and stops on the first failure. Completed steps stay in effect. Locking the screen also interrupts a task.
+
+**Run** uses the saved entry directly. For names like “Do Not Disturb”, commands such as “Run routine Do Not Disturb” and “Do Not Disturb routine chalao” show the exact saved steps for on-screen review. Check the list before choosing **Allow once**. “Don’t run routine Do Not Disturb” leaves it alone. If the steps change while you review them, Kairo stops. If a name sounds like a refusal or a question, use the Run button. A name cannot add new steps or toggle macOS Focus.
 
 ## Optional Kokoro voice
 
@@ -138,7 +141,16 @@ A ChatGPT or Claude subscription does not include prepaid API credit. Check your
 
 **Screen and files.** With a single AI service, model prompts can include your request, saved memories and the contents Kairo reads. A cloud model can receive window text or a screenshot after you grant macOS access. The app filters its own windows and known restricted apps, but other visible information can appear. Numbered targets expire after 30 seconds and belong to the same turn, app and window. Screenshot coordinates expire after 30 seconds and are single use.
 
-**Approvals.** On voice-enabled cards, a spoken “yes” or “haan” grants one use. “Okay, hold on” leaves the card pending. Use **Not now** to decline or say “Kairo, stop” to cancel. On a voice-enabled permission card, “Message mat bhejo” declines the request. During the follow-up window, “Baad mein baat karte hain” ends the conversation. Use **Not now** on cards that require on-screen review. Cards expire after 90 seconds. To change the task, stop and give a fresh command. A phrase that sounds negative or exploratory may be handled as a question. If you want action, use a separate direct request.
+**Approvals.** Wait for the permission card and the listening indicator. Each voice reply applies to the current card. For a low-risk test, open Calculator through Kairo, then ask “Usko close karo”. Check that the card names Calculator before replying.
+
+| Say while Kairo listens | Result |
+| --- | --- |
+| “Yes, go ahead”, “Haan ji kar do”, “हाँ कर दीजिए” | Allow once on a voice-enabled card. |
+| “No, leave that draft alone”, “Nahi abhi rehne do”, “नहीं रहने दो”, “करो मत”, “Message mat bhejo” | Decline. A draft already typed stays in the app. |
+| “Yes?”, “Yes, but let me read it first”, “Haan, ek minute” | Keep the request pending. |
+| “Kairo, stop” | Cancel the current task. |
+
+**Approve on screen only** means a spoken “yes” cannot approve the operation. Typing “yes” in the chat cannot approve a card either. Use the appropriate button. A request expires after 90 seconds. Choose **Not now** to decline, or stop and give a fresh instruction to change the task. During a follow-up, “Baad mein baat karte hain” ends the conversation.
 
 - **Allow once** authorizes the displayed operation. A file search is a separate operation from reading a result.
 - **This task** covers only the displayed file version or current clipboard item. Each new request starts fresh. Attaching a file grants access for the request that includes it. Replacing a file or copying another item can trigger a new prompt.

@@ -183,6 +183,7 @@ const H = {
     approval = e;
     toggleSettings(false);
     const detail = $('#ap-detail'), box = $('#approve');
+    $('#ap-guidance').textContent = e.manual ? 'Approve on screen only' : 'Voice approval applies once';
     $('#ap-title').textContent = e.title;
     detail.value = e.detail || '';
     detail.hidden = !detail.value;

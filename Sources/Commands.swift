@@ -287,7 +287,7 @@ struct FollowUpWindow {
 /// Match the entire utterance. Never substitute a reference into an app name,
 /// quoted message, recipient, search query, permission answer or compound task.
 enum ReferenceIntent: Equatable {
-    case closeApp, repeatAnswer, rephrase
+    case closeApp, repeatAnswer, rephrase, continueExplanation
 
     static func parse(_ raw: String) -> Self? {
         guard raw.utf8.count <= 240, !Speech.blocksActions(raw) else { return nil }
@@ -304,6 +304,10 @@ enum ReferenceIntent: Equatable {
             || words.has(#"^(?:phir se|fir se|dobara|dubara|ek baar aur) (?:bolo|batao|bol do)$"#)
             || words.has(#"^(?:फिर से|दोबारा|एक बार और) (?:बोलो|बताओ)$"#) {
             return .repeatAnswer
+        }
+        if words.has(#"^(?:continue (?:with )?(?:the |your )?explanation|keep explaining|go on explaining|explain further)$"#)
+            || words.has(#"^(?:aage (?:samjha(?:te raho|o)|explain (?:karo|karte raho))|आगे (?:समझाते रहो|समझाओ|समझाइए))$"#) {
+            return .continueExplanation
         }
         return rewrites.contains(where: { words.has($0) }) ? .rephrase : nil
     }

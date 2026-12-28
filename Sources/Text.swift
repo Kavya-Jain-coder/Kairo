@@ -187,8 +187,9 @@ enum Speech {
 
     // "Kairo" counts only when it opens a sentence, so talking *about* Kairo does not wake it.
     // Speech recognition can split Kai-ro or transcribe it in Devanagari.
-    private static let names = #"(?:kai[\s-]?ro|kyro|काइरो|काईरो|कैरो)(?:['’]s)?\b[\s,.!?:;।-]*"#
-    private static let call = try! NSRegularExpression(pattern: "(?:^|[.!?…।]\\s+)\\s*(?:(?:hey|he|hay|ey|ay|eh|hi|hello|r|re|ar|oh|yes|yeah|no|nahin?|thanks|thank you|ok|okay|yo|so|and|um|uh|please|good\\s+(?:morning|afternoon|evening|night)|are|arre|arey|oye|sun|suno|achh?a|accha|haan|bhai|aur|toh?|namaste|नमस्ते)[\\s,]+)*" + names, options: [.caseInsensitive])
+    static let wakeName = #"(?:kai[\s-]?ro|kyro|काइरो|काईरो|कैरो)"#
+    private static let names = wakeName + #"(?:['’]s)?\b[\s,.!?:;।-]*"#
+    private static let call = try! NSRegularExpression(pattern: "(?:^|[.!?…।]\\s+)\\s*(?:(?:hey|he|hay|ey|ay|eh|hi|hello|r|re|ar|oh|yes|yeah|no|nahin?|thanks|thank you|ok|okay|yo|so|and|um|uh|please|good\\s+(?:morning|afternoon|evening|night)|are|arre|arey|oye|sun|suno|सुनो|achh?a|accha|haan|bhai|aur|toh?|namaste|नमस्ते)[\\s,]+)*" + names, options: [.caseInsensitive])
     private static let anywhere = try! NSRegularExpression(pattern: "\\b" + names, options: [.caseInsensitive])
 
     /// Everything said after the wake word, or nil if it was not called. `first`: only if the call opens the whole text.
@@ -322,28 +323,6 @@ enum Speech {
         return d[b.count]
     }
 
-    enum Consent { case yes, no, always }
-    private static func words(_ s: String) -> [String] { s.lowercased().replacingOccurrences(of: "['’]", with: "", options: .regularExpression).split { !$0.isLetter && !$0.isNumber }.map(String.init) }
-    /// Never derive permission words from model output, contact names or a draft.
-    /// Speech may grant one use only. Other scopes require an explicit button.
-    static func consent(_ s: String, to _: String = "") -> Consent? {
-        let answer = s.lowercased().trimmed.swap("[.!।]$", "").swap("[,，]?\\s+", " ")
-        // Accept a complete refusal with the message noun in either script.
-        // Keep approval on the exact allowlist below.
-        if answer.has(#"^(?:message|msg|मैसेज|मेसेज|संदेश) (?:mat|मत) (?:bhejo|bhejna|भेजो|भेजना)$"#) {
-            return .no
-        }
-        switch answer {
-        case "yes", "yes please", "yes send it", "yes send", "allow once", "confirm",
-             "haan", "han", "haan ji", "haan bhej do", "haan bhejdo", "haan kar do",
-             "हाँ", "हां", "हाँ भेज दो", "हां भेज दो": return .yes
-        case "no", "no thanks", "nope", "deny", "cancel", "not now", "don't", "don't send it",
-             "nahi", "nahin", "nhi", "na", "abhi nahi", "mat bhejo", "मत भेजो", "नहीं", "नही", "ना", "अभी नहीं": return .no
-        default: return nil
-        }
-    }
-    /// Is this only the end of Kairo's own question, picked up by the microphone?
-    static func echoes(_ s: String, _ question: String) -> Bool { let a = words(s), b = words(question); return !a.isEmpty && a.count < b.count && Array(b.suffix(a.count)) == a }
 }
 
 /// Hindi reaches the voice in Devanagari, because that is what it pronounces properly, and reaches the screen

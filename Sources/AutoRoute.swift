@@ -3,14 +3,14 @@ import Foundation
 /// Decide before any model sees the request. The instant command parser still
 /// gets first refusal on single commands, unless the person picked a model.
 struct AutoRoute {
-    enum Destination: Equatable { case local, groq, blocked, search(SearchIntent), dictation(DictationIntent), clarify }
+    enum Destination: Equatable { case local, groq, blocked, routine(Routine.Request), search(SearchIntent), dictation(DictationIntent), clarify }
     var isSearch: Bool {
         if case .search = destination { return true }
         return false
     }
     var handledOnDevice: Bool {
         switch destination {
-        case .search, .dictation: return true
+        case .search, .dictation, .routine: return true
         default: return false
         }
     }
@@ -28,6 +28,15 @@ struct AutoRoute {
     let tryInstant: Bool
     let explicit: Bool
 
+    // A click identifies an existing, user-authored routine. Its display
+    // name is never reinterpreted as a search, dictation or model prompt.
+    init(routine: Routine) {
+        destination = .routine(.run(Routine.normalize(routine.name)))
+        text = ""
+        tryInstant = false
+        explicit = false
+    }
+
     init(_ input: String, attached: Bool, deep: Bool, continuingTask: Bool = false) {
         let spoken = Speech.afterWake(input, first: true) ?? input
         let local = #"^(?:local\s*[,:]|ask locally\b)[\s,:]*"#
@@ -38,6 +47,12 @@ struct AutoRoute {
         let request = explicit ? spoken.swap(spoken.has(local) ? local : cloud, "", [.caseInsensitive]).trimmed : input
         if let literal = DictationIntent.parse(request) {
             destination = .dictation(attached ? .attachment : explicit ? .clarify : literal)
+            text = ""
+            tryInstant = false
+            return
+        }
+        if let routine = Routine.request(request) {
+            destination = .routine(explicit ? .blocked : routine)
             text = ""
             tryInstant = false
             return

@@ -19,21 +19,58 @@ struct Routine: Codable, Equatable {
         s.lowercased().swap("[^\\p{L}\\p{M}\\p{N}]+", " ").trimmed
     }
 
-    static func invocation(_ text: String) -> String? {
-        guard DictationIntent.parse(text) == nil, !Speech.blocksActions(text) else { return nil }
-        let s = normalize(Speech.afterWake(text, first: true) ?? text)
-        for start in ["run routine ", "start routine ", "routine chalao ", "रूटीन चलाओ "] where s.hasPrefix(start) {
-            return String(s.dropFirst(start.count))
+    enum Request: Equatable {
+        case run(String), review(String), blocked
+
+        var key: String? {
+            switch self {
+            case .run(let key), .review(let key): return key
+            case .blocked: return nil
+            }
         }
-        for end in [" routine chalao", " रूटीन चलाओ"] where s.hasSuffix(end) {
-            return String(s.dropLast(end.count))
+    }
+
+    // Only explicit routine syntax can set the bounds of a name. Never
+    // strip an outer refusal, question or correction to find a saved label.
+    static func request(_ text: String) -> Request? {
+        guard text.has(#"\b(?:routine|रूटीन)\b"#), DictationIntent.parse(text) == nil else { return nil }
+        let s = (Speech.afterWake(text, first: true) ?? text).lowercased().trimmed
+            .swap(#"[.!।]$"#, "").swap(#"\s+"#, " ")
+        let prefixes = ["run routine ", "start routine ", "routine chalao ", "रूटीन चलाओ "]
+        let suffixes = [" routine chalao", " रूटीन चलाओ"]
+        let label: String
+        if let prefix = prefixes.first(where: { s.hasPrefix($0) }) {
+            label = String(s.dropFirst(prefix.count))
+        } else if let suffix = suffixes.first(where: { s.hasSuffix($0) }) {
+            label = String(s.dropLast(suffix.count))
+        } else {
+            return s.has(#"\b(?:run routine|start routine|routine chalao|रूटीन चलाओ)\b"#) && Speech.blocksActions(text) ? .blocked : nil
         }
-        return nil
+        guard text.utf8.count <= 512, !text.has(#"[\p{Cc}\p{Cf}?？]"#),
+              !Speech.refusalBeforeWake(text), validName(label) else { return .blocked }
+        let key = normalize(label)
+        if Speech.blocksActions(text) {
+            // The conventional Focus name includes a negation. Even an exact
+            // match requires review of the saved steps before they can run.
+            guard ["do not disturb", "disturb mat karo", "डिस्टर्ब मत करो", "परेशान मत करो"].contains(key) else { return .blocked }
+            return .review(key)
+        }
+        return .run(key)
+    }
+
+    static func invocation(_ text: String) -> String? { request(text)?.key }
+
+    private static func validName(_ name: String) -> Bool {
+        (1...40).contains(name.count) && name.has(#"^[\p{L}\p{N}][\p{L}\p{M}\p{N} '-]*$"#) && !Speech.isNamed(name)
+    }
+
+    static func unique(_ key: String, in saved: [Routine]) -> Routine? {
+        let matches = saved.filter { normalize($0.name) == key }
+        return matches.count == 1 ? matches.first : nil
     }
 
     func plan() throws -> [Step] {
-        guard (1...40).contains(name.count), name.has("^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N} '-]*$"),
-              !Speech.isNamed(name) else { throw Issue("Use a short name without the wake word, like Study time.") }
+        guard Self.validName(name) else { throw Issue("Use a short name without the wake word, like Study time.") }
         guard (1...8).contains(lines.count) else { throw Issue("Add one to eight steps, one per line.") }
         return try lines.enumerated().map { i, raw -> Step in
             let s = raw.trimmed.lowercased()
