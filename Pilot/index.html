@@ -32,9 +32,10 @@
     <progress id="collected" aria-label="Reports received" max="20" value="0"></progress>
     <article>
       <h1>Group results</h1>
-      <p>Choose the JSON reports participants agreed to share. Each participant code counts once. Reloading clears this view.</p>
+      <p>Choose the JSON reports participants agreed to share. Each participant code counts once. Reloading clears this view. Save summary exports counts without participant codes.</p>
       <div class="actions">
         <label class="file">Import reports<input type="file" id="files" accept=".json,application/json" multiple></label>
+        <button id="export" disabled>Save summary ↓</button>
         <button id="print" disabled>Print or save PDF</button>
         <button id="clear" disabled>Clear results</button>
       </div>
@@ -42,7 +43,7 @@
       <div id="summary"></div>
     </article>
   </section>
-  <footer><span>KAIRO &nbsp; / &nbsp; PILOT 01</span><span>Local form · No automatic upload</span></footer>
+  <footer><span>KAIRO &nbsp; / &nbsp; PHASE 09</span><span>Local form · No automatic upload</span></footer>
 </main>
 <script src="pilot.js"></script>
 </body>

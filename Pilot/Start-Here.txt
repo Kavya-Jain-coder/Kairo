@@ -1,0 +1,32 @@
+KAIRO    /    FIRST-USE STUDY                                      09
+
+Allow about 10–15 minutes with your host. You can use a prepared Mac.
+This folder contains an offline questionnaire. It cannot install or
+control Kairo. You do not need to send a message, give anyone an API
+key, share a screen, or grant Accessibility or Screen Recording.
+
+Before starting
+  Ask who will see your answers, how to withdraw and when the files
+  will be deleted. Participation, voice and file sharing are optional.
+  You may skip tasks or stop at any time. Use only a clean test profile.
+  Ask the host to verify the app version and disable wake listening.
+  Kairo can hear you when listening and can keep local history.
+  Keep personal information and other people's voices out of the test.
+
+During the session
+  Open Kairo-Pilot.html in Safari or Chrome. Choose Try Kairo and the
+  code your host gave you privately. Pick Skip all voice tasks if you
+  want to type only. Try each task once, with at most one retry.
+  Choose Skipped for a task you did not attempt. No real messages,
+  contacts or private files are needed. Never approve a proposed action.
+
+If anything unexpected happens
+  Press Control + Option + Period (.), quit Kairo and tell your host.
+  An action already started may still finish. Select Unexpected action
+  for the current task and stop testing. The form cannot stop the app.
+
+Afterwards
+  Check View exact report contents before choosing Save report.
+  You decide whether to share that JSON privately with your host.
+  Keep your study code for withdrawal. Do not post your file in a group.
+  Close the form and quit the app before handing the Mac back.

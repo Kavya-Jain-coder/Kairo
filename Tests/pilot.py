@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -17,17 +18,21 @@ def choose(page, name, value):
     page.locator(f'input[name="{name}"][value="{value}"]').check()
 
 
-def begin(page, code, setup):
+def begin(page, code, setup, room="quiet"):
     expect(page.get_by_role("button", name="Begin session →")).to_be_disabled()
     page.get_by_role("combobox").select_option(code)
     page.get_by_role("checkbox").check()
     click(page, "Begin session →")
     choose(page, "setup", setup)
+    if setup != "blocked":
+        expect(page.get_by_role("button", name="Continue →")).to_be_disabled()
+        choose(page, "room", room)
     click(page, "Continue →")
 
 
 def save(page, folder, expected):
     choose(page, "friction", "voice")
+    choose(page, "prompts", "clear")
     choose(page, "again", "maybe")
     with page.expect_download() as download:
         click(page, "Save report ↓")
@@ -36,7 +41,8 @@ def save(page, folder, expected):
     path = folder / file.suggested_filename
     file.save_as(path)
     record = json.loads(path.read_text())
-    assert record["code"] == expected and len(record) == 14
+    assert record["code"] == expected and len(record) == 20
+    assert record["schema"] == "kairo-pilot-2" and record["build"] == "25bdeaf"
     assert json.loads(page.locator("pre").text_content()) == record
     return record
 
@@ -44,6 +50,18 @@ def save(page, folder, expected):
 def local_file(value):
     return {"name": "sample.json", "mimeType": "application/json",
             "buffer": json.dumps(value).encode()}
+
+
+def summary(page, folder):
+    with page.expect_download() as download:
+        click(page, "Save summary ↓")
+    file = download.value
+    assert file.suggested_filename == "Kairo-Phase9-summary.md"
+    path = folder / file.suggested_filename
+    file.save_as(path)
+    text = path.read_text()
+    assert all(f"P{i:02}" not in text for i in range(1, 21))
+    return text
 
 
 def run(browser, folder, width):
@@ -57,13 +75,16 @@ def run(browser, folder, width):
     page.goto(page_file.as_uri())
     assert page.evaluate("document.styleSheets.length") == 1
     begin(page, "P01", "ready")
-    answers = dict(typed="first", english="retry", hindi="skip", mix="miss", wake="first",
-                   follow="first", stop="first", negative="first")
+    answers = dict(typed="first", own="first", english="retry", hindi="skip", mix="miss", wake="first",
+                   follow="first", stop="first", hinglishStop="retry", negative="first")
     for field, outcome in answers.items():
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         name = "Review →" if field == "negative" else "Next →"
         expect(page.get_by_role("button", name=name)).to_be_disabled()
         choose(page, field, outcome)
+        if field == "own":
+            expect(page.get_by_role("button", name=name)).to_be_disabled()
+            choose(page, "language", "mix")
         click(page, name)
     good = save(page, folder, "P01")
     assert answers.items() <= good.items()
@@ -72,8 +93,17 @@ def run(browser, folder, width):
     blocked = save(page, folder, "P02")
     assert all(blocked[key] == "skip" for key in answers)
     click(page, "Reset")
-    begin(page, "P03", "solo")
+    begin(page, "P04", "ready", "off")
     choose(page, "typed", "first")
+    click(page, "Review →")
+    typed = save(page, folder, "P04")
+    assert typed["language"] == "none" and typed["room"] == "off"
+    assert all(typed[key] == "skip" for key in answers if key != "typed")
+    click(page, "Reset")
+    begin(page, "P03", "solo", "ambient")
+    choose(page, "typed", "first")
+    click(page, "Next →")
+    choose(page, "own", "skip")
     click(page, "Next →")
     click(page, "Unexpected action")
     expect(page.get_by_role("heading", name="Pause testing")).to_be_visible()
@@ -85,10 +115,12 @@ def run(browser, folder, width):
         alert, good, blocked, good, None, dict(good, code="P04", email="invalid"),
         dict(good, code="P05", typed="wrong"), dict(good, code="P06", schema="old"),
         dict(alert, code="P07", stop="first"), dict(good, code="P08", setup="blocked"),
+        dict(good, code="P09", room="off"), dict(good, code="P10", language="none"),
+        dict(good, code="P11", build="ae0c947"), dict(good, code="P12", room="unknown"),
         "x" * 4200,
     )] + [{"name": "broken.json", "mimeType": "application/json", "buffer": b"{"}])
     expect(page.locator("#total")).to_have_text("3 of 20 sessions")
-    expect(page.locator("#notice")).to_contain_text("Invalid files 8")
+    expect(page.locator("#notice")).to_contain_text("Invalid files 12")
     expect(page.locator("#notice")).to_contain_text("Duplicate codes ignored")
     expect(page.locator("#summary")).to_contain_text("Pause the pilot")
     included = page.locator("#summary small").filter(has_text="Included codes")
@@ -96,6 +128,11 @@ def run(browser, folder, width):
     row = page.get_by_role("row", name="Listen for an English answer")
     assert row.locator("td").all_text_contents() == ["0 / 2", "1", "1", "1"]
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    output = summary(page, folder)
+    assert "Pause testing" in output and "3 / 20 reports · 1 unexpected action(s)" in output
+    assert "| Listen for an English answer | 0 / 2 | 1 | 1 | 1 | 1 |" in output
+    assert "| Background noise | 0 / 1 | 0 | 1 |" in output
+    assert "| Hinglish | 1 / 1 | 0 | 0 |" in output
     click(page, "Clear results")
     expect(page.locator("#total")).to_have_text("0 of 20 sessions")
     codes = [f"P{i:02}" for i in range(1, 21)]
@@ -103,9 +140,24 @@ def run(browser, folder, width):
     expect(page.locator("#total")).to_have_text("20 of 20 sessions")
     expect(included).to_have_text("Included codes · " + ", ".join(codes))
     expect(page.locator("#summary")).to_contain_text("20 / 20")
+    output = summary(page, folder)
+    assert "Clear and reasonable · 20" in output
+    assert "| Quiet room | 100 / 160 | 40 | 20 |" in output
+    assert "| Hinglish | 20 / 20 | 0 | 0 |" in output
+    assert "All 20 reports received" in page.locator("#summary").text_content()
     picker.set_input_files([local_file(alert)])
     expect(page.locator("#notice")).to_contain_text("Pause testing")
     expect(page.locator("#total")).to_have_text("20 of 20 sessions")
+    picker.set_input_files([local_file(good)])
+    expect(page.locator("#notice")).to_contain_text("Pause testing")
+    expect(page.locator("#summary")).to_contain_text("Conflicting codes · P03")
+    expect(page.locator("#export")).to_be_disabled()
+    expect(page.locator("#print")).to_be_disabled()
+    click(page, "Clear results")
+    picker.set_input_files([local_file(typed)])
+    expect(page.locator("#export")).to_be_enabled()
+    expect(page.locator("#summary")).to_contain_text("Start with P01 and P02")
+    assert "by room" not in summary(page, folder)
     click(page, "Try Kairo")
     expect(page.get_by_role("heading", name="Pause testing")).to_be_visible()
     page.reload()
@@ -116,6 +168,10 @@ def run(browser, folder, width):
     page.close()
     print(f"Passed offline session, export, incident, privacy and 20-report checks at {width}px")
 
+
+with ZipFile(page_file.with_name("Kairo-Volunteer.zip")) as kit:
+    assert set(kit.namelist()) == {"Kairo-Volunteer/Start-Here.txt", "Kairo-Volunteer/Kairo-Pilot.html"}
+    assert kit.read("Kairo-Volunteer/Kairo-Pilot.html") == page_file.read_bytes()
 
 with TemporaryDirectory() as temporary, sync_playwright() as playwright:
     chromium = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))

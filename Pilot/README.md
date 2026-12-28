@@ -1,33 +1,40 @@
-# Kairo first-use study
+# Phase 9 · Kairo first-use study
 
-Use **Kairo-Pilot.html** in a browser on a Mac. The file includes the participant form and a local results view. It works offline. It cannot run Kairo, stop Kairo, listen to the microphone or collect results from another computer. It does not install the app.
+**Goal** — Find out where new users get stuck on a Mac. Start with two first-time volunteers, then work toward 20 if it is safe to continue. Allow 10–15 minutes per person plus time to reset the test profile. Reserve extra time for installation sessions.
 
-## Host checklist
+## Prepare once
 
-1. Invite up to 20 volunteers who have never used Kairo. Start with two people, review any difficulties, then continue if safe. Assign **P01** through **P20** privately, once each. Use one Kairo revision for a group and note it separately. This first study targets the app at commit `ae0c947`.
-2. Use a separate, non-admin test account on an Apple silicon Mac running macOS 26 or later. Close personal windows, clear sensitive clipboard contents and leave cloud providers and Claude Code signed out. Do not share accounts, API keys or your personal settings. Start each person with a clean test profile. A preinstalled Mac is fine for interaction tests. Select **Mac was already set up** so it does not count as an independent installation.
-3. To study setup, use the [project installation instructions](https://github.com/Kavya-Jain-coder/Kairo#install-kairo) on a compatible Mac with the owner's permission. Never share a preview DMG or bypass Gatekeeper. Until a verified release is available, prefer a supervised source build on a prepared test Mac. Keep setup methods separate when comparing groups.
-4. Explain the purpose, voluntary participation, recipients and deletion date. Ask for consent before starting. No need for screen recording, Accessibility, personal files or a cloud account. Microphone access is optional. Kairo may keep local history and process spoken input separately from the form. Allow macOS speech assets to finish downloading if needed. Keep other people's conversations out of earshot.
-5. Open the HTML in Safari or Chrome. Choose **Try Kairo**, enter the assigned code and let the volunteer work through the prompts. Do not coach the first attempt. Allow one retry per task. Record a skip for an unattempted task. Record a miss if a task was attempted and did not work. Audio tasks require an audible answer. Respect the participant's decision to skip or stop.
-6. If Kairo takes an unintended action, press **Control + Option + Period** in Kairo, quit the app, select **Unexpected action** in the form and pause the pilot. The form only records the incident. A completed action cannot be undone by the form. Check the outcome before resuming. For any incident outside a task, stop and review it separately.
-7. At the end, review the exact report together. **Save report** downloads a small `Kairo-P01.json` file. The participant decides whether to share it privately. Keep it outside Git. Avoid group chats, identifying details and audio recordings. Close the page, quit Kairo and restore permissions between sessions. Remove downloads and local test data from the test account with the owner's consent.
+1. Use a prepared Apple silicon Mac with macOS 26 or later. A volunteer can use your test Mac. For this study use the Kairo app built from [25bdeaf](https://github.com/Kavya-Jain-coder/Kairo/commit/25bdeaf594aa31d0a1d982493382cb34724287e7). The Phase 9 update leaves the app source and installed binary unchanged. Verify the build from your install log or make a fresh build from the corresponding source. The form records a fixed target and cannot verify an installed app.
+2. Use a clean, non-admin test profile. Sign out of AI services and Claude Code, close personal windows, clear the clipboard and keep other people’s voices out of earshot. Decline Accessibility, Screen Recording, contacts and automation access. Allow time for speech assets to download if needed. Turn off wake listening (on by default) and follow-ups before each session. Keep the microphone off unless the volunteer opts in. The form is offline. Kairo processes input separately and can retain local history.
+3. Use the included **Kairo-Pilot.html** or build it with the commands below. The volunteer ZIP contains the same form and **Start-Here.txt**. It cannot install, listen to or control Kairo. Keep the host results window on a separate profile or computer, away from participants.
+4. Adapt **Invite.txt** for your class. Explain who can see the answers, the withdrawal contact and deadline, and a specific deletion date before asking for consent. Assign **P01** and **P02** privately. Do not collect names in the reports. Keep any contact list separate and never publish raw files.
 
-## Read the results
+## Run a session
 
-In a separate host window open **Group results → Import reports**. Select the JSON files together or in batches. Only use files from this study and one build. Codes are pseudonyms, not proof of identity. Keep any code mapping separately. Imports reject unexpected fields, invalid answers, incompatible schemas, malformed JSON and files over 4 KiB. The first valid report per code counts. Review collisions for incidents, clear the results and reimport the intended set if needed.
+- Open **Try Kairo** in Safari or Chrome. Let the volunteer read the consent text and choose their code. They can skip tasks, decline voice, withdraw or close the page without saving. Choose **Mac was already set up** on a prepared machine. For a separate installation study, follow the [project instructions](https://github.com/Kavya-Jain-coder/Kairo#install-kairo) with the owner’s permission and verify the same app revision. Never distribute a preview DMG or bypass Gatekeeper.
+- Choose the actual voice environment. Use only non-speech background noise if present. Do not record anyone. The ten tasks cover typing, an unscripted date question, English, Hindi, Hinglish, wake, follow-up, two ways to stop and a negative instruction. Let participants choose their own words for the date. Do not suggest a phrase or correct the first attempt.
+- Allow one retry. Score **first** for immediate success, **retry** for success on the second try, **miss** for an unsuccessful attempt and **skip** for no attempt. For a spoken-answer task a text-only reply is a miss. A silent negative test is inconclusive and counts as a miss. Never approve an action or send a real message.
+- **Unexpected action** — Press **Control + Option + Period**, quit Kairo and pause all sessions. An action already handed to macOS may finish. Flag the task in the form. The form records a miss and skips the remaining tasks. Investigate even if no report is shared. Stop for any incident outside a task too. Keep different app revisions in separate studies.
+- Review the exact JSON together. The participant decides whether to save and privately share it. It contains the code, study version, target build and fixed choices. Close the form, quit the app and reset the test profile between people. With permission, remove temporary downloads and app history from the test account. Store consented files outside the repository.
 
-- **First try** is the number who succeeded immediately divided by people who attempted the task. A dash means nobody attempted it. People who could not complete setup remain in the session count. Missing tasks count as skips.
-- **Retry** means a later success. **Miss** includes a failed attempt or flagged incident. Inspect setup problems, language differences, stop failures and any unexpected actions before planning changes.
-- These are self-reported task outcomes. The voice prompts also depend on audio output. Twenty volunteers and one phrase per language cannot establish general speech accuracy, false wake rate or production safety.
-- **Print or save PDF** creates a local summary using the browser print dialog. Review codes and any browser-added headers before sharing. Reloading or clearing removes the in-memory dashboard. Delete response files and exported summaries on the agreed date.
+## Decide whether to continue
 
-## Rebuild the portable file
+Review P01 and P02 for setup blocks, confusing prompts and stop failures. Pause on unexpected actions, privacy concerns or difficulty ending listening. If safe and clear, continue with P03–P20. A withdrawn volunteer does not need to provide a report to continue the study. If the instructions or app change, begin a separate group and keep earlier outcomes separate.
 
-From the repository root with Python 3, run
+## Review results privately
+
+Open **Group results → Import reports**. Select one or more JSON files. Reopen and reimport the approved set after a reload. Codes are pseudonyms. A report count includes blocked sessions and cannot establish how many people completed every task. Imports reject malformed or oversized files (over 4 KiB), unexpected fields, inconsistent answers, old study versions and different target builds.
+
+- One code contributes once. Identical repeats are ignored. Conflicting copies make counts provisional and disable summary and print buttons. Check both copies for incidents, resolve which report was intended, clear results and reimport the agreed set. Clearing the view leaves files on disk.
+- First-try ratios exclude skips. A dash means zero attempts. Each row counts one outcome per person per task. Room totals pool voice tasks, so one person may contribute up to nine outcomes. Language groups cover only the unscripted date task. Permission feedback is subjective. Separate preinstalled and independent setup by importing those groups separately.
+- **Save summary** downloads a Markdown report without codes. Review small groups for identification risk before sharing. **Print or save PDF** omits the code grid. Check browser headers and file paths. For withdrawals, remove the matching report, reimport the remaining files and replace prior summaries. Delete raw files, code mappings and summaries on the agreed date.
+- These self-reports describe a small first-use sample. They cannot establish speech recognition accuracy, general safety or population-wide success rates. Share counts, skipped tasks, limitations and what you will change. Never count synthetic test fixtures as real participants.
+
+## Build from the repository root
 
 ```bash
 python3 Pilot/pack.py
 open build/pilot/Kairo-Pilot.html
 ```
 
-The packer embeds the local stylesheet and script and restricts the page to those exact contents. Share only the generated HTML or a ZIP containing it. No web server or tracking service is needed. For automated checks, use the [Playwright setup](../docs/guide.md) and run `python3 Tests/pilot.py` after packaging. The test uses synthetic sessions and temporary downloads.
+The packer also creates `build/pilot/Kairo-Volunteer.zip`. The page restricts scripts and styles to the embedded contents. No web server is needed. With [Playwright installed](https://github.com/Kavya-Jain-coder/Kairo/blob/main/docs/guide.md), run `python3 Tests/pilot.py` to exercise the form with temporary synthetic data.

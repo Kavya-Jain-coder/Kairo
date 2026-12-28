@@ -169,7 +169,7 @@ When reporting a problem, include your chip, macOS version, the step that failed
 
 ## First-use study
 
-[Run a supervised Kairo pilot](Pilot/README.md) with up to 20 volunteers. The offline form guides each person through eight tasks and lets them review their answers before saving a report. The host can import the reports locally to compare first attempts, retries, skips and unexpected actions. Participation is optional. No test data is sent automatically.
+[Run a supervised Kairo pilot](Pilot/README.md) with up to 20 volunteers. The offline form guides each person through ten tasks, including an unscripted date question and a Hinglish conversation ending and lets them review their answers before saving a report. The host can import the reports locally to compare first attempts, retries, skips, permission feedback and unexpected actions, then export a summary without participant codes. Participation is optional. No test data is sent automatically.
 
 ## Packaging Kairo
 

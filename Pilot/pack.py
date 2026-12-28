@@ -2,6 +2,7 @@
 import base64
 import hashlib
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 root = Path(__file__).resolve().parent
 
@@ -27,6 +28,11 @@ def build():
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
     print(out)
+    kit = out.with_name("Kairo-Volunteer.zip")
+    with ZipFile(kit, "w", compression=ZIP_DEFLATED) as archive:
+        for source in [out, root / "Start-Here.txt"]:
+            archive.write(source, "Kairo-Volunteer/" + source.name)
+    print(kit)
 
 
 if __name__ == "__main__":
