@@ -42,6 +42,8 @@ Kairo separates an instruction from the words you want to type. Try a non-sensit
 
 **Typing.** Put the cursor in an editable field such as a blank TextEdit document. Check that you have no text selected, since typing can replace a selection. Kairo requires macOS Accessibility permission and avoids password, terminal and search fields. Choose **Allow once** for this insertion. Kairo leaves Return to you. In a recognized chat composer, typing requires an empty draft and a verified recipient.
 
+If you say “Send a message to Asha”, “Asha ko message kar do” or “आशा को मैसेज भेज दो” without the message itself, Kairo asks you to repeat the complete request locally. Include the recipient and body together on the next try. Kairo does not carry over the recipient from the incomplete request. Other phrasings may still use your configured AI service.
+
 **Messaging.** Select the intended messaging app first. Use the exact name displayed in the chat. A service in a phrase such as “Message Sam on Slack saying I'm late” must match the selected app. For web chat, open the exact conversation and focus its empty message field first. Omit the service name when using a browser.
 
 1. If Kairo needs to find and open a chat, it first asks permission. Searching can share the name with that app. Opening a chat can mark messages as read.

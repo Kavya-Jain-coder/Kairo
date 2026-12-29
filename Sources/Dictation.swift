@@ -68,6 +68,12 @@ enum DictationIntent: Equatable, Sendable {
         let refusal = #"\b(?:don['’]?t|do not|never|not|no|mat|na|nahi+n?|nhi|ना|मत|नहीं)\b"#
         guard starts || named else {
             if request.has(#"^(?:please |kairo )?\#(refusal)|\b(?:message|msg|text|मैसेज|संदेश)[ ,]+\#(refusal)"#) { return .cancelled }
+            // A named message with no body is still private. Never guess its
+            // text or send the recipient to a model to fill in the blanks.
+            if request.has(#"^send\s+(?:(?:a\s+)?(?:message|text)\s+to\b|(?!(?:a|the)\s+(?:message|text)\b)\#(recipient)\s+(?:a\s+)?(?:message|text)\b)"#)
+                || request.has(#"^\#(recipient)\s+(?:ko|को)\s+(?:\#(channel)\s+(?:pe|par|पर)\s+)?(?:message|msg|text|मैसेज|संदेश)\s+(?:bhej\w*|kar\w*|भेज\w*|कर\w*)\b"#) {
+                return .clarify
+            }
             return nil
         }
         guard input.utf8.count <= 16_384, !input.has(#"[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]"#),

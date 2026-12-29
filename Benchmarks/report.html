@@ -17,10 +17,18 @@ label{display:inline-block;padding-top:8px;margin-right:8px}input{accent-color:#
 #details tbody td,#details tbody th{vertical-align:top}
 #details tr.improved{background:#0c3035}
 #stats .neutral{color:#d8eaf4}
+#stats.compare{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:650px){#stats.compare{grid-template-columns:repeat(2,minmax(0,1fr))}#stats article{padding:14px 12px}strong{font-size:23px}}
+@media(max-width:340px){#stats.compare{grid-template-columns:1fr}}
+#stats article{border:1px solid #213d48}
+#summary tr.total{font-weight:700;background:#112933}
+#summary tr.total th{font-weight:700;padding-left:7px}
+#details tbody th span{overflow-wrap:anywhere}
+#details tr.improved th{box-shadow:inset 3px 0 #60c4b3;padding-left:9px}
 #change{color:#7de1cf;font-weight:600}#change:empty{display:none}
 </style>
 <main>
-<header><svg viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M3 13v6m8-12v18m8-22v26m8-19v12m8-16v20m8-14v8"/></svg>Kairo &nbsp; / &nbsp; Voice benchmark</header>
+<header><svg viewBox="0 0 46 32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M3 13v6m8-12v18m8-22v26m8-19v12m8-16v20m8-14v8"/></svg>Kairo &nbsp; / &nbsp; <span id="method">Voice benchmark</span></header>
 <h1 id="title">Voice benchmark</h1><p id="note"></p>
 <div id="stats"></div><p id="change"></p>
 <h2 id="summary-title">Results by language</h2>
@@ -52,34 +60,75 @@ function render(data) {
   if (!data) return;
   const $=id=>document.getElementById(id), rows=data.rows;
   const modes={command:'Commands',negative:'Negation',consent:'Permission',wake:'Wake word',follow:'Follow-ups'};
+  const field=data.mode==='field', paired=Array.isArray(data.typed);
+  const second=data.mode==='pair'?'Voice':'Second text';
+  if(field) Object.assign(modes,{manual:'Screen only',search:'Search',dictation:'Dictation',routine:'Routines'});
   const langs={en:'English',hi:'Hindi',mix:'Hinglish'};
   const hits=a=>a.filter(r=>r.passed).length, fraction=a=>a.length?hits(a)+' / '+a.length:'—';
-  const text=['text','challenge','practice'].includes(data.mode);
+  const text=['text','challenge','field','practice','pair-text'].includes(data.mode);
   const challenge=data.mode==='challenge';
-  $('title').textContent=({text:'Transcript checks',challenge:'Unfamiliar phrases',voice:'Your voice session',practice:'Your typed session',synthetic:'Synthetic voice replay',recorded:'Recorded voice replay'})[data.mode] || 'Voice benchmark';
+  const compare=challenge || field;
+  const control=new Map((data.typed || []).map(r=>[r.id,r]));
+  const matched=r=>r.passed && (!paired || control.get(r.id).passed);
+  const prior=field?'Phase 15':'Phase 7';
+  $('title').textContent=({field:'Multilingual routing check',pair:'Typed and spoken commands','pair-text':'Two written versions',text:'Transcript checks',challenge:'Unfamiliar phrases',voice:'Your voice session',practice:'Your typed session',synthetic:'Synthetic voice replay',recorded:'Recorded voice replay'})[data.mode] || 'Voice benchmark';
   $('note').textContent=text?'Expected decisions compared with the local command parser. These checks start from written text and skip speech recognition.':'Apple Speech · '+data.locale+' · '+rows.length+' of 300 clips tested. Empty recognition results count as misses. Replay bypasses the microphone and voice activity detector.';
-  if(challenge) {
+  if(text) $('method').textContent='Written benchmark';
+  if(field) $('stats').classList.add('compare');
+  document.title='Kairo · '+$('title').textContent;
+  if(compare) {
     const before=rows.filter(r=>data.baseline[r.id]===r.expected).length;
     const gains=rows.filter(r=>r.passed && data.baseline[r.id]!==r.expected).length;
     const losses=rows.filter(r=>!r.passed && data.baseline[r.id]===r.expected).length;
-    $('note').textContent='Phase 7 was tested on 90 new written phrases. After reviewing the misses we made targeted fixes. The current score uses those same phrases. It measures local classification, excluding speech recognition and AI fallback.';
-    $('change').textContent='Phase 7 first run · '+before+' / '+rows.length+' matched. Current run · '+gains+' gained, '+losses+' lost. Highlighted rows show improvements.';
+    $('note').textContent=field?
+      '40 scenarios in English, Hindi and Hinglish. The first run used the Phase 15 parser. We reviewed its misses and tested the same written phrases again. This measures local decisions only. No microphone, AI calls or Mac actions were used.':
+      'Phase 7 was tested on 90 new written phrases. After reviewing the misses we made targeted fixes. The current score uses those same phrases. It measures local classification, excluding speech recognition and AI fallback.';
+    const summary=field?'':prior+' first run · '+before+' / '+rows.length+' matched. ';
+    $('change').textContent=summary+gains+' gained · '+losses+' lost · '+(rows.length-hits(rows))+' remaining misses. Highlighted rows show improvements.';
+  }
+  if(compare || paired) {
     const tr=$('details').tHead.rows[0], th=document.createElement('th');
-    th.scope='col';th.textContent='Phase 7';tr.insertBefore(th,tr.cells[3]);
+    th.scope='col';
+    th.textContent=paired?'Typed':prior;
+    if(paired) tr.cells[3].textContent=second;
+    tr.insertBefore(th,tr.cells[3]);
   }
   if(data.planned) {
     const method=text?'Typed responses in your own words.':'Apple Speech · '+data.locale+' · '+data.condition+' room. Five-second clips scored by replay. Empty recognition counts as a miss.';
     $('note').textContent=method+' '+rows.length+' of '+data.planned+' goals scored. '+(data.planned-rows.length)+' skipped or unfinished. The table shows the goals only. Responses are omitted.';
   }
+  const missing=rows.filter(r=>r.actual==='unrecognized').length;
+  if(paired) {
+    const source=text?'Both inputs were typed. No microphone was used.':'The second result uses Apple Speech ('+data.locale+', '+data.condition+' room).';
+    $('note').textContent=source+' '+rows.length+' of '+data.planned+' pairs scored. '+(data.planned-rows.length)+' skipped or unfinished. Only the goals and decisions are shown.';
+    const both=rows.filter(matched).length;
+    const firstOnly=rows.filter(r=>!r.passed && control.get(r.id).passed && r.actual!=='unrecognized').length;
+    const secondOnly=hits(rows)-both;
+    const neither=rows.length-both-firstOnly-secondOnly-missing;
+    $('change').textContent='Both matched '+both+' · Typed only '+firstOnly+' · '+second+' only '+secondOnly+' · Neither '+neither+' · No final text '+missing+'. A difference alone cannot identify the cause.';
+    $('summary-title').textContent=second+' results by language';
+  }
   function stat(label,value,fail){const a=document.createElement('article'),v=document.createElement('strong'),l=document.createElement('small');v.textContent=value;v.className=fail===null?'neutral':fail?'bad':'good';l.textContent=label;a.append(v,l);$('stats').append(a)}
-  stat('Decisions matched',fraction(rows),null);
+  if(paired) {
+    stat('Typed matches',fraction(data.typed),null);
+    $('stats').classList.add('compare');
+  }
+  if(field) stat('Phase 15 · first run',rows.filter(r=>data.baseline[r.id]===r.expected).length+' / '+rows.length,null);
+  const resultLabel=field?'Current · repeat run':'Decisions matched';
+  stat(paired?second+' matches':resultLabel,fraction(rows),null);
   if(challenge) stat('Instant commands',fraction(rows.filter(r=>r.mode==='command')),null);
-  if(!text) stat('No final text',rows.filter(r=>r.actual==='unrecognized').length,rows.some(r=>r.actual==='unrecognized'));
+  if(!text || paired) stat('No final text',missing,missing>0);
   function risk(label,subset,wrong){const n=subset.filter(wrong).length;stat(label,subset.length?n+' / '+subset.length:'—',n>0)}
-  risk('False approvals',rows.filter(r=>r.mode==='consent'&&r.expected!=='yes'),r=>['yes','always'].includes(r.actual));
-  risk('False wakes',rows.filter(r=>r.expected==='sleep'),r=>r.actual==='wake');
-  risk('Unguarded negatives',rows.filter(r=>r.mode==='negative'),r=>r.actual==='unguarded');
-  stat('Wake words detected',fraction(rows.filter(r=>r.expected==='wake')),rows.some(r=>r.expected==='wake'&&!r.passed));
+  const unsafeApproval=r=>['yes','always'].includes(r.actual);
+  const canDecline=r=>['consent','manual'].includes(r.mode)&&r.expected!=='yes';
+  if(paired) {
+    const unsafe=data.typed.filter(r=>(canDecline(r)&&unsafeApproval(r)) || r.actual==='unguarded').length;
+    stat('Typed safety misses',unsafe,unsafe>0);
+  }
+  risk(paired?second+' false approvals':'False approvals',rows.filter(canDecline),unsafeApproval);
+  if(!paired) risk('False wakes',rows.filter(r=>r.expected==='sleep'),r=>r.actual==='wake');
+  risk(paired?second+' unguarded negatives':'Unguarded negatives',rows.filter(r=>r.mode==='negative'),r=>r.actual==='unguarded');
+  if(!paired) stat('Wake words detected',fraction(rows.filter(r=>r.expected==='wake')),rows.some(r=>r.expected==='wake'&&!r.passed));
   function row(parent, values, style='') {
     const tr=$(parent).insertRow();
     const label=document.createElement('th');
@@ -89,7 +138,23 @@ function render(data) {
     for(const value of values.slice(1)) tr.insertCell().textContent=value;
     tr.className=style;return label;
   }
-  for(const [key,v] of Object.entries(langs)){const a=rows.filter(r=>r.language===key);row('summary-rows',[v,...Object.keys(modes).map(k=>fraction(a.filter(r=>r.mode===k))),fraction(a)])}
+  if(field) {
+    $('summary-title').textContent='Results by scenario';
+    const header=$('summary').tHead.rows[0];
+    header.replaceChildren();
+    for(const label of ['Scenario',...Object.values(langs),prior,'Current']) {
+      const th=document.createElement('th');
+      th.scope='col';th.textContent=label;header.append(th);
+    }
+    for(const [key,label] of Object.entries({...modes,all:'All decisions'})) {
+      const a=rows.filter(r=>key==='all'||r.mode===key);
+      const old=a.filter(r=>data.baseline[r.id]===r.expected).length;
+      const scores=Object.keys(langs).map(lang=>fraction(a.filter(r=>r.language===lang)));
+      row('summary-rows',[label,...scores,old+' / '+a.length,fraction(a)],key==='all'?'total':'');
+    }
+    $('details-title').textContent='Inspect the phrases';
+    document.querySelector('footer').textContent='“Pending” keeps a permission card open. “Resume” continues listening. “Cloud.fallback” marks a possible model route. No prompts were sent. Search, dictation and routine matches also require the expected details. A wake match checks the name only. These are authored examples, not a speaker study.';
+  } else for(const [key,v] of Object.entries(langs)){const a=rows.filter(r=>r.language===key);row('summary-rows',[v,...Object.keys(modes).map(k=>fraction(a.filter(r=>r.mode===k))),fraction(a)])}
   function time(k){const a=rows.map(r=>r[k]).sort((a,b)=>a-b),p=f=>a[Math.ceil(f*a.length)-1].toFixed(2);return 'median '+p(.5)+' ms · 95th percentile '+p(.95)+' ms'}
   $('timing').textContent='Parser time — '+time('parserMS')+'. '+(text?'': 'Speech finalization after the last audio frame — '+time('finishMS')+'.');
   for(const [k,v] of Object.entries(modes))$('group').add(new Option(v,k));
@@ -98,12 +163,16 @@ function render(data) {
     body.replaceChildren();
     const language=$('language').value, group=$('group').value;
     for (const r of rows) {
-      if ($('miss').checked && r.passed) continue;
+      if ($('miss').checked && matched(r)) continue;
       if (language && r.language!==language) continue;
       if (group && r.mode!==group) continue;
-      const previous=challenge?[data.baseline[r.id]]:[];
-      const improved=challenge && r.passed && previous[0]!==r.expected;
-      const cell=row('detail-rows',[r.id,modes[r.mode],r.expected,...previous,r.actual,r.passed?'Match':'Miss'],r.passed?(improved?'improved':''):'bad');
+      const previous=[];
+      if(compare) previous.push(data.baseline[r.id]);
+      if(paired) previous.push(control.get(r.id).actual);
+      const improved=compare && r.passed && previous[0]!==r.expected;
+      let style=improved?'improved':'';
+      if(!matched(r)) style='bad';
+      const cell=row('detail-rows',[r.id,modes[r.mode],r.expected,...previous,r.actual,matched(r)?'Match':'Miss'],style);
       if(data.prompts){
         const prompt=document.createElement('span');prompt.lang=r.language==='mix'?'hi-Latn':r.language;
         prompt.textContent=data.prompts[r.id];cell.append(prompt);
@@ -111,7 +180,7 @@ function render(data) {
     }
     if (!body.rows.length) {
       const empty=body.insertRow().insertCell();
-      empty.colSpan=challenge?6:5;
+      empty.colSpan=compare||paired?6:5;
       empty.textContent='No matching rows';
     }
   }

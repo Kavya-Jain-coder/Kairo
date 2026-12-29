@@ -210,6 +210,32 @@ for (sentence, expected) in literals {
         check(override.destination == .dictation(.clarify) && !override.tryInstant && !override.reviewedLiteral, "model override cannot activate literal")
     }
 }
+// Incomplete requests stay on-device even with a cloud override.
+for sentence in ["Mummy ko WhatsApp pe message bhejo", "Please send a text to Mira",
+                 "Send Dev a message", "Kairo, send a message to Dev on Telegram",
+                 "मीरा को व्हाट्सऐप पर संदेश भेजो", "Ravi ko msg karna", "Send a message to Dev saying"] {
+    for line in [sentence, "Ask Groq, " + sentence, Speech.spokenInput(sentence)] {
+        let request = plan(line, deep: true, follow: true)
+        check(request.destination == .dictation(.clarify), "incomplete message stays local \(line)")
+        check(request.text.isEmpty && !request.tryInstant && !request.reviewedLiteral, "no partial draft")
+        check(plan(line, files: true).destination == .dictation(.attachment), "no message attachment")
+        check(Speech.quick(line) == nil, "no instant action")
+    }
+}
+for line in ["How do I send a text to a group?", "Explain how to send a message to a friend", "Read my last message"] {
+    check(DictationIntent.parse(line) == nil, "preserve questions and reading requests")
+}
+for (input, direction) in [("Next song play karo","next"), ("Agla track play karna","next"),
+                           ("Pichhla gaana play kar do","previous"), ("पिछला गाना लगा दो","previous")] {
+    check(Speech.quick(input) == .music(direction), "local playback instead of media search")
+    check(Speech.quick("Don't " + input) == nil, "no playback after refusal")
+}
+for refusal in ["No, keep my message", "Nahi isko rehne do", "अभी संदेश मत भेजो", "Msg abhi mat bhejo"] {
+    check(PermissionReply.evaluate(refusal, manual: true) == .deny, "decline on-screen request")
+    check(PermissionReply.evaluate(refusal, manual: false) == .deny, "decline spoken request")
+    check(PermissionReply.evaluate(refusal + "?", manual: false) == .pending, "question is not a decision")
+    check(PermissionReply.evaluate("yes " + refusal, manual: false) == .pending, "conflict stays pending")
+}
 for sentence in ["Don't message Sam", "Please don't message Riya saying I will be late", "Don't type do not disturb",
                  "No, Kairo, message Sam saying I can't come today", "No, Kairo, type no way", "Kairo, no Kairo, type no way", "Riya ko message mat bhejo",
                  "रिया को मैसेज मत भेजो", "Message mat bhejo", "Never text Riya", "Don't open Safari"] {
@@ -324,7 +350,7 @@ for question in ["Tell me a joke", "Kya haal hai?", "Meri help karo", "Recursion
     check(plan(question).destination == .local, "ordinary chat \(question)")
 }
 for task in ["What's on my screen?", "What is on the screen?", "Click the blue button", "Kal ka mausam batao", "कल का मौसम बताओ",
-             "इस स्क्रीन को पढ़ो", "Mummy ko WhatsApp pe message bhejo", "Summarize this page",
+             "इस स्क्रीन को पढ़ो", "Summarize this page",
              "What are my meetings tomorrow?", "Read my clipboard",
              "Set a timer", "Debug this Swift code", "आज की समाचार बताओ"] {
     check(plan(task).destination == .groq, "cloud task \(task)")
@@ -681,7 +707,9 @@ for (index, command) in ["open Notes", "naya tab", "scroll down", "ab neeche scr
 for end in ["", "stop listening", "Kairo, stop", "bas", "thank you", "that's all"] {
     check(window.next(end, now: 155, answeringQuestion: true, explicit: false) == .stop, "end follow-ups on \(end)")
 }
-for farewell in ["Okay, Thik hai, baadmei baat karte h", "Baad mein baat Karte hain thik hai okay",
+for farewell in ["Chalo baadme baat karte h", "चलो बाद में बात करते हैं।", "Talk to you later, thanks",
+                 "Let’s talk later", "That’s all I needed", "Bas mujhe itna hi chahiye tha",
+                 "बस अब इतना ही चाहिए था", "Okay, Thik hai, baadmei baat karte h", "Baad mein baat Karte hain thik hai okay",
                  "Theek hai, baadme baat karte hai.", "Baad mei baat karte hain!", "बाद में बात करते हैं।",
                  "ओके, ठीक है, बाद में बात करते हैं", "Baadmein baat karte hain, okay.",
                  "baad mei baat karte h", "Kairo, baad mei baat karte h", "Kairo baad mein baat karte hain, theek hai.",
@@ -693,7 +721,10 @@ for farewell in ["Okay, Thik hai, baadmei baat karte h", "Baad mein baat Karte h
     check(window.next(input, now: 155, answeringQuestion: true, explicit: false) == .stop, "end after a question")
     check(Speech.consent(input) == nil, "farewell cannot authorize a send")
 }
-for phrase in ["Message Riya saying baad mein baat karte hain", "Type baadmei baat karte h",
+for phrase in ["Chalo baad mein baat karte hain?", "Let's talk later and open Notes",
+               "Type the words that's all I needed", "Message Riya saying chalo baad mein baat karte h",
+               "Explain what talk to you later means", "चलो बाद में बात करते हैं और क्रोम खोलो",
+               "Message Riya saying baad mein baat karte hain", "Type baadmei baat karte h",
                "Baad mein baat karte hain?", "Baad mein baat karte hain aur Notes kholo",
                "Okay thik hai", "कल बाद में बात करते हैं लिखो", "Baad mein", "baad mein baat",
                "Tell me what baad mein baat karte hain means", "Baad mein baat karte hain kya?",
@@ -867,13 +898,18 @@ check(Speech.quick("Could you open a fresh tab?") == .keys("newtab"), "fresh tab
 check(Speech.quick("Calculator ek baar khol dena") == .open("Calculator"), "exclude request modifier")
 check(Speech.quick("Next wala song baja do") == .music("next"), "avoid web search for next song")
 check(Speech.quick("Next wala song mat bajao") == nil, "refusal still takes precedence")
-for phrase in ["Tell me what time it is", "क्या समय हुआ है", "Abhi kitne baj rahe hain", "What is the time right now?"] {
+for phrase in ["Abhi ka waqt bata dena", "कृपया अभी का समय बता दीजिए", "समय बताना",
+               "Kairo abhi ka samay batao", "Tell me what time it is", "क्या समय हुआ है", "Abhi kitne baj rahe hain", "What is the time right now?"] {
     check(Speech.quick(phrase) == .tell("time"), "clock paraphrase " + phrase)
 }
-for phrase in ["Which day is it?", "Tell me what day it is", "Aaj ka day kya hai", "आज की तारीख़ बता दीजिए"] {
+for phrase in ["Which date is it?", "Tell me what date it is", "What’s today’s date?",
+               "Aaj kaunsi tareekh hai", "आज कौन सी तारीख़ है", "तारीख बता देना",
+               "Which day is it?", "Tell me what day it is", "Aaj ka day kya hai", "आज की तारीख़ बता दीजिए"] {
     check(Speech.quick(phrase) == .tell("date"), "date paraphrase " + phrase)
 }
-for phrase in ["Don't tell me what time it is", "Which day is it in Japan?", "Abhi kitne baj rahe hain in London"] {
+for phrase in ["Abhi ka time Paris mein batana", "Which date is it in Tokyo?", "What date is it tomorrow?",
+               "आज की तारीख मत बताना", "अभी का समय बताना और फ़ाइल भेजो", "Ka time batao",
+               "Don't tell me what time it is", "Which day is it in Japan?", "Abhi kitne baj rahe hain in London"] {
     check(Speech.quick(phrase) == nil, "no wrong local clock shortcut")
 }
 let ambiguousChat = ActionScope()

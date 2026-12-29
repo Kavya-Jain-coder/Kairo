@@ -94,6 +94,8 @@ Try **“Kairo, open Calculator”** followed by **“Usko close karo.”** Chec
 
 Kairo also recognizes common commands in Devanagari, including **“समय बताओ”**, **“क्रोम खोलो”** and **“नया टैब खोलो”**. Speech recognition depends on your Mac’s installed languages. The [voice and performance guide](Benchmarks/README.md) covers the original 300 regression examples, a [90-phrase challenge](Benchmarks/README.md#phase-8-challenge) and [voice tests in your own words](Benchmarks/README.md#your-own-words). The challenge matched 46/90 before tuning, 59/90 in Phase 8, 81/90 in Phase 13 and 90/90 in Phase 15. These are known written examples used during development. Microphone accuracy and task completion need separate testing.
 
+[Phase 16](Benchmarks/README.md#phase-16-routing-check) adds 120 written checks across nine types of decisions. The first run matched 91/120. After fixes the same examples matched 111/120, with nine misses still visible. To [compare typing with your own voice](Benchmarks/README.md#compare-typing-with-your-own-voice), quit Kairo and run `./Benchmarks/run.sh pair mix quiet` in the repository. The benchmark cannot perform Mac actions.
+
 ### Dictate a line
 
 Click in a new TextEdit document. Say **“Kairo, type the words do not disturb”** and check the app and the exact words on screen. Choose **Allow once** to insert the text. Kairo leaves Return to you.

@@ -50,10 +50,11 @@ extension Speech {
         }
         // Refusal forms vary by script, object and word order. No affirmative
         // is inferred from the remaining words of an unrecognized reply.
-        if answer.has(#"^(?:no )?(?:please )?leave (?:that|this|the|my) (?:draft|message) alone$"#)
+        if answer.has(#"^no (?:please )?keep (?:the|this|that|my) (?:draft|message)$"#)
+            || answer.has(#"^(?:no )?(?:please )?leave (?:that|this|the|my) (?:draft|message) alone$"#)
             || answer.has(#"^(?:no )?(?:please )?(?:don't|do not) send (?:it|this|that|(?:this|that|the) (?:message|draft))$"#)
-            || answer.has(#"^(?:nahi|nahin|nhi|नहीं|नही)(?: (?:abhi|अभी))? (?:rehne do|rahne do|रहने दो)$"#)
-            || answer.has(#"^(?:(?:nahi|nahin|nhi|नहीं|नही) )?(?:(?:message|msg|मैसेज|मेसेज|संदेश) )?(?:(?:mat|मत) (?:bhejo|bhejna|भेजो|भेजना)|(?:bhejo|bhejna|भेजो|भेजना) (?:mat|मत))$"#) {
+            || answer.has(#"^(?:nahi|nahin|nhi|नहीं|नही)(?: (?:abhi|अभी|yaar|यार|इसे|ise|isko))? (?:rehne do|rahne do|रहने दो)$"#)
+            || answer.has(#"^(?:(?:nahi|nahin|nhi|नहीं|नही) )?(?:(?:abhi|अभी) )?(?:(?:message|msg|मैसेज|मेसेज|संदेश) )?(?:(?:abhi|अभी) )?(?:(?:mat|मत) (?:bhejo|bhejna|भेजो|भेजना)|(?:bhejo|bhejna|भेजो|भेजना) (?:mat|मत))$"#) {
             return .no
         }
         return nil

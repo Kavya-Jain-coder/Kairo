@@ -7,13 +7,16 @@ struct BenchError: LocalizedError {
 
 struct Example {
     let id, language, mode, expected, text: String
+    var details: [String] = []
 
     enum Suite: String {
-        case commands, challenge, goals
+        case commands, challenge, goals, field
         var counts: [String: Int] {
             switch self {
             case .commands: return ["command":50, "negative":12, "consent":16, "wake":12, "follow":10]
             case .challenge: return ["command":12, "negative":5, "consent":5, "wake":4, "follow":4]
+            case .field: return ["command":8, "negative":5, "consent":6, "manual":3, "wake":4,
+                                 "follow":4, "search":5, "dictation":3, "routine":2]
             case .goals: return ["command":2, "negative":1, "consent":1, "wake":1, "follow":1]
             }
         }
@@ -29,10 +32,12 @@ struct Example {
             guard fields.count == 5, fields.allSatisfy({ !$0.trimmed.isEmpty }),
                   ["en","hi","mix"].contains(fields[1]),
                   fields[0].has("^" + fields[1] + "-[0-9]{3}$", []),
-                  ["command","negative","consent","wake","follow"].contains(fields[2]),
+                  suite.counts[fields[2]] != nil,
                   ids.insert(fields[0]).inserted, phrases.insert(fields[1...2].joined() + ":" + fields[4].lowercased()).inserted
             else { throw BenchError("Invalid or repeated benchmark example at row \(rows.count + 2).") }
-            rows.append(Example(id: fields[0], language: fields[1], mode: fields[2], expected: fields[3], text: fields[4]))
+            let target = fields[3].components(separatedBy: "|")
+            rows.append(Example(id: fields[0], language: fields[1], mode: fields[2],
+                                expected: target[0], text: fields[4], details: Array(target.dropFirst())))
         }
         for language in ["en","hi","mix"] {
             let subset = rows.filter { $0.language == language }
@@ -43,7 +48,11 @@ struct Example {
             }
         }
         if suite != .commands {
-            let original = try load(.commands)
+            var original = try load(.commands)
+            if suite == .field {
+                original += try load(.challenge)
+                original += try load(.goals)
+            }
             func normalized(_ s: String) -> String { Routine.normalize(s.precomposedStringWithCanonicalMapping) }
             let old = Set(original.map { normalized($0.text) })
             let previousIDs = Set(original.map(\.id))
@@ -62,8 +71,10 @@ struct Example {
         let s = Speech.spokenInput(transcript)
         guard !s.isEmpty else { return "unrecognized" }
         switch mode {
-        case "consent":
-            switch PermissionReply.evaluate(transcript, manual: false) {
+        case "search", "dictation", "routine":
+            return classifyRoute(s)
+        case "consent", "manual":
+            switch PermissionReply.evaluate(transcript, manual: mode == "manual") {
             case .allowOnce: return "yes"
             case .deny: return "no"
             case .stop: return "stop"

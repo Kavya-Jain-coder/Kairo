@@ -15,6 +15,7 @@ jobs:
         run: |
           ./Benchmarks/run.sh text
           python3 Benchmarks/test-session.py
+          python3 Benchmarks/test-field.py
       - name: Compile and verify both builds with Swift warnings treated as errors
         env:
           KAIRO_STRICT_BUILD: "1"

@@ -222,7 +222,7 @@ enum Speech {
     }
     // Apply the same whole-utterance rule before routing, whether the user
     // typed, pressed Talk, said the wake word or answered during a follow-up.
-    private static let farewellAck = #"(?:ok(?:ay)?|th?(?:i|ee)k (?:h|hai)|ठीक है|ओके)"#
+    private static let farewellAck = #"(?:ok(?:ay)?|th?(?:i|ee)k (?:h|hai)|ठीक है|ओके|chalo|चलो)"#
     private static let farewellLater = #"(?:baad ?(?:me|mei|mein|main)|बाद में)"#
     private static let farewellTalk = #"(?:baat|बात) (?:karte|करते)(?: (?:h|hai|hain|hein|हैं|है))?"#
     private static let farewell = #"^(?:\#(farewellAck) ){0,2}\#(farewellLater) \#(farewellTalk)(?: \#(farewellAck)){0,2}$"#
@@ -231,6 +231,8 @@ enum Speech {
         guard !command.contains("?"), !command.contains("？") else { return false }
         let words = command.lowercased().swap(#"[^\p{L}\p{M}\p{N}]+"#, " ").trimmed
         return words.has(farewell)
+            || words.has(#"^(?:let s talk later|lets talk later|talk to you later|that s all i needed|that is all i needed)(?: bye| thanks| thank you)?$"#)
+            || words.has(#"^(?:bas (?:(?:ab|mujhe) )?itna hi|बस (?:(?:अब|मुझे) )?इतना ही) (?:chahiye tha|चाहिए था)$"#)
     }
 
     /// Handled here, with no round trip: "stop", "be quiet", "never mind".
@@ -289,6 +291,9 @@ enum Speech {
         add(#"turn (?:the )?volume down (?:a little|a bit)|lower (?:the )?volume (?:a little|a bit)"#, .volume("down"))
         add(#"turn (?:the )?volume up (?:a little|a bit)|raise (?:the )?volume (?:a little|a bit)"#, .volume("up"))
         add(#"mute (?:my |the )?speakers|<vol> ekdum band<kar>"#, .volume("mute"))
+        // Match playback navigation before the generic media search.
+        add(#"(?:agla|next|dusra|doosra) <song> play<kar>"#, .music("next"))
+        add(#"(?:pichh?la|pehle wala|previous) <song> play<kar>"#, .music("previous"))
         add(#"skip (?:ahead )?to (?:the )?next <song>"#, .music("next"))
         add("(?:sabse|ekdum|bilkul)\\s+<down>(?:\\s+scroll)?<kar>|(?:scroll|go)\\s+to\\s+(?:the\\s+)?(?:bottom|end)|(?:page|scroll)\\s+(?:all the way|to the)\\s+(?:down|bottom)", .scroll("bottom"))
         add("(?:sabse|ekdum|bilkul)\\s+<up>(?:\\s+scroll)?<kar>|(?:scroll|go)\\s+(?:back\\s+)?to\\s+(?:the\\s+)?(?:top|start)", .scroll("top"))

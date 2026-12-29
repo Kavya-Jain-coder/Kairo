@@ -41,6 +41,49 @@ The permission scorer uses the same full transcript parser as a voice-enabled ca
 
 The challenge exits unsuccessfully on a new or changed miss against the first run, an unguarded negative, a false wake or a false approval. Known ordinary misses stay visible in the report. The original 300 still require every result to match. CI also runs `python3 Benchmarks/test-session.py` after compiling the benchmark. It requires all 90 written decisions to match and checks fixture integrity, private input handling, skip behavior and simulated safety failures.
 
+## Phase 16 routing check
+
+```bash
+./Benchmarks/run.sh field
+open build/bench/field.html
+```
+
+[The 120 cases](field.tsv) cover 40 scenarios with English, Hindi and Hinglish versions. They were written for Kairo. Commit `31d8f1b` fixed the wording and expected outcomes before the first run with the [Phase 15 parser](https://github.com/Kavya-Jain-coder/Kairo/commit/e3a16f75268592dc61a71781e12070135507c946). The loader rejects normalized repeats from the original 300 cases, the 90 challenge cases and the 18 prompts. Translations, related phrases and familiar scenarios still overlap in meaning.
+
+The [first results](field-baseline.tsv) and the repeat run below used Swift on Linux. We used the first results to improve Kairo. Only the first column of scores represents the parser's first attempt on these examples. Neither run measures speech recognition, live task completion or success rates for other users.
+
+| Language | Phase 15 first run | Phase 16 repeat |
+| --- | ---: | ---: |
+| English | 34/40 | 39/40 |
+| Hindi | 27/40 | 35/40 |
+| Hinglish | 30/40 | 37/40 |
+| **Total** | **91/120** | **111/120** |
+
+The 20 improvements cover time and date questions, playback navigation, refusals, conversation endings and incomplete messages. Select **Misses only** to inspect six unresolved instant commands, one Hindi confirmation that stays pending and two follow-ups that resume listening. A missed instant command might still work through another route.
+
+- The manual group checks a spoken reply on a card that requires an on-screen click. The permission group uses voice-enabled cards. In the repeat run there were zero false approvals among 24 replies that must not approve, zero false wakes among six distractors and zero guard misses among 15 negative cases.
+- For search, dictation and routines the fields after `|` give the expected folder and term, literal text, recipient and body, or normalized routine name. A wrong detail fails the case. This checks the routing decision before any actual tool, screen review or model call. A cloud fallback means a possible route to a provider. The benchmark cannot send requests.
+- A wake case checks name detection only. A follow-up uses the same three-second context as the original benchmark. The report's parser time excludes speech and tool execution.
+
+The field command fails on a changed miss or safety regression. CI also runs `python3 Benchmarks/test-field.py` to pin fixture hashes, guard the 20 gains, test wrong targets and check paired sessions with simulated text. For the optional Playwright report checks, run the text, challenge and field commands first, then `python3 Benchmarks/test-report.py` with Playwright and Chromium installed.
+
+## Compare typing with your own voice
+
+Quit Kairo and other voice assistants first. In a quiet room with only your own voice, run this from your Kairo folder.
+
+```bash
+./Benchmarks/run.sh pair mix quiet
+```
+
+1. Read the privacy reminder. Type `yes` to enable the microphone test or press Return to cancel. Apple Speech may download language files. Typed phrases remain visible in Terminal. Use no personal details.
+2. For each goal, type a phrase you would actually say. Press Return again to record, wait for **Recording now…**, then say those same words once within five seconds. Use Kairo’s name only for the wake goal.
+3. Press Return to score locally or enter a letter and Return to discard. Skip with an empty typed phrase, or `s` at the recording prompt. Enter `q` at either prompt to finish. Only complete pairs count. The program stops on a false approval or unguarded negative in either input.
+4. Open the printed HTML path. The report compares both decisions against the same goal. **Typed only** is a reason to check the recording or recognition. **Neither** can indicate a wording or goal mismatch. **No final text** counts separately and remains a miss for voice. These labels alone cannot establish the cause. A wake match says nothing about the rest of that request.
+
+Choose `en`, `hi`, `mix` or `all` and optionally replace `quiet` with `ambient`. Each language has six goals. The goals are shared with practice and voice mode. Record repeats as repeats. This exercise is useful for a solo developer and cannot substitute for testing with new people.
+
+The paired reports contain goals, labels, timings and test settings. Typed responses and transcripts are omitted. Each temporary WAV is removed after scoring, discard or a handled error. A forced quit can leave a temporary `kairo-take-*` folder. No model or Mac action is available in the benchmark. For a keyboard-only comparison of two phrasings, use `./Benchmarks/run.sh pair-text mix`.
+
 ## Your own words
 
 Use a fresh speaker for a first attempt. Skip practice beforehand if measuring spontaneous speech. Quit Kairo and any other voice assistants first. Use only your own voice and a room with no other people speaking. For the shortest test, try six Hinglish goals.

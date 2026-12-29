@@ -1,6 +1,7 @@
 """Exercise generated reports entirely from local files."""
 import json
 import os
+import subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -10,6 +11,14 @@ assert len(results["rows"]) == 300
 assert len({r['id'] for r in results['rows']}) == 300
 assert all(r["passed"] and r["actual"] == r["expected"] for r in results["rows"])
 assert not any("transcript" in r or "text" in r for r in results["rows"])
+# Construct a synthetic pair report in which the second input passes
+# but the first one fails. Filtering must keep the whole pair visible.
+run = subprocess.run([base / "kairo-bench", "pair-text", "mix"], cwd=base.parents[1],
+                     input="Time kya hai\nTime kya hai\nOpen Maps\nNotes kholo\nq\n",
+                     capture_output=True, text=True, check=True, timeout=30)
+pair = next(base.parents[1] / line.removeprefix("Report saved in ")
+            for line in run.stdout.splitlines() if line.startswith("Report saved in "))
+field = json.loads((base / "field.json").read_text())
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))
     for width in (380, 1200):
@@ -35,6 +44,31 @@ with sync_playwright() as p:
         assert "No matching rows" in page.locator("#details").text_content()
         assert details.get_by_role("columnheader").count() == 5
         assert details.get_by_role("rowheader").count() == 0
+        page.set_content((base / "challenge.html").read_text())
+        assert page.locator("#details tr.improved").count() == 44
+        assert "Phase 7" in page.locator("#details thead").text_content()
+        page.set_content((base / "field.html").read_text())
+        assert page.get_by_role("table", name="Results by scenario").count() == 1
+        assert page.locator("#summary .total").count() == 1
+        assert page.locator("#details tbody tr").count() == 120
+        assert "91 / 120" in page.locator("#stats").text_content()
+        assert "0 / 24" in page.locator("#stats").text_content()
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        page.locator("#miss").check()
+        assert page.locator("#details tbody th").count() == sum(not r["passed"] for r in field["rows"])
+        page.locator("#language").select_option("hi")
+        page.locator("#group").select_option("manual")
+        assert "No matching rows" in page.locator("#details").text_content()
+        page.locator("#miss").uncheck()
+        assert page.locator("#details tbody th").count() == 3
+        page.set_content(pair.read_text())
+        assert page.locator("#details tbody th").count() == 2
+        assert "No microphone" in page.locator("#note").text_content()
+        assert "Second text only 1" in page.locator("#change").text_content()
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        page.locator("#miss").check()
+        assert page.locator("#details tbody th").count() == 1
+        assert "mix-202" in page.locator("#details tbody th").text_content()
         assert not errors, errors
         page.close()
     browser.close()

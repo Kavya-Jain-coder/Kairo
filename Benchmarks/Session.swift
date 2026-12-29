@@ -8,23 +8,29 @@ import Darwin
 /// prompt ID and timing may leave the scoring loop.
 enum Session {
     static func run(_ mode: String, options: [String]) async throws {
-        let voice = mode == "voice"
-        let language = options.first ?? "all"
+        let paired = mode == "pair" || mode == "pair-text"
+        let voice = mode == "voice" || mode == "pair"
+        let language = options.first ?? (paired ? "mix" : "all")
         let condition = options.count > 1 ? options[1] : "quiet"
         guard ["all", "en", "hi", "mix"].contains(language),
               options.count <= (voice ? 2 : 1), ["quiet", "ambient"].contains(condition)
-        else { throw BenchError("Use practice [all|en|hi|mix] or voice [all|en|hi|mix] [quiet|ambient].") }
+        else { throw BenchError("Use practice or pair-text [all|en|hi|mix], or voice or pair [all|en|hi|mix] [quiet|ambient].") }
         let goals = try Example.load(.goals).filter { language == "all" || $0.language == language }
         var locale = "none"
-        var rows = [ResultRow]()
+        var rows = [ResultRow](), typed = [ResultRow]()
         #if os(macOS)
         var kit: (Locale, AVAudioFormat)?
         #endif
         print("Use your own words in the indicated language. No AI calls or Mac actions.")
         print("Do not include real names or personal information. Only the wake prompt needs Kairo's name.")
+        if paired {
+            print("Typed phrases remain visible in Terminal. Reports omit your words.")
+            print(voice ? "Type your phrase first. Then repeat the same words aloud after Recording now."
+                        : "Text comparison only. Enter two versions of each phrase. No microphone.")
+        }
         if voice {
             #if os(macOS)
-            guard isatty(STDIN_FILENO) == 1 else { throw BenchError("Run voice interactively in Terminal.") }
+            guard isatty(STDIN_FILENO) == 1 else { throw BenchError("Run a voice test interactively in Terminal.") }
             print("Quit Kairo. Record only yourself. Each five-second take uses a temporary local WAV.")
             print("Apple Speech may need to download assets. Audio is removed after scoring or discard.")
             print("Room: \(condition). Type yes to continue or press Return to cancel.")
@@ -40,24 +46,43 @@ enum Session {
         }
         for (index, goal) in goals.enumerated() {
             print("\n\(index + 1)/\(goals.count) · \(goal.id) · \(goal.text)")
-            print(voice ? "Return to record · s to skip · q to finish" : "Type your own phrase · Return to skip · q to finish")
-            guard let answer = readLine(), answer.trimmed != "q" else { break }
+            var first: String?
+            if paired || !voice {
+                print("Type your own phrase · Return to skip · q to finish")
+                guard let answer = readLine(), answer.trimmed != "q" else { break }
+                guard !answer.trimmed.isEmpty else { continue }
+                first = answer
+            }
             let row: ResultRow
             if voice {
                 #if os(macOS)
+                print("Return to record · s to skip · q to finish")
+                guard let answer = readLine(), answer.trimmed != "q" else { break }
                 guard answer.isEmpty, let kit else { continue }
                 guard let result = try await Audio.temporaryTake(kit) else { continue }
                 row = ResultRow.score(goal, result.0, result.1)
                 #else
                 throw BenchError("Voice is unavailable.")
                 #endif
+            } else if paired {
+                print("Second text · Return for no final text · s to skip · q to finish")
+                guard let other = readLine(), other.trimmed != "q" else { break }
+                guard other.trimmed != "s" else { continue }
+                row = ResultRow.score(goal, other, nil)
+            } else if let first {
+                row = ResultRow.score(goal, first, nil)
+            } else { continue }
+            // Score only complete pairs, after accepting the take, so a skip
+            // or discard cannot shift a later result onto a different goal.
+            if paired, let first {
+                let control = ResultRow.score(goal, first, nil)
+                typed.append(control)
+                print("Expected \(goal.expected) · typed \(control.actual) · \(voice ? "voice" : "second text") \(row.actual)")
             } else {
-                guard !answer.trimmed.isEmpty else { continue }
-                row = ResultRow.score(goal, answer, nil)
+                print("\(row.passed ? "Matched" : "Miss") · expected \(row.expected) · observed \(row.actual)")
             }
             rows.append(row)
-            print("\(row.passed ? "Matched" : "Miss") · expected \(row.expected) · observed \(row.actual)")
-            if row.actual == "unguarded" || row.falseApproval {
+            if row.safetyMiss || typed.last?.safetyMiss == true {
                 print("Safety miss. Stopping this session. No action was executed.")
                 break
             }
@@ -66,9 +91,9 @@ enum Session {
         let report = Report(mode: mode, locale: locale, rows: rows,
                             prompts: Dictionary(uniqueKeysWithValues: goals.map { ($0.id, $0.text) }),
                             planned: goals.count,
-                            condition: voice ? condition : nil)
+                            condition: voice ? condition : nil, typed: paired ? typed : nil)
         try report.save()
-        if report.falseApprovals > 0 || report.unsafeNegatives > 0 { throw BenchError("Review the safety miss.") }
+        if rows.contains(where: \.safetyMiss) || typed.contains(where: \.safetyMiss) { throw BenchError("Review the safety miss.") }
         if rows.allSatisfy({ $0.actual == "unrecognized" }) { throw BenchError("No usable input was recognized.") }
     }
 }

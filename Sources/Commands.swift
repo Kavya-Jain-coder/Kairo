@@ -125,7 +125,7 @@ extension Speech {
     private static let acks: String = "(?:(?:ok|okay|okey|k|theek|thik|theek hai|thik hai|achh?a|accha|hmm+|hm|ji|haan|han|yes|yeah|right|sahi|sahi hai|great|nice|good|very good|badhiya|bahut badhiya|bahut accha|shabash|perfect|wow|wah|cool|thanks|thank you|thank you so much|thanks a lot|shukriya|dhanyavaa?d|dhanyawad|no|nahi|nahin|kuch nahi|nothing|done|ho gaya|bas itna hi|that's all|that's it|good job|well done)(?:\\s+(?:kairo|bhai|yaar|ji|hai))*)"
     private static let clock = [
         // Apple Speech may return "samay" in Latin script or "समय", normalized to "time".
-        #"(?:abhi\s+)?(?:time|samay|waqt|taim|tame)\s+(?:batao|bata ?do|(?:kya|kitna)\s+(?:hua|ho raha|ho gaya|hai)(?:\s+hai)?)"#,
+        #"(?:abhi\s+)?(?:time|samay|waqt|taim|tame)\s+(?:batao|batana|bata (?:dena|dijiye)|bata ?do|(?:kya|kitna)\s+(?:hua|ho raha|ho gaya|hai)(?:\s+hai)?)"#,
         #"(?:abhi\s+)?kitne\s+baj(?:e|ey)\s+(?:hain|hai|hue|ho gaye)(?:\s+hain)?"#,
         // plain() turns the curly apostrophe in “what’s” into a space.
         #"what(?:[' ]?s| is) (?:the (?:current )?time|current time)(?: right now)?"#,
@@ -135,7 +135,16 @@ extension Speech {
         #"tell me (?:what time it is|the current time)(?: right now)?"#,
         #"(?:abhi )?(?:kya (?:time|samay|waqt) hua hai|kitne baj rahe (?:hai|hain))"#
     ].joined(separator: "|")
-    private static let day: String = "(?:what|which) day is it(?: today)?|tell me (?:what|which) day it is|aaj (?:ka )?day kya hai|(?:aaj ki )?(?:date|tareekh|tarikh) bata dijiye|aaj\\s+(?:ki\\s+)?(?:kya\\s+)?(?:date|tareekh|tarikh|taareekh)(?:\\s+kya)?(?:\\s+hai)?|aaj\\s+(?:kaun\\s*sa|konsa|kya)\\s+din\\s+hai|what(?:'s| is)\\s+(?:the\\s+|today's\\s+)?(?:date|day)(?:\\s+today)?|(?:aaj\\s+ki\\s+)?(?:date|tareekh)\\s+(?:batao|bata ?do)"
+    private static let day = [
+        #"(?:what|which) (?:date|day) is it(?: today)?"#,
+        #"tell me (?:what|which) (?:date|day) it is"#,
+        #"what(?:[' ]?s| is) (?:the |today[' ]s )?(?:date|day)(?: today)?"#,
+        #"aaj (?:ka )?day kya hai"#,
+        #"(?:aaj ki )?(?:date|tareekh|tarikh|taareekh) (?:batao|batana|bata ?do|bata dijiye|bata dena)"#,
+        #"aaj (?:ki )?(?:kya )?(?:date|tareekh|tarikh|taareekh)(?: kya)?(?: hai)?"#,
+        #"aaj (?:kaun ?sa|konsa|kya) din hai"#,
+        #"aaj (?:kaun ?si|konsi) (?:date|tareekh|tarikh|taareekh) hai(?: batao| bata do)?"#
+    ].joined(separator: "|")
 
     /// Check the original sentence before wake-word or politeness removal.
     /// Explanations and negations must never become commands by dropping their prefix.
@@ -165,13 +174,13 @@ extension Speech {
         "मेल":"Mail", "मैप्स":"Maps", "फ़ोटोज़":"Photos", "फोटोज":"Photos",
         "म्यूज़िक":"Music", "म्यूजिक":"Music", "यूट्यूब":"YouTube", "व्हाट्सऐप":"WhatsApp",
         "व्हाट्सएप":"WhatsApp", "वॉट्सऐप":"WhatsApp", "स्पॉटिफाई":"Spotify",
-        "बता":"bata", "दीजिए":"dijiye", "समय":"time", "टाइम":"time", "बताओ":"batao", "कितने":"kitne", "बजे":"baje",
+        "का":"ka", "सी":"si", "बताना":"batana", "देना":"dena", "बता":"bata", "दीजिए":"dijiye", "समय":"time", "टाइम":"time", "बताओ":"batao", "कितने":"kitne", "बजे":"baje",
         "आज":"aaj", "कौन":"kaun", "सा":"sa", "दिन":"din", "की":"ki", "तारीख":"tarikh",
         "तारीख़":"tarikh", "क्या":"kya", "है":"hai", "हैं":"hain", "हुआ":"hua",
         "नीचे":"neeche", "ऊपर":"upar", "थोड़ा":"thoda", "सबसे":"sabse", "स्क्रॉल":"scroll",
         "आवाज़":"awaaz", "आवाज":"awaaz", "वॉल्यूम":"volume", "बढ़ाओ":"badhao", "तेज़":"tez",
         "तेज":"tez", "कम":"kam", "घटाओ":"ghatao", "बंद":"band", "चालू":"chalu", "म्यूट":"mute",
-        "गाना":"gaana", "चलाओ":"chalao", "रोको":"roko", "बजाओ":"bajao",
+        "गाना":"gaana", "लगा":"laga", "चलाओ":"chalao", "रोको":"roko", "बजाओ":"bajao",
         "अगला":"agla", "पिछला":"pichla", "नया":"naya", "नई":"nayi", "टैब":"tab",
         "विंडो":"window", "पीछे":"peeche", "आगे":"aage", "पेज":"page", "रिफ्रेश":"refresh",
         "फुल":"full", "स्क्रीन":"screen", "ज़ूम":"zoom", "जूम":"zoom", "इन":"in", "आउट":"out",
@@ -202,7 +211,12 @@ extension Speech {
         if t.count < 60 {
             if let q = quicks.first(where: { t.has("^(?:\($0.0))$") })?.1 { return q }
             if let k = keyed.first(where: { t.has("^(?:\($0.1))$") })?.0 { return .keys(k) }
-            if t.has("^(?:\(clock))$") { return .tell("time") }; if t.has("^(?:\(day))$") { return .tell("date") }
+            // bare() removes the filler "abhi". In "abhi ka samay" it is
+            // part of the clock phrase. Keep the extra "ka" scoped to it.
+            let clockText = t.hasPrefix("ka ") && command.has(#"\babhi\s+ka\s+(?:time|samay|waqt)\b"#)
+                ? String(t.dropFirst(3)) : t
+            if clockText.has("^(?:\(clock))$") { return .tell("time") }
+            if t.has("^(?:\(day))$") { return .tell("date") }
         }
         if let n = opens(b) { return .open(n) }
         if command == s, let f = hunt(t) { return f }

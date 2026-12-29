@@ -18,11 +18,17 @@ enum Runner {
         let mode = args.first ?? "text"
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let userAudio = root.appendingPathComponent("build/bench/recordings")
-        if mode == "voice" || mode == "practice" {
+        if ["voice", "practice", "pair", "pair-text"].contains(mode) {
             try await Session.run(mode, options: Array(args.dropFirst()))
             return
         }
-        let all = try Example.load(mode == "challenge" ? .challenge : .commands)
+        let suite: Example.Suite
+        switch mode {
+        case "field": suite = .field
+        case "challenge": suite = .challenge
+        default: suite = .commands
+        }
+        let all = try Example.load(suite)
         var examples = all
         var locale = "none"
         var folder: URL?
@@ -30,7 +36,7 @@ enum Runner {
         var kit: (Locale, AVAudioFormat)?
         #endif
         switch mode {
-        case "text", "challenge":
+        case "text", "challenge", "field":
             guard args.count <= 1 else { throw BenchError("Unexpected text benchmark option.") }
         case "record", "recorded", "synthetic":
             #if os(macOS)
@@ -65,7 +71,7 @@ enum Runner {
             #else
             throw BenchError("Audio tests require macOS 26 or later.")
             #endif
-        default: throw BenchError("Choose text, challenge, practice, voice, synthetic <folder>, record [en|hi|mix|id], or recorded.")
+        default: throw BenchError("Choose text, challenge, field, practice, voice, pair, pair-text, synthetic <folder>, record [en|hi|mix|id], or recorded.")
         }
         var results = [ResultRow]()
         for sample in examples {
@@ -85,12 +91,12 @@ enum Runner {
             if folder != nil && results.count % 10 == 0 { print("\(results.count) / \(examples.count)") }
         }
         var report = Report(mode: mode, locale: locale, rows: results)
-        if mode == "challenge" {
+        if mode == "challenge" || mode == "field" {
             report.prompts = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.text) })
             try report.loadBaseline()
         }
         try report.save()
-        if mode == "challenge" {
+        if report.baseline != nil {
             try report.checkBaseline()
             return
         }
