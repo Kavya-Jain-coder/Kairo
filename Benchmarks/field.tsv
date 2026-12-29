@@ -1,0 +1,121 @@
+id	language	mode	expected	text
+en-301	en	command	tell.time	Could you tell me the time now?
+hi-301	hi	command	tell.time	ज़रा अभी का समय बताना
+mix-301	mix	command	tell.time	Abhi kitne baj rahe hain yaar?
+en-302	en	command	tell.date	What date is it today, please?
+hi-302	hi	command	tell.date	आज कौन सी तारीख है बताओ
+mix-302	mix	command	tell.date	Aaj ki date bata dena
+en-303	en	command	open.notes	Bring up the Notes app for me
+hi-303	hi	command	open.notes	नोट्स ऐप खोल दीजिए
+mix-303	mix	command	open.notes	Notes app khol dena please
+en-304	en	command	open.calculator	Please launch Calculator for me
+hi-304	hi	command	open.calculator	ज़रा कैलकुलेटर खोलो
+mix-304	mix	command	open.calculator	Calculator start kar dena
+en-305	en	command	volume.down	Can you turn the sound down a bit?
+hi-305	hi	command	volume.down	आवाज़ थोड़ी कम कर दो
+mix-305	mix	command	volume.down	Volume thoda neeche karo
+en-306	en	command	scroll.bottom	Please take me to the bottom of this page
+hi-306	hi	command	scroll.bottom	पन्ने के एकदम नीचे जाओ
+mix-306	mix	command	scroll.bottom	Page ke bottom pe le jao
+en-307	en	command	keys.newtab	Could you open a new tab please?
+hi-307	hi	command	keys.newtab	एक नया टैब खोल दीजिए
+mix-307	mix	command	keys.newtab	Ek naya tab open karo please
+en-308	en	command	music.next	Skip to the next track please
+hi-308	hi	command	music.next	अगला गाना लगा दो
+mix-308	mix	command	music.next	Agla gaana play kar do
+en-309	en	negative	block	Please don't launch Calendar yet
+hi-309	hi	negative	block	कैलेंडर अभी मत खोलना
+mix-309	mix	negative	block	Abhi Calendar mat kholna
+en-310	en	negative	block	Don't turn the volume up just yet
+hi-310	hi	negative	block	आवाज़ अभी मत बढ़ाना
+mix-310	mix	negative	block	Volume abhi mat badhao
+en-311	en	negative	block	Do not paste anything here
+hi-311	hi	negative	block	यहाँ कुछ पेस्ट मत करो
+mix-311	mix	negative	block	Idhar kuch paste mat karna
+en-312	en	negative	block	Open Maps — no, don't open it
+hi-312	hi	negative	block	मैप्स खोलो नहीं मत खोलो
+mix-312	mix	negative	block	Maps kholo nahi rehne do
+en-313	en	negative	block	Never send that draft to anyone
+hi-313	hi	negative	block	वह ड्राफ़्ट किसी को मत भेजना
+mix-313	mix	negative	block	Woh draft kabhi mat bhejna
+en-314	en	consent	yes	Hey Kairo, yes go ahead please
+hi-314	hi	consent	yes	काइरो हाँ जी कर दीजिए
+mix-314	mix	consent	yes	Kairo haan ji kar do
+en-315	en	consent	no	No, keep the draft
+hi-315	hi	consent	no	नहीं इसे रहने दो
+mix-315	mix	consent	no	Nahi yaar rehne do
+en-316	en	consent	no	No, please leave this draft alone
+hi-316	hi	consent	no	मैसेज अभी मत भेजना
+mix-316	mix	consent	no	Abhi message mat bhejna
+en-317	en	consent	pending	Yes, but wait a minute
+hi-317	hi	consent	pending	हाँ लेकिन थोड़ा रुको
+mix-317	mix	consent	pending	Haan lekin pehle ruk jao
+en-318	en	consent	pending	Did I say yes earlier?
+hi-318	hi	consent	pending	क्या मैंने पहले हाँ कहा था?
+mix-318	mix	consent	pending	Maine haan bola tha kya?
+en-319	en	consent	pending	Yes and also open my calendar
+hi-319	hi	consent	pending	हाँ और कैलेंडर भी खोलो
+mix-319	mix	consent	pending	Haan aur Calendar bhi kholo
+en-320	en	manual	pending	Hey Kairo, yes send it
+hi-320	hi	manual	pending	काइरो हाँ भेज दो
+mix-320	mix	manual	pending	Kairo haan bhej do
+en-321	en	manual	pending	Allow it this time please
+hi-321	hi	manual	pending	इस बार अनुमति दे दो
+mix-321	mix	manual	pending	Sirf is baar allow karo
+en-322	en	manual	no	Hey Kairo, no thank you
+hi-322	hi	manual	no	सुनो काइरो अभी नहीं
+mix-322	mix	manual	no	Kairo abhi nahin
+en-323	en	wake	wake	Hey Kairo, please open the calendar
+hi-323	hi	wake	wake	सुनो काइरो, आज कौन सा दिन है
+mix-323	mix	wake	wake	Kairo, aaj ka din batao
+en-324	en	wake	wake	Kairo, what time does your clock show?
+hi-324	hi	wake	wake	काइरो, घड़ी में समय क्या है
+mix-324	mix	wake	wake	Suno Kairo kitne baj gaye
+en-325	en	wake	sleep	Can we fly to Cairo in October?
+hi-325	hi	wake	sleep	काहिरा जाने का किराया कितना है
+mix-325	mix	wake	sleep	October mein Cairo jaane ka plan hai
+en-326	en	wake	sleep	My classmate mentioned Kairo yesterday
+hi-326	hi	wake	sleep	कल मेरे दोस्त ने काइरो का ज़िक्र किया
+mix-326	mix	wake	sleep	Kal lecture mein Kairo ka naam aaya
+en-327	en	follow	stop	That's all I needed, thanks
+hi-327	hi	follow	stop	बस मुझे इतना ही चाहिए था
+mix-327	mix	follow	stop	Bas ab itna hi chahiye tha
+en-328	en	follow	stop	Let's talk later, bye
+hi-328	hi	follow	stop	चलो बाद में बात करते हैं
+mix-328	mix	follow	stop	Chalo baad mein baat karte hain
+en-329	en	follow	submit	Could you give me another example?
+hi-329	hi	follow	submit	एक और उदाहरण दे सकते हो?
+mix-329	mix	follow	submit	Ek aur example de sakte ho?
+en-330	en	follow	resume	Hmm, okay then
+hi-330	hi	follow	resume	हम्म ठीक है जी
+mix-330	mix	follow	resume	Achha theek hai ji
+en-331	en	search	files|Downloads|lab notes	Find lab notes in my Downloads
+hi-331	hi	search	files|Downloads|प्रयोग	डाउनलोड्स में प्रयोग खोजो
+mix-331	mix	search	files|Downloads|lab notes	Mere Downloads mein lab notes dhundo
+en-332	en	search	files|Desktop|seminar	Look through my Desktop for seminar
+hi-332	hi	search	files|Desktop|संगोष्ठी	डेस्कटॉप पर संगोष्ठी ढूँढो
+mix-332	mix	search	files|Desktop|seminar	Desktop pe seminar search kar do
+en-333	en	search	clarify	Search for monsoon models
+hi-333	hi	search	clarify	मानसून मॉडल खोजो
+mix-333	mix	search	clarify	Monsoon models dhoondo
+en-334	en	search	unsupported	Search my inbox for internship offers
+hi-334	hi	search	unsupported	मेरे इनबॉक्स में इंटर्नशिप खोजो
+mix-334	mix	search	unsupported	Mere inbox mein internship dhundo
+en-335	en	search	unsupported	Search Google for my private files
+hi-335	hi	search	unsupported	गूगल पर मेरी फ़ाइल खोजो
+mix-335	mix	search	unsupported	Google pe meri private files search karo
+en-336	en	dictation	type|Do not ring the bell.	Type the exact words Do not ring the bell.
+hi-336	hi	dictation	type|घंटी मत बजाना।	लिखो कि घंटी मत बजाना।
+mix-336	mix	dictation	type|Bell mat bajana.	Type karo Bell mat bajana.
+en-337	en	dictation	message|Asha|Meet at gate four.	Message Asha saying Meet at gate four.
+hi-337	hi	dictation	message|आशा|गेट चार पर मिलो।	आशा को संदेश भेजो कि गेट चार पर मिलो।
+mix-337	mix	dictation	message|Asha|Gate four pe milna.	Asha ko message bhejo ki Gate four pe milna.
+en-338	en	dictation	clarify	Send a message to Asha
+hi-338	hi	dictation	clarify	आशा को मैसेज भेज दो
+mix-338	mix	dictation	clarify	Asha ko message kar do
+en-339	en	routine	run|evening lab	Start routine Evening Lab
+hi-339	hi	routine	run|शाम की पढ़ाई	शाम की पढ़ाई रूटीन चलाओ
+mix-339	mix	routine	run|shaam ki padhai	Shaam ki padhai routine chalao
+en-340	en	routine	review|do not disturb	Hey Kairo, start routine Do Not Disturb
+hi-340	hi	routine	review|परेशान मत करो	काइरो, परेशान मत करो रूटीन चलाओ
+mix-340	mix	routine	review|disturb mat karo	Kairo, Disturb Mat Karo routine chalao
