@@ -21,10 +21,14 @@ final class Ears: @unchecked Sendable {
 
     // MARK: Called from the main thread
 
-    static func allowed() async -> Bool {
+    static var authorized: Bool {
         #if PROBE
         if ProcessInfo.processInfo.environment["KAIRO_FAKE_MIC"] != nil { return true }
         #endif
+        return AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    }
+    static func allowed() async -> Bool {
+        if authorized { return true }
         return await AVCaptureDevice.requestAccess(for: .audio)
     }
     /// Listen for one question. `patience` is how long to wait for the first word.

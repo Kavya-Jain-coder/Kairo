@@ -283,7 +283,7 @@ final class Pane: NSPanel {
         case "approveGone": if card?.id == s("id") { card = nil }
         case "settings": settings(e["settings"] as? [String: Any] ?? [:]); if !tray { return }
         case "init": settings(e["settings"] as? [String: Any] ?? [:]); var g = s("greet"); guard !g.isEmpty else { return }
-            if isOn, !covered, !UserDefaults.standard.bool(forKey: "metIcon") { UserDefaults.standard.set(true, forKey: "metIcon"); g = "I stay on top of every app now. Say “Kairo, WhatsApp kholo”, or click me and talk. Drag me anywhere." }
+            if isOn, !covered, !UserDefaults.standard.bool(forKey: "metIcon") { UserDefaults.standard.set(true, forKey: "metIcon"); g = "Drag me anywhere. Click to talk or open the Kairo window to type." }
             aloud = false; said = g; words = g.split(separator: " ").map(String.init); lit = e["speaking"] as? Bool == true ? 0 : words.count
         case "cleared": said = ""; words = []; asked = ""; hearing = ""; more = false; card = nil; failing = false; return fold()
         default: return
@@ -337,7 +337,7 @@ final class Pane: NSPanel {
             top = followUp ? "Listening · No wake word" : "Listening"; tint = Tint.amber
             if !hearing.isEmpty { text = line(hearing, 15, Tint.amber) } else if !said.isEmpty { text = line(said, 15, Tint.ice.withAlphaComponent(0.6)) } else { text = line("Say a command", 15, Tint.mid.withAlphaComponent(0.6)) }
         } else if tray {
-            top = "Kairo"; text = line(!mic ? "The microphone is off, so I cannot hear you." : wake ? "Say “Kairo”, or click me and talk." : "Click me and talk.", 15, Tint.ice); if mic, !hands { under = line("Typing in other apps is off.", 13, Tint.mid) }
+            top = "Kairo"; text = line(!mic ? "Click to set up voice, or open Kairo to type." : wake ? "Say “Kairo”, or click me and talk." : "Click me and talk.", 15, Tint.ice); if mic, !hands { under = line("Typing in other apps is off.", 13, Tint.mid) }
             if !mic { chips.append(Chip("Turn on microphone", strong: true) { [weak self] in self?.act(.permit("mic")) }) } else if !hands { chips.append(Chip("Turn on typing", strong: true) { [weak self] in self?.act(.permit("hands")) }) }
             chips += [Chip("Type") { [weak self] in self?.write() }, Chip("Open") { [weak self] in self?.act(.open) }]
         } else {

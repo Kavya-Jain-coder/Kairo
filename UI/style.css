@@ -131,3 +131,58 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: n
 #routines .primary { padding-inline: 16px; background: var(--beam); color: var(--void); font-weight: 600; }
 #routines #routine-delete { margin-right: auto; }
 #routines #routine-delete, #routines .error { color: var(--alert); }
+
+/* First launch keeps the live orb. Leave the native title bar clear for dragging. */
+.welcoming :is(#voice, #dock, #link, #dossier, #feed, #tele), #tips[hidden] { display: none; }
+.welcoming #slot { left: 26%; top: 51%; width: min(49vw, 72vh); }
+#welcome:not([hidden]) { position: fixed; inset: 56px 0 12px 51%; display: flex; align-items: safe center; padding: 12px 6vw 12px 10px; overflow-y: auto; }
+.intro { width: min(100%, 420px); }
+.eyebrow { display: flex; gap: 10px; align-items: center; font: 600 11px/1.4 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--beam); }
+.eyebrow svg { width: 27px; }
+#welcome-title { margin: 16px 0 12px; font-size: clamp(42px, 5.1vw, 72px); line-height: 1.1; font-weight: 550; letter-spacing: -.053em; }
+#welcome-title span { color: var(--beam); }
+.lead-in { font-size: clamp(16px, 1.4vw, 19px); color: #b7cada; line-height: 1.55; text-wrap: pretty; }
+#examples { display: flex; gap: 24px; margin: 30px 0 14px; border-bottom: 1px solid var(--hair); }
+#examples button { font-size: 14px; font-weight: 500; padding: 6px 0 9px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--mid); }
+#examples button[aria-pressed=true] { color: var(--beam); border-color: currentColor; }
+#try-clock { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 56px; padding: 12px 18px; background: #a5deff; border-radius: 10px; color: #041726; font-size: 17px; font-weight: 600; text-align: left; }
+#try-clock:hover { background: #c3eaff; }
+#try-clock svg { flex-shrink: 0; stroke-width: 1.8; }
+#try-clock svg:last-child { margin-left: auto; }
+.local-note { color: var(--mid); font-size: 13px; margin: 12px 0 25px; }
+.first-actions, .first-actions button, #about-build { display: flex; align-items: center; gap: 9px; }
+.first-actions { gap: 26px; }
+.first-actions button { padding: 7px 0; color: var(--ink); font-size: 14px; }
+.first-actions svg { width: 18px; color: var(--beam); }
+#welcome button, #recover, #about-build button, #cmd button, #tips button { cursor: pointer; }
+.first-actions button:hover, #examples button:hover, #about-build button:hover { color: white; }
+#settings { padding-top: 46px; }
+#about-build { justify-content: space-between; color: var(--mid); font-size: 13px; border-bottom: 1px solid var(--hair); padding-bottom: 10px; }
+#about-build button, #recover { color: var(--beam); background: var(--wash); font-size: 13px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--hair); }
+#about-build button:disabled { opacity: .55; cursor: default; }
+#recover:not([hidden]) { display: block; margin: 0 auto 12px; }
+#recover:hover { background: #16314b; }
+#input { min-width: 0; }
+@media (max-width: 760px) {
+  .welcoming #slot { left: 50%; top: 18%; width: min(42vw, 24vh); }
+  #welcome:not([hidden]) { inset: 31% 0 0; justify-content: center; padding: 8px 24px 20px; }
+  #welcome-title { font-size: 38px; margin: 8px 0; }
+  .eyebrow { font-size: 10px; }
+  .lead-in { font-size: 15px; }
+  #examples { margin: 14px 0 10px; }
+  #try-clock { min-height: 48px; font-size: 16px; padding: 10px 14px; }
+  .first-actions { justify-content: space-between; gap: 8px; }
+  .first-actions button { font-size: 13px; }
+  .local-note { margin: 10px 0; }
+  #tips button:last-child { display: none; }
+}
+@media (max-width: 760px) and (max-height: 580px) {
+  .welcoming :is(canvas, #lattice) { visibility: hidden; }
+  #welcome:not([hidden]) { top: 52px; }
+}
+@media (max-width: 480px) {
+  #cmd { gap: 1px; padding-inline: 5px; }
+  #cmd button { min-width: 32px; }
+  #tips { gap: 10px; }
+  #tips button { font-size: 12px; }
+}

@@ -53,6 +53,6 @@ mkdir "$target" || fail "Could not reserve $target. No existing app was changed.
 if ! ditto "$built" "$target" || ! codesign --verify --deep --strict "$target"; then
   fail "Copy failed. Move the incomplete $target to the Trash before retrying."
 fi
-echo "Installed $target. Choose Show Kairo from the menu bar and type What time is it?"
-echo "Wake listening starts on after microphone permission. You can skip permissions for the typed test."
+echo "Installed $target. Choose a language in Quick start and click the clock question."
+echo "New installs start with wake listening and follow-ups off. Press Control + Option + K to try voice."
 open "$target"

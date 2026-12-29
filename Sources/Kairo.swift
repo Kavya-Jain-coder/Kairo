@@ -74,14 +74,25 @@ import UserNotifications
         locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
         for (n, on) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] { DistributedNotificationCenter.default().addObserver(forName: .init(n), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.lock(on) } } }
         if greetAloud, store.settings.voiceOn, !locked { voice.prepareForLaunch() }
-        dropPasted(); door.start { [weak self] u in onMain { self?.mcp = u; self?.brain.connect(u) } }; ears.warm(); Hands.follow()
-        Task { // macOS asks for each of these once; the answers are the person's
-            if store.settings.wake { if await Ears.allowed() { if !busy, !listening { rest() } } }
-            #if !PROBE
-            if store.settings.widget, !Hands.allowed, !askedHands { wantHands() } else { firstLook() }
-            #endif
-            pushSettings()
-        }
+        dropPasted(); door.start { [weak self] u in onMain { self?.mcp = u; self?.brain.connect(u) } }; Hands.follow()
+        // Inspect existing grants only. A first launch must never request access.
+        refreshAccess()
+    }
+    func refreshAccess() {
+        if awaits, !busy, !listening {
+            ears.warm()
+            ears.standby(hints: hints)
+        } else if !Ears.authorized, !listening { ears.stop() }
+        pushSettings()
+    }
+    func tryClock(_ language: String) {
+        // Only a predefined example can reach the clock. No text, tools or AI dispatch.
+        guard let example = Speech.ClockExample(rawValue: language),
+              !locked, !busy, !listening, cards.isEmpty, files.isEmpty else { return }
+        spoken = false
+        voice.stop()
+        voice.hindi = example != .en
+        announce(example.answer())
     }
     func quit() { cancelWork(); dismissCards(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
 
@@ -367,7 +378,7 @@ import UserNotifications
                 heard(.done(stopped: false, trouble: nil), id)
             } catch {
                 guard id == turn, busy, !ActionScope.stopped else { return }
-                let help = (error as? LocalChat.Issue)?.message ?? "Open Ollama on this Mac and try again."
+                let help = LocalChat.failureMessage(error)
                 heard(.done(stopped: false, trouble: .other(help + " Nothing was sent to Groq.")), id)
             }
         }
@@ -461,20 +472,24 @@ import UserNotifications
             if clean, let replySource, !history[i].say.trimmed.isEmpty || !history[i].show.trimmed.isEmpty {
                 lastAnswer = LastAnswer(replySource, at: uptime, spoken: speechBuffer ?? "")
             }
+            let localFailure = replySource == .local
             replySource = nil
             speechBuffer = ""
             Trace.note("done", "model \(history[i].ms)ms\(stopped ? " stopped" : "")\(trouble != nil ? " trouble" : "")")
             if stopped { voice.stop() } else { voice.flush() }
-            ui(["t": "end", "ms": history[i].ms, "stopped": stopped]); if let trouble { explain(trouble) }
+            ui(["t": "end", "ms": history[i].ms, "stopped": stopped]); if let trouble { explain(trouble, local: localFailure) }
             if !voice.active { settle() } else { refresh() }
         default: break
         }
     }
 
-    private func explain(_ t: Brain.Trouble) {
+    private func explain(_ t: Brain.Trouble, local: Bool) {
+        if local, case .other(let message) = t {
+            return complain(message, recovery: "ai")
+        }
         var bad = true
         switch t {
-        case .missing: complain("I need Claude Code to think, and it is not on this Mac. Install it from claude.com/claude-code and sign in, or choose another AI service in my settings.")
+        case .missing: complain("I need Claude Code to think, and it is not on this Mac. Install it from claude.com/claude-code and sign in, or choose another AI service in my settings.", recovery: "ai")
         case .signedOut: complain("I am signed out of Claude. Open Terminal, type claude, then type /login. After that, ask me again.")
         case .offline: complain("I cannot reach the AI service. Check the internet connection and ask again.")
         case .limit(let s): complain("Your Claude plan has reached its limit for now. \(s.clipped(160))")
@@ -483,7 +498,7 @@ import UserNotifications
         }
         if bad { link = (false, "Not connected"); ui(["t": "link", "s": "bad", "text": "Not connected"]) }
     }
-    private func complain(_ s: String) { ui(["t": "notice", "text": s, "bad": true, "caption": true]); if store.settings.sayErrors(spoken) { voice.say(s) } else { voice.chime(.fail) }; refresh() }
+    private func complain(_ s: String, recovery: String = "") { ui(["t": "notice", "text": s, "bad": true, "caption": true, "recovery": recovery]); if store.settings.sayErrors(spoken) { voice.say(s) } else { voice.chime(.fail) }; refresh() }
 
     /// Everything has gone quiet: announce what was waiting, keep the conversation open, or rest.
     private func settle() {
@@ -541,9 +556,13 @@ import UserNotifications
         return ["Kairo", "काइरो", store.settings.name].filter { !$0.isEmpty } + routes + store.settings.routines.prefix(20).map(\.name)
     }
     func talk() {
+        guard !locked else { return }
         if listening { return ears.finishNow() }
         Task {
-            guard await Ears.allowed() else { complain("I cannot hear you yet. Turn on Kairo under Microphone in System Settings, Privacy and Security."); return pane("Microphone") }
+            let allowed = await Ears.allowed()
+            guard !locked else { return }
+            pushSettings()
+            guard allowed else { return micHelp() }
             if !cards.isEmpty { spoken = true; voice.stop(); return hearAnswer() }
             cutIn(); followUp = nil; tools.hands.prepare(); listen(patience: 8, chime: true)
         }
@@ -561,7 +580,7 @@ import UserNotifications
         ears.listen(patience: 12, hints: hints, deaf: 0.2)
     }
     /// Waiting for its name. Never behind a locked screen: whoever is in the room then may not be the person.
-    private var awaits: Bool { store.settings.wake && !locked }
+    private var awaits: Bool { store.settings.wake && !locked && Ears.authorized }
     private func lock(_ on: Bool) { locked = on; if on { stop(); ears.stop() } else if !busy, !listening { rest() } }
     private func stopListening() { answeringCardID = nil; followUp = nil; if listening { listening = false; ears.stop() } }
     private func finished(_ transcript: String) {
@@ -657,10 +676,23 @@ import UserNotifications
     // MARK: Switches that only the person can turn on, in System Settings
 
     private func pane(_ p: String) { if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_\(p)") { NSWorkspace.shared.open(u) } }
-    func permit(_ k: String) { if k == "hands" { wantHands() } else if k == "screen" { wantScreen() } else { Task { if await Ears.allowed() { pushSettings(); if store.settings.wake, !busy, !listening { rest() } } else { pane("Microphone") } } } }
-    /// Asked up front, one after the other, so that no request stops in the middle later to send the person to System Settings.
-    private func firstLook() { if store.settings.widget, Hands.allowed, !CGPreflightScreenCaptureAccess(), UserDefaults.standard.string(forKey: "askedScreen") != Self.build { wantScreen() } }
-    /// macOS ties its permission to the exact build, so each new build asks once.
+    private func micHelp() {
+        complain("Microphone is off. You can keep typing or turn on Kairo in System Settings → Privacy & Security → Microphone.", recovery: "mic")
+    }
+    func permit(_ k: String) {
+        guard !locked else { return }
+        switch k {
+        case "hands": wantHands()
+        case "screen": wantScreen()
+        case "mic":
+            Task {
+                let allowed = await Ears.allowed()
+                guard !locked else { return }
+                if allowed { refreshAccess() } else { pane("Microphone") }
+            }
+        default: return
+        }
+    }
     private static let build = (try? Bundle.main.executableURL?.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate).map { "\(Int($0.timeIntervalSince1970))" } ?? "?"
     private var askedHands: Bool { UserDefaults.standard.string(forKey: "askedHands") == Self.build }
     /// Seeing the screen is the way into apps that cannot be read. macOS asks once; after that its settings are shown.
@@ -677,7 +709,7 @@ import UserNotifications
         if askedHands { pane("Accessibility") } else { UserDefaults.standard.set(Self.build, forKey: "askedHands"); Hands.request() }
         watch?.invalidate(); let end = Date().addingTimeInterval(600)
         watch = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] t in MainActor.assumeIsolated {
-            guard let self else { return t.invalidate() }; if Hands.allowed { t.invalidate(); self.pushSettings(); self.voice.chime(.done); self.ui(["t": "notice", "text": self.hindi ? "Typing aur clicking chalu hai." : "Typing and clicking are on."]); self.firstLook() } else if Date() > end { t.invalidate() }
+            guard let self else { return t.invalidate() }; if Hands.allowed { t.invalidate(); self.pushSettings(); self.voice.chime(.done); self.ui(["t": "notice", "text": self.hindi ? "Typing aur clicking chalu hai." : "Typing and clicking are on."]) } else if Date() > end { t.invalidate() }
         } }
         #endif
     }
@@ -822,10 +854,11 @@ import UserNotifications
         ui(["t": "notice", "text": "Now thinking with \(s.label), \(s.source)."]); Trace.note("service", s.id)
     }
 
-    func change(_ k: String, _ v: Any, preview: Bool, first: Bool = false) {
+    func change(_ k: String, _ v: Any, preview: Bool) {
         let s = (v as? String ?? "").trimmed.replacingOccurrences(of: "\n", with: " ").clipped(60), on = v as? Bool ?? false, n = (v as? NSNumber)?.doubleValue ?? 1
         switch k {
-        case "name": store.settings.name = s.clipped(40); applyVoice(); if first { announceFirst() }
+        case "welcomePending": if v as? Bool == false { store.settings.welcomePending = false }
+        case "name": store.settings.name = s.clipped(40); applyVoice()
         case "sound": store.settings.sound = s; applyVoice(); if preview, !s.isEmpty, !store.settings.name.isEmpty { sample("Hello, \(store.settings.name).") }
         case "voice": if Voice.all.contains(where: { $0.id == s }) { store.settings.voice = s; applyVoice(); if preview { sample("This is how I will sound from now on.") } }
         case "replyLanguage":
@@ -848,8 +881,15 @@ import UserNotifications
             }
         case "widget": store.settings.widget = on
         case "wake":
-            if on { Task { if await Ears.allowed() { store.settings.wake = true; if !listening { ears.standby(hints: hints) } } else { complain("Wake on Kairo needs the microphone. Turn on Kairo under Microphone in System Settings, Privacy and Security.") }; pushSettings() } }
-            else { store.settings.wake = false; if !listening { ears.stop() } }
+            if on, !locked {
+                Task {
+                    let allowed = await Ears.allowed()
+                    guard !locked else { return }
+                    store.settings.wake = allowed
+                    if !allowed { micHelp() }
+                    refreshAccess()
+                }
+            } else { store.settings.wake = false; if !listening { ears.stop() } }
         case "login": do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { ui(["t": "notice", "text": "Open at login could not be changed: \(error.localizedDescription)", "bad": true]) }
         default: break
         }
@@ -857,14 +897,13 @@ import UserNotifications
     }
     private func applyVoice() { let s = store.settings; voice.persona = s.voice; voice.speed = s.speed; voice.name = s.name; voice.sound = s.sound }
     private func sample(_ s: String) { if store.settings.voiceOn, !busy { voice.say(s) } }
-    private func announceFirst() { let t = "Good to meet you, \(store.settings.name). Ask me anything, or say Kairo and just talk."; ui(["t": "line", "text": t, "speaking": store.settings.voiceOn]); if store.settings.voiceOn { voice.say(t) } }
 
     // MARK: The HUD has (re)loaded
 
     func ready() {
         let h = Calendar.current.component(.hour, from: Date()), name = store.settings.name, hi = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
-        let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). I am Kairo. What should I call you?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty && !busy && !listening && !voice.active && !locked
-        greetAloud = false; phase = ""; ui(["t": "init", "greet": history.isEmpty ? greet : "", "speaking": aloud, "settings": payload()])
+        let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). What would you like to do?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty && !busy && !listening && !voice.active && !locked
+        greetAloud = false; phase = ""; ui(["t": "init", "greet": history.isEmpty && !shouldWelcome ? greet : "", "speaking": aloud, "settings": payload()])
         ui(["t": "link", "s": link.1 == "Connecting" ? "" : link.0 ? "online" : "bad", "text": link.1]); showTimers(); showFiles()
         for (i, e) in history.enumerated() where i < history.count - 1 || !busy { ui(["t": "ask", "text": e.q]); ui(["t": "say", "d": e.say]); ui(["t": "show", "d": e.show]); ui(["t": "end", "ms": e.ms, "stopped": e.stopped]); ui(["t": "quiet"]) }
         if let c = cards.first { render(c) }

@@ -23,12 +23,14 @@ final class Web: WKWebView {
     var tap: ([String: Any]) -> Void = { _ in }
     #endif
 
+    private static let page = URL(string: "kairo://app/index.html")!
+
     init(_ receive: @escaping ([String: Any]) -> Void) {
         let c = WKWebViewConfiguration(), relay = Relay(); c.setURLSchemeHandler(relay, forURLScheme: "kairo"); c.userContentController.add(relay, name: "kairo")
         c.websiteDataStore = .nonPersistent(); c.mediaTypesRequiringUserActionForPlayback = .all; c.suppressesIncrementalRendering = true
         web = Web(frame: .zero, configuration: c); self.receive = receive; super.init()
         relay.to = self; web.navigationDelegate = self; web.underPageBackgroundColor = NSColor(red: 0.012, green: 0.027, blue: 0.043, alpha: 1); web.allowsMagnification = false; web.allowsBackForwardNavigationGestures = false
-        web.load(URLRequest(url: URL(string: "kairo://app/index.html")!))
+        web.load(URLRequest(url: Self.page))
     }
 
     func on(_ e: [String: Any]) {
@@ -40,7 +42,7 @@ final class Web: WKWebView {
     }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        guard m.frameInfo.isMainFrame, m.frameInfo.request.url?.scheme == "kairo", let b = m.body as? [String: Any] else { return }
+        guard m.frameInfo.isMainFrame, m.frameInfo.request.url == Self.page, let b = m.body as? [String: Any] else { return }
         if b["t"] as? String == "ready" { live = true }; receive(b)
     }
     func webView(_ w: WKWebView, start task: WKURLSchemeTask) {
@@ -50,7 +52,7 @@ final class Web: WKWebView {
         task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type + (type.hasPrefix("text") ? "; charset=utf-8" : ""), "Content-Length": "\(d.count)", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"])!); task.didReceive(d); task.didFinish()
     }
     func webView(_ w: WKWebView, stop task: WKURLSchemeTask) {}
-    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) { decisionHandler(a.request.url?.scheme == "kairo" ? .allow : .cancel) }
+    func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) { decisionHandler(a.request.url == Self.page ? .allow : .cancel) }
     func webViewWebContentProcessDidTerminate(_ w: WKWebView) { live = false; w.reload() } // macOS may reclaim it under memory pressure; Kairo redraws the conversation
 }
 

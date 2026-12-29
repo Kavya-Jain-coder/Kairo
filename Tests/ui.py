@@ -5,18 +5,82 @@ import os
 import sys
 
 
-def check_names(page):
-    examples = {
-        "Priya": "Priya", "Hi, Kairo! Please call me kavya jain.": "Kavya Jain",
-        "I'm Priya": "Priya", "my name is A. P. Singh...": "A. P. Singh",
-        "Hey, O’Neill!": "O’Neill", "This is Anne-Marie": "Anne-Marie",
-        "काव्या जैन": "काव्या जैन", "call me boss": "Boss",
-        "I'm tired": "", "latest news": "", "What time is it?": "",
-        "Open Notes": "", "one two three four": "", "Hi Kairo": "",
-        "A" + "." * 30000 + "?": "", "Raj" + "." * 30000: "Raj",
-    }
-    values = page.evaluate("items => items.map(nameIn)", list(examples))
-    assert values == list(examples.values()), values
+def check_quick_start(page):
+    def event(t, **args):
+        page.evaluate("e => KairoUI.on(e)", {"t": t, **args})
+
+    def open_guide():
+        page.locator("#open-settings").click()
+        expect(page.locator("#build")).to_have_text("2.5 · Build 14")
+        page.locator("#quick-start").click()
+
+    page.set_default_timeout(10000)
+    welcome = page.locator("#welcome")
+    message = page.locator("#input")
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "14", "name": ""})
+    expect(welcome).to_be_visible()
+    expect(page.locator("#try-clock")).to_be_focused()
+    assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
+    assert not page.evaluate("events.some(e => ['ask','talk','permit','set','tryClock'].includes(e.t))")
+    for key, text in [("en", "What time is it?"), ("hi", "समय बताओ"), ("mix", "Kya time ho raha hai?")]:
+        page.locator(f'[data-example="{key}"]').click()
+        expect(page.locator("#try-clock span")).to_have_text(text)
+        assert page.locator("#examples [aria-pressed=true]").count() == 1
+    page.locator("#try-clock").click()
+    expect(welcome).to_be_hidden()
+    assert page.evaluate("events.slice(-2)") == [
+        {"t": "set", "k": "welcomePending", "v": False}, {"t": "tryClock", "id": "mix"}]
+    assert not page.evaluate("events.some(e => ['ask','talk','permit'].includes(e.t))")
+    event("line", text="Abhi 3:15 PM hue hain.", speaking=False)
+    expect(page.locator("#caption")).to_have_text("Abhi 3:15 PM hue hain.")
+    message.fill("Unsent draft")
+    open_guide()
+    page.keyboard.press("Escape")
+    expect(message).to_be_focused()
+    expect(message).to_have_value("Unsent draft")
+    assert page.evaluate("events.filter(e => e.k === 'welcomePending').length") == 1
+    open_guide()
+    event("settings", settings={"micDenied": True})
+    page.locator("#voice-setup").click()
+    expect(page.locator("#wake-hint")).to_contain_text("System Settings")
+    event("settings", settings={"micDenied": False})
+    expect(page.locator("#s-wake")).to_be_focused()
+    assert not page.evaluate("events.some(e => e.t === 'permit' || e.k === 'wake')")
+    page.keyboard.press("Escape")
+    open_guide()
+    event("files", list=["example.txt"])
+    expect(welcome).to_be_hidden()
+    expect(message).to_have_value("Unsent draft")
+    page.locator("#open-settings").click()
+    expect(page.locator("#quick-start")).to_be_disabled()
+    page.keyboard.press("Escape")
+    event("files", list=[])
+    open_guide()
+    event("approve", id="startup", title="Open Calendar?", manual=True)
+    expect(welcome).to_be_hidden()
+    expect(page.locator("#approve")).to_be_visible()
+    event("view", v="settings")
+    assert page.locator("#settings").evaluate("el => el.inert")
+    event("approveGone", id="startup")
+    for recovery, selector in [("mic", "#p-mic"), ("ai", "#p-brain")]:
+        event("notice", recovery=recovery, bad=True, caption=True, text="Example error")
+        page.locator("#recover").click()
+        expect(page.locator(selector + " button")).to_be_focused()
+        page.keyboard.press("Escape")
+    event("cleared")
+    expect(page.locator("#recover")).to_be_hidden()
+    event("init", settings={"welcomePending": False, "name": ""})
+    expect(welcome).to_be_hidden()
+    message.fill("Weather")
+    message.press("Enter")
+    assert page.evaluate("events.at(-1)") == {"t": "ask", "text": "Weather"}
+    page.locator("#open-settings").click()
+    page.locator("#s-name").fill("काव्या जैन")
+    page.locator("#s-name").press("Tab")
+    assert page.evaluate("events.at(-1)") == {"t": "set", "k": "name", "v": "काव्या जैन"}
+    page.keyboard.press("Escape")
+    assert not page.evaluate("events.some(e => e.t === 'approve' || e.t === 'permit')")
+    print("Passed first launch, local clock, attachment, approval and recovery checks")
 
 
 def check_drawing_and_styles(page):
@@ -71,7 +135,7 @@ with sync_playwright() as pw:
         assert "⌃⌥K" in page.locator("#mic").get_attribute("title")
         assert page.evaluate("typeof window.KairoUI.on") == "function"
         assert page.evaluate("events.some(e => e.t === 'ready')")
-        check_names(page)
+        check_quick_start(page)
         page.evaluate("""() => {
             KairoUI.on({t:'init',settings:{name:'Test',routines:[],voiceOn:false}});
             KairoUI.on({t:'view',v:'settings'});

@@ -92,4 +92,17 @@ run tag draft stop
 run red draft stop
 run draft-ok draft ok
 grep -q '^gh release create' "$LOG"
+# Files can be tracked accidentally even when a project's ignore rules look safe.
+for extra in UI/secret.key Vendor/lib/extra.dylib; do
+  echo fixture > "$extra"
+  git add -f "$extra"
+done
+git -c user.name=Test -c user.email=test@example.org -c commit.gpgsign=false commit -qm extras
+run tracked-secret source stop
+grep -q 'Unexpected file in source kit: UI/secret.key' "$work/output"
+git rm -q --cached UI/secret.key
+mv UI/secret.key "$work/secret.key"
+git -c user.name=Test -c user.email=test@example.org -c commit.gpgsign=false commit -qm library
+run tracked-library source stop
+grep -q 'Unexpected file in source kit: Vendor/lib/extra.dylib' "$work/output"
 echo "Passed free source kit, installer, read-only DMG and GitHub draft simulations."

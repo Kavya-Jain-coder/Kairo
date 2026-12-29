@@ -1,6 +1,6 @@
 # Kairo for Mac
 
-Say **“Kairo, Notes kholo”** (pronounced *Kai-ro*) to open Notes, or start a 25-minute study session with one command. Kairo understands English, Hindi and Hinglish. You can speak from any app or type in the Kairo window.
+Ask **“Kya time ho raha hai?”**, open Notes or start a 25-minute study session. Kairo handles commands in English, Hindi and Hinglish. Type in its window or press **Control + Option + K** to speak from another app.
 
 **Apple silicon · macOS 26 or later · No API key needed for built-in commands and routines**
 
@@ -42,7 +42,7 @@ bash setup.sh
 | Extracted ZIP in Downloads | `cd "$HOME/Downloads/Kairo-Setup" && bash setup.sh` |
 | Mounted source DMG | `cd "/Volumes/Kairo Setup" && bash setup.sh` |
 
-**3. Wait for Kairo to open.** Look for `Installed /Applications/Kairo.app`. Eject the disk if you used one. Choose **Show Kairo** from the menu bar and [ask for the time](#your-first-command). You can skip permissions for the typed test. The free setup uses the macOS voice and skips the optional [Kokoro download](docs/guide.md#optional-kokoro-voice).
+**3. Wait for Kairo to open.** Look for `Installed /Applications/Kairo.app`. Eject the disk if you used one. Choose a language in **Quick start** and [try the clock](#your-first-command). The example needs no extra permissions. The free setup uses the macOS voice and skips the optional [Kokoro download](docs/guide.md#optional-kokoro-voice).
 
 Setup checks the OS, SDK and bundled dependencies. It stops if Kairo is already installed. For an existing copy, see [Update Kairo](#update-kairo). If macOS blocks a file, stop and confirm its source. Keep Gatekeeper enabled.
 
@@ -59,7 +59,7 @@ For a test build with no installation, run `bash setup.sh check` in the project 
 
 ### Choose your permissions
 
-Kairo may ask for access on first launch. **You can skip these prompts for the first typed test.** Enable only what you want in **System Settings → Privacy & Security**.
+A fresh installation starts with wake listening and follow-ups off. Choose **Settings → Mac** for individual controls. Review or revoke grants in **System Settings → Privacy & Security**.
 
 | Permission | When you need it |
 | --- | --- |
@@ -69,7 +69,7 @@ Kairo may ask for access on first launch. **You can skip these prompts for the f
 | Calendar, Reminders or Automation | Specific tasks like reading your schedule or controlling another app. |
 
 > [!IMPORTANT]
-> **Wake on “Kairo”** is on by default. Turn it off in Kairo Settings for push-to-talk. When using cloud AI, requests and tool results can include window text, files or screenshots. Close sensitive windows before asking about your screen. Review the recipient and message before approving a send. [Read about privacy and controls](docs/guide.md#privacy-and-controls).
+> Enable **Wake on “Kairo”** only if you want the microphone to stay on while your Mac is unlocked. Upgrading keeps saved listening preferences. When using cloud AI, requests and tool results can include window text, files or screenshots. Close sensitive windows before asking about your screen. Review the recipient and message before approving a send. [Read about privacy and controls](docs/guide.md#privacy-and-controls).
 
 ### Approving a request
 
@@ -81,10 +81,10 @@ Check the label above the request. On a voice-enabled card, **“Yes, go ahead�
 
 ## Your first command
 
-1. Right-click the floating icon and select **Open Kairo**. You can also choose **Show Kairo** from the menu bar.
-2. When Kairo asks what to call you, type a name and press Return.
-3. Type **What time is it?** and press Return. You should see the current time. This works without an AI account.
-4. With microphone access enabled, click the icon or press **Control + Option + K** and say **“Time kya hai?”**. With wake listening on, try **“Kairo, Notes kholo.”**
+1. In **Quick start**, choose **English**, **हिन्दी** or **Hinglish**, then click the highlighted time question. Compare the answer with the menu bar clock. This example reads the clock directly and leaves your reply language unchanged.
+2. To try your own wording, type **Kya time ho raha hai?** and press Return. The suggestions above the input fill in a question for you to edit.
+3. For voice, press **Control + Option + K** and allow microphone access if prompted. Wait for **Listening**, then say **“Time kya hai?”** Try **“Kairo, Notes kholo”** after enabling wake listening.
+4. To reopen the guide, choose **Show Kairo** from the menu bar, then **Settings → Quick start**. Set an optional name with **Call me**. The settings button is next to Send.
 
 **To keep talking**, turn on **Settings → Hands-free → Keep listening after each answer**. When you see **Listening · No wake word**, say the next command directly. You have 20 seconds by default after each successful spoken turn. Say **“stop listening”** to end follow-ups.
 
@@ -199,7 +199,8 @@ You may need to grant permissions again after rebuilding. If Git reports conflic
 | Can't write to `/Applications` | From `~/Kairo`, run `./build.sh && open build/Kairo.app` to run a local copy instead. |
 | No window appears | Choose **Show Kairo** from the menu bar. Look for the floating icon. |
 | Kairo asks for Claude Code | Choose Ollama or Groq under **AI Service…** for AI questions. |
-| Ollama doesn't answer | Open Ollama, run `ollama list` and check for `qwen3:1.7b`. Reopen Terminal if the `ollama` command is missing. |
+| Ollama doesn't answer | Open Ollama and run `ollama list`. If the local chat model is missing, run `ollama pull qwen3:1.7b`. For a timeout, wait for the model to load and try a shorter question. Failed local chats are never retried on Groq. |
+| Voice is off | Press **Control + Option + K**. If you previously denied access, use **Microphone settings** to review the permission. Typing still works. |
 | Automatic switching is disabled | Select **Groq**, choose a model and click **Use This** first. |
 | Voice, typing or screen access stopped working | Check **Settings → Mac** in Kairo, then re-enable the relevant macOS permission and reopen the app. |
 

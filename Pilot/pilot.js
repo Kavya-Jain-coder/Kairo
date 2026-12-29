@@ -23,7 +23,7 @@ const prompts = {unseen:'No prompts appeared', clear:'Clear and reasonable', con
 const again = {yes: 'Yes', maybe: 'Maybe', no: 'No', unsure: 'Too early to say'};
 const tasks = [
   {key:'typed', title:'Try a typed question', label:'Type in Kairo', prompt:'What time is it?',
-   guide:'Choose Show Kairo from the menu bar. Use your study code if asked for a name. Type the question and press Return.',
+   guide:'Choose Show Kairo from the menu bar. If Quick start appears, choose Start typing. Type the question and press Return.',
    goal:'Compare the answer with the Mac clock. A correct time on screen counts.'},
   {key:'own', title:'Ask in your own words', label:'Say it your way', prompt:'Find out today’s date.',
    guide:'With wake and follow-ups off, enable the microphone and turn on Speak Answers in the floating icon menu. Press Control + Option + K. Use English, Hindi or Hinglish. The host should let you choose the words.',

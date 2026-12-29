@@ -21,6 +21,29 @@
 
 <div id="slot" aria-hidden="true"></div>
 
+<section id="welcome" aria-labelledby="welcome-title" hidden>
+  <div class="intro">
+    <p class="eyebrow"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 9v2m4-6v10m4-13v16m4-12v8m4-10v12m4-9v6m4-4v2"/></svg>Quick start</p>
+    <h2 id="welcome-title">Meet Kairo<span>.</span></h2>
+    <p class="lead-in">Type or speak to your Mac in English, Hindi or Hinglish. Try asking for the time.</p>
+    <div id="examples" role="group" aria-label="Example language">
+      <button type="button" data-example="en" aria-pressed="true">English</button>
+      <button type="button" data-example="hi" aria-pressed="false" lang="hi">हिन्दी</button>
+      <button type="button" data-example="mix" aria-pressed="false">Hinglish</button>
+    </div>
+    <button type="button" id="try-clock">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>What time is it?</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+    </button>
+    <p class="local-note">Uses your Mac’s clock. No microphone or AI key needed.</p>
+    <div class="first-actions">
+      <button id="start-typing" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/></svg>Start typing</button>
+      <button id="voice-setup" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>Voice settings</button>
+    </div>
+  </div>
+</section>
+
 <section id="voice">
   <p id="mode"></p>
   <p id="caption" aria-live="polite"></p>
@@ -39,6 +62,7 @@
     <button type="button" data-d="always">Always allow</button>
     <button type="button" data-d="once" class="go">Allow once</button>
   </div>
+  <button id="recover" type="button" hidden></button>
   <div id="tips"></div>
   <ul id="files" aria-label="Attached files"></ul>
   <form id="cmd">
@@ -50,6 +74,9 @@
     <button type="button" id="mute" aria-pressed="false" aria-label="Speak answers aloud" title="Speak answers aloud">
       <svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="off" d="M15.500 9.500l5 5m0-5l-5 5"/></svg>
     </button>
+    <button type="button" id="open-settings" aria-label="Settings" title="Settings (⌘,)" aria-controls="settings" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h9m4 0h5M3 12h4m4 0h10M3 18h11m4 0h3"/><circle cx="14" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></svg>
+    </button>
     <button type="submit" id="send" aria-label="Send">
       <svg viewBox="0 0 24 24" class="arrow"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
       <svg viewBox="0 0 24 24" class="halt"><rect x="7" y="7" width="10" height="10" rx="1.500"/></svg>
@@ -60,7 +87,8 @@
 <aside id="settings" aria-label="Settings" inert>
   <header><h2>Settings</h2><button type="button" id="set-close" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body">
-    <label class="row"><span>Call me</span><input id="s-name" maxlength="40" autocomplete="off" placeholder="Your name"></label>
+    <div id="about-build"><span>Kairo <span id="build"></span></span><button id="quick-start" type="button">Quick start</button></div>
+    <label class="row"><span>Call me<small>Optional</small></span><input id="s-name" maxlength="40" autocomplete="off" placeholder="Your name"></label>
     <label class="row"><span>Say it like<small>Only if the voice gets your name wrong</small></span><input id="s-sound" maxlength="60" autocomplete="off" placeholder="e.g. Shiv-awn"></label>
     <h3>Voice</h3>
     <div id="s-voices" role="radiogroup" aria-label="Voice"></div>
@@ -78,7 +106,7 @@
     <p class="fine">Kairo saves these choices on this Mac and includes your preferences in AI requests.</p>
     <h3>Hands-free</h3>
     <label class="row sw"><span>Floating icon<small>Stays above every app. Click it to talk, drag it anywhere, right-click it for more.</small></span><input type="checkbox" id="s-widget"></label>
-    <label class="row sw"><span>Wake on “Kairo”<small>The microphone stays on while this is enabled. Audio is matched on this Mac and never leaves it.</small></span><input type="checkbox" id="s-wake"></label>
+    <label class="row sw"><span>Wake on “Kairo”<small id="wake-hint">The microphone stays on while listening for “Kairo”. Wake detection runs on this Mac.</small></span><input type="checkbox" id="s-wake"></label>
     <label class="row sw"><span>Keep listening after each answer<small>Give the next voice command without saying “Kairo”. Say “stop listening” to finish.</small></span><input type="checkbox" id="s-follow"></label>
     <label class="row"><span>Follow-up time<small>Starts again after each successful voice command.</small></span>
       <select id="s-followSeconds" aria-label="Follow-up time">
@@ -107,7 +135,7 @@
     <h3>Mac</h3>
     <div class="row perm" id="p-brain"><span>Thinks with<small id="brain-now"></small></span><button type="button">Change</button></div>
     <label class="row sw"><span>Automatic AI switching<small id="auto-help">Choose Groq above to use Ollama for chats and Groq for tasks.</small></span><input type="checkbox" id="s-automatic" disabled></label>
-    <div class="row perm" id="p-mic"><span>Microphone</span><button type="button">Turn on</button></div>
+    <div class="row perm" id="p-mic"><span>Microphone<small>Click Talk to ask one question. Wake and follow-up listening are separate choices.</small></span><button type="button">Turn on</button></div>
     <div class="row perm" id="p-hands"><span>Typing and clicking in other apps<small>Works in the app in front when you ask. What it reads there goes to your chosen AI service. It asks before anything is sent or deleted.</small></span><button type="button">Turn on</button></div>
     <div class="row perm" id="p-screen"><span>Seeing the screen<small>For apps and pages it cannot read any other way: one picture of the screen goes to your chosen AI service. After you turn it on, macOS reopens Kairo.</small></span><button type="button">Turn on</button></div>
     <label class="row sw"><span>Open at login</span><input type="checkbox" id="s-login"></label>

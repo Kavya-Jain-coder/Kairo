@@ -2,7 +2,8 @@ import Foundation
 
 struct Settings: Codable {
     var name = "", sound = "", voice = "george", speed = 1.0
-    var voiceOn = true, deep = false, wake = true, follow = true, widget = true
+    var voiceOn = true, deep = false, wake = false, follow = false, widget = true
+    var welcomePending = true
     var replyLanguage = ReplyLanguage.auto, briefReplies = false
     var followSeconds = FollowUpWindow.standard
     var routines: [Routine] = []
@@ -16,7 +17,10 @@ struct Settings: Codable {
         let c = try d.container(keyedBy: CodingKeys.self)
         func get<T: Decodable>(_ k: CodingKeys, _ v: T) -> T { ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? v }
         name = get(.name, name); sound = get(.sound, sound); voice = get(.voice, voice); speed = get(.speed, speed)
-        voiceOn = get(.voiceOn, voiceOn); deep = get(.deep, deep); wake = get(.wake, wake); follow = get(.follow, follow); allowed = get(.allowed, allowed); service = get(.service, service)
+        voiceOn = get(.voiceOn, voiceOn); deep = get(.deep, deep); wake = get(.wake, wake)
+        // Pre-follow-up settings used true. An explicit invalid value should fail closed.
+        follow = c.contains(.follow) ? get(.follow, false) : true
+        allowed = get(.allowed, allowed); service = get(.service, service)
         replyLanguage = get(.replyLanguage, .auto)
         briefReplies = get(.briefReplies, false)
         let seconds = get(.followSeconds, followSeconds)
@@ -25,7 +29,9 @@ struct Settings: Codable {
         for key in ["files.read", "files.find", "clipboard"] { allowed[key] = nil }
         routines = get(.routines, [])
         automatic = get(.automatic, false) && canSwitch
-        widget = get(.widget, widget); if !c.contains(.widget) { wake = true } // the floating icon is meant to be spoken to; both can be turned off
+        widget = get(.widget, widget)
+        // An existing settings file predates Quick start. Never opt it into wake listening.
+        welcomePending = get(.welcomePending, false)
     }
 }
 struct Memory: Codable { var id: String, text: String, at: Date }

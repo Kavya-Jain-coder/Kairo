@@ -43,13 +43,39 @@ zip="$result/$name.zip"
 export TZ=UTC
 git archive --format=zip --prefix=Kairo-Setup/ -o "$zip" "$commit" -- \
   setup.sh build.sh Info.plist Kairo.icns README.md Sources UI Vendor/include Vendor/lib \
-  Vendor/models/silero_vad.onnx Distribution/dependencies.sha256 Distribution/Notices
+  Vendor/models/silero_vad.onnx Distribution/dependencies.sha256 Distribution/Notices Distribution/replace.zsh
 python3 - "$zip" "$commit" <<'PY'
 import subprocess
 import sys
 import zipfile
 path, commit = sys.argv[1:]
 with zipfile.ZipFile(path, "a") as archive:
+    # Check committed files too. An ignored or untracked file is already excluded by Git.
+    import re
+    import stat
+    prefix = "Kairo-Setup/"
+    manifest = "Distribution/dependencies.sha256"
+    allowed = {"setup.sh", "build.sh", "Info.plist", "Kairo.icns", "README.md", manifest,
+               "Distribution/replace.zsh", "Sources/Bridging.h", "UI/app.js", "UI/core.js", "UI/doc.js", "UI/style.css", "UI/index.html",
+               "Distribution/Notices/Apache-2.0.txt", "Distribution/Notices/GPL-3.0.txt",
+               "Distribution/Notices/Components.txt"}
+    for line in archive.read(prefix + manifest).decode("ascii").splitlines():
+        match = re.fullmatch(r"[a-f0-9]{64}  ((?:UI/vendor|Vendor/(?:include|lib|models))/[A-Za-z0-9_./-]+)", line)
+        if not match or any(part in ("", ".", "..") for part in match[1].split("/")):
+            sys.exit("Invalid dependency path in the source kit.")
+        allowed.add(match[1])
+    seen = set()
+    for item in archive.infolist():
+        name = item.filename[len(prefix):]
+        if not item.filename.startswith(prefix) or stat.S_ISLNK(item.external_attr >> 16):
+            sys.exit("Unsafe entry in source kit.")
+        if name.casefold() in seen:
+            sys.exit("Duplicate path in source kit.")
+        seen.add(name.casefold())
+        if item.is_dir():
+            continue
+        if name not in allowed and not re.fullmatch(r"Sources/[A-Za-z][A-Za-z0-9_]*\.swift", name):
+            sys.exit("Unexpected file in source kit: " + name)
     stamp = archive.infolist()[0].date_time
     guide = subprocess.check_output(["git", "show", commit + ":Distribution/Free Setup.html"])
     for name, data in [("Start Here.html", guide), ("SOURCE.txt", (commit + "\n").encode())]:
@@ -100,9 +126,9 @@ The kit includes prebuilt speech libraries and uses the system voice. No paid Ap
 
 1. Download **$name.zip**, extract it in Downloads and open **Start Here.html** inside **Kairo-Setup**.
 2. Install Apple's Command Line Tools if needed. Follow the ZIP command in the guide.
-3. Open Show Kairo from the menu bar and type **What time is it?** You can skip permissions for this test.
+3. Choose a language in **Quick start** and click the time question. The example reads your Mac clock without requesting permissions.
 
-Wake listening starts on after microphone approval. Only grant permissions you need.
+Wake listening and follow-ups start off for new users. Press **Control + Option + K** to try voice. Grant only the permissions you need.
 AI requests can include screen content and files. Check the target before approving actions.
 Try “Repeat that” or “Hindi mein samjhao” after an AI reply. Speech recognition varies by speaker and language.
 

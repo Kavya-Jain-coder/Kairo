@@ -10,6 +10,20 @@ struct LocalChat {
     private var history: [[String: String]] = []
     struct Issue: Error { let message: String }
 
+    static func failureMessage(_ error: Error) -> String {
+        if let issue = error as? Issue { return issue.message }
+        switch (error as? URLError)?.code {
+        case .cannotConnectToHost, .cannotFindHost:
+            return "Open Ollama on this Mac, wait for it to start, then ask again."
+        case .timedOut:
+            return "Ollama took too long. Give the model time to load, then try a shorter question."
+        case .networkConnectionLost:
+            return "The connection to Ollama stopped mid-reply. Check that it is still running before trying again."
+        default:
+            return "Ollama could not finish the reply. Check that Ollama is running and try again."
+        }
+    }
+
     func request(_ text: String, loose: Bool, guidance: String = "") throws -> URLRequest {
         var prompt = """
         You are Kairo, running locally on a Mac. Reply briefly. Follow explicit language requests, then the default reply preference, otherwise match the user's language, including Hinglish.

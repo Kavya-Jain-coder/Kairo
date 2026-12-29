@@ -4,11 +4,23 @@ import AVFoundation
 import ServiceManagement
 
 extension Kairo {
+    var shouldWelcome: Bool {
+        #if PROBE
+        return false
+        #else
+        return store.settings.welcomePending
+        #endif
+    }
+
     func pushSettings() { ui(["t": "settings", "settings": payload()]) }
     func payload() -> [String: Any] {
         let s = store.settings
-        return ["routines": s.routines.map { ["name": $0.name, "steps": $0.lines.joined(separator: "\n")] },
-                "name": s.name, "sound": s.sound, "voiceOn": s.voiceOn, "deep": s.deep, "speed": s.speed, "wake": s.wake, "follow": s.follow, "followSeconds": s.followSeconds, "widget": s.widget, "hands": Hands.allowed, "screen": CGPreflightScreenCaptureAccess(), "mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "login": SMAppService.mainApp.status == .enabled, "voice": s.voice,
+        return ["welcomePending": shouldWelcome,
+                "micDenied": AVCaptureDevice.authorizationStatus(for: .audio) == .denied,
+                "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+                "routines": s.routines.map { ["name": $0.name, "steps": $0.lines.joined(separator: "\n")] },
+                "name": s.name, "sound": s.sound, "voiceOn": s.voiceOn, "deep": s.deep, "speed": s.speed, "wake": s.wake, "follow": s.follow, "followSeconds": s.followSeconds, "widget": s.widget, "hands": Hands.allowed, "screen": CGPreflightScreenCaptureAccess(), "mic": Ears.authorized, "login": SMAppService.mainApp.status == .enabled, "voice": s.voice,
                 "voices": Voice.all.map { ["id": $0.id, "name": $0.name, "note": $0.note] }, "memory": store.memory.map { ["id": $0.id, "text": $0.text] }, "allowed": s.allowed.sorted { $0.value < $1.value }.map { ["id": $0.key, "title": $0.value] },
                 "replyLanguage": s.replyLanguage.rawValue, "briefReplies": s.briefReplies,
                 "canSwitch": s.canSwitch, "automatic": s.automatic,

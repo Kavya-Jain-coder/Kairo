@@ -263,6 +263,18 @@ extension Speech {
 
     static let hindiNumbers: [String] = ["शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ", "दस", "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस", "बीस", "इक्कीस", "बाईस", "तेईस", "चौबीस", "पच्चीस", "छब्बीस", "सत्ताईस", "अट्ठाईस", "उनतीस", "तीस", "इकतीस", "बत्तीस", "तैंतीस", "चौंतीस", "पैंतीस", "छत्तीस", "सैंतीस", "अड़तीस", "उनतालीस", "चालीस", "इकतालीस", "बयालीस", "तैंतालीस", "चवालीस", "पैंतालीस", "छियालीस", "सैंतालीस", "अड़तालीस", "उनचास", "पचास", "इक्यावन", "बावन", "तिरेपन", "चौवन", "पचपन", "छप्पन", "सत्तावन", "अट्ठावन", "उनसठ"]
     /// (English, Hindi for the voice, Hindi for the caption)
+    enum ClockExample: String, CaseIterable {
+        case en, hi, mix
+        func answer(at date: Date = Date()) -> String {
+            let time = Speech.told("time", at: date)
+            switch self {
+            case .en: return time.en
+            case .hi: return time.hi
+            case .mix: return time.show
+            }
+        }
+    }
+
     static func told(_ what: String, at d: Date = Date()) -> (en: String, hi: String, show: String) {
         let c = Calendar.current.dateComponents([.hour, .minute, .weekday, .day, .month], from: d), f = DateFormatter(); f.locale = Locale(identifier: "en_IN")
         if what == "time" {

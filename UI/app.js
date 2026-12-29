@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s), body = document.body;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const send = m => { try { webkit.messageHandlers.kairo.postMessage(m); } catch { console.log('→', JSON.stringify(m)); } };
 
-let S = { name: '', voiceOn: true }, state = 'idle', followUp = false, busy = false, ex = null, naming = false, approval = null, timers = [], tools = new Map(), view = 'core', pinned = false;
+let S = { name: '', voiceOn: true }, state = 'idle', followUp = false, busy = false, ex = null, approval = null, timers = [], tools = new Map(), view = 'core', pinned = false;
 
 /* ---------- layout: CSS places an invisible slot, the core glides to it ---------- */
 function place(snap) {
@@ -26,7 +26,7 @@ function setMode(s) {
   const m = $('#mode'), t = shown === 'listening' && followUp ? 'Listening · No wake word' : shown === 'working' ? running.label : LABEL[shown]; m.textContent = t || '';
   // while a tool runs, say what it is doing where the question was, so nothing jumps
   if (shown === 'working' && running.detail && /\b(was|doing)\b/.test($('#caption').className)) capPlain(running.detail, 'doing');
-  $('#input').placeholder = shown === 'listening' ? 'Listening…' : naming ? 'Type your name' : 'Ask anything';
+  $('#input').placeholder = shown === 'listening' ? 'Listening…' : 'Ask anything';
   body.classList.toggle('busy', busy || s === 'speaking'); $('#send').setAttribute('aria-label', busy || s === 'speaking' ? 'Stop' : 'Send');
 }
 
@@ -59,6 +59,7 @@ function tick() {
 
 /* ---------- conversation ---------- */
 function ask(text) {
+  leaveGuide(); $('#recover').hidden = true;
   finish(); capPlain(text, 'you was'); $('#tips').replaceChildren();
   const box = el('article', 'ex'), q = el('p', 'q', text), lead = el('p', 'lead'), doc = el('div', 'doc'), meta = el('div', 'meta'); box.append(q, lead, doc, meta); $('#log').append(box);
   ex = { box, lead, doc, meta, show: '', q: text, dirty: false, live: true, t0: performance.now() }; cap.text = ''; tools.clear();
@@ -93,8 +94,61 @@ function clock() {
   clockTick = setTimeout(clock, period - d.getTime() % period);
 }
 
-const TIPS = ['What can you do?', 'Brief me on today’s top news', 'How is my Mac doing?', 'What’s on my screen?'];
-function tips() { $('#tips').replaceChildren(...TIPS.map(t => { const b = el('button', '', t); b.type = 'button'; b.onclick = () => submit(t); return b; })); }
+const TIPS = ['What time is it?', 'What is the date today?', 'Kya time ho raha hai?'];
+function tips() {
+  $('#tips').replaceChildren(...TIPS.map(t => {
+    const b = el('button', '', t);
+    b.type = 'button';
+    b.onclick = () => { if (!input.value) input.value = t; fit(); input.focus(); };
+    return b;
+  }));
+}
+
+const examples = { en: 'What time is it?', hi: 'समय बताओ', mix: 'Kya time ho raha hai?' };
+const guide = $('#welcome');
+const shortWindow = matchMedia('(max-width: 760px) and (max-height: 580px)');
+function syncOrb() {
+  Core.rest(away || !guide.hidden);
+  Core.pause(!hudVisible || (!guide.hidden && shortWindow.matches));
+}
+shortWindow.addEventListener('change', syncOrb);
+let choice = 'en', away = false;
+function guideAvailable() { return !busy && !approval && state !== 'listening' && !$('#files').childElementCount; }
+function displayGuide(open) {
+  guide.hidden = !open;
+  body.classList.toggle('welcoming', open);
+  syncOrb();
+  place(true);
+  (open ? $('#try-clock') : input).focus({ preventScroll: true });
+}
+function leaveGuide() {
+  if (guide.hidden) return;
+  displayGuide(false);
+  if (S.welcomePending) {
+    S.welcomePending = false;
+    send({ t: 'set', k: 'welcomePending', v: false });
+  }
+}
+function chooseExample(button) {
+  choice = button.dataset.example;
+  for (const item of document.querySelectorAll('#examples button')) item.setAttribute('aria-pressed', item === button);
+  const label = $('#try-clock span');
+  label.lang = choice === 'hi' ? 'hi' : 'en';
+  label.textContent = examples[choice];
+}
+for (const button of document.querySelectorAll('#examples button')) button.onclick = () => chooseExample(button);
+$('#try-clock').onclick = () => {
+  if (!guideAvailable()) return;
+  leaveGuide();
+  send({ t: 'tryClock', id: choice });
+};
+$('#start-typing').onclick = leaveGuide;
+$('#voice-setup').onclick = () => { leaveGuide(); toggleSettings(true, '#s-wake'); };
+$('#quick-start').onclick = () => {
+  if (!guideAvailable()) return;
+  toggleSettings(false);
+  displayGuide(true);
+};
 
 /* ---------- settings ---------- */
 const routineForm = $('#routine-form'), routineStatus = $('#routine-status');
@@ -137,6 +191,10 @@ routineForm.onsubmit = e => {
 function settings(s) {
   if (s.routines) showRoutines(s.routines);
   S = { ...S, ...s };
+  $('#build').textContent = S.version && S.build ? S.version + ' · Build ' + S.build : '';
+  $('#wake-hint').textContent = S.micDenied
+    ? 'Microphone access is off. Enable Kairo in System Settings → Privacy & Security → Microphone first.'
+    : 'The microphone stays on while listening for “Kairo”. Wake detection runs on this Mac.';
   $('#s-automatic').disabled = !S.canSwitch;
   $('#s-automatic').checked = !!S.automatic;
   $('#auto-help').textContent = S.canSwitch
@@ -155,7 +213,40 @@ function settings(s) {
   if (S.allowed) { const box = $('#s-allow'); box.replaceChildren(); if (S.allowed.length) { const ul = el('ul'); for (const a of S.allowed) { const li = el('li'), b = el('button', '', 'Ask again'); b.onclick = () => send({ t: 'revoke', id: a.id }); li.append(el('span', '', 'Always allowed: ' + a.title), b); ul.append(li); } box.append(ul); } }
   if (S.about) $('#s-about').textContent = S.about;
 }
-function toggleSettings(on) { const p = $('#settings'), open = on ?? !p.classList.contains('open'); p.classList.toggle('open', open); p.inert = !open; if (!open) $('#input').focus(); }
+function toggleSettings(on, target) {
+  const p = $('#settings'), open = on ?? !p.classList.contains('open');
+  if (open && approval) return;
+  p.classList.toggle('open', open);
+  p.inert = !open;
+  for (const node of [guide, $('#dock'), $('#dossier'), $('#top')]) node.inert = open;
+  $('#open-settings').setAttribute('aria-expanded', open);
+  if (!open) return (guide.hidden ? input : $('#try-clock')).focus();
+  $('#quick-start').disabled = !guideAvailable();
+  const focus = target ? $(target) : $('#set-close');
+  if (target) focus.scrollIntoView({block: 'center'});
+  else $('#settings .body').scrollTop = 0;
+  focus.focus({preventScroll: true});
+}
+$('#open-settings').onclick = () => toggleSettings(true);
+
+function notice(e) {
+  feed('', e.text, e.bad ? 'bad' : '');
+  if (!e.caption) return;
+  leaveGuide();
+  capPlain(e.text);
+  const button = $('#recover');
+  const mic = e.recovery === 'mic' && !S.mic;
+  button.hidden = !!approval || !(mic || e.recovery === 'ai');
+  if (!button.hidden) {
+    $('#tips').replaceChildren();
+    button.textContent = mic ? 'Microphone settings' : 'AI settings';
+    button.onclick = () => toggleSettings(true, mic ? '#p-mic button' : '#p-brain button');
+  }
+  if (e.bad) {
+    setMode('error');
+    setTimeout(() => state === 'error' && setMode('idle'), 2600);
+  }
+}
 
 /* ---------- events from Swift ---------- */
 const H = {
@@ -165,9 +256,22 @@ const H = {
     routineStatus.textContent = e.error || 'Saved. Say “Run routine ' + e.saved + '”.';
     routineStatus.scrollIntoView({ block: 'nearest' });
   },
-  init(e) { settings(e.settings); naming = !S.name; body.classList.remove('off'); Core.boot(); setMode('idle'); if (!naming) tips(); capPlain(e.greet || ''); cap.text = e.greet || ''; capPlain(''); capAdd(e.greet || ''); if (!S.voiceOn || !e.speaking) lightAll(); cap.text = ''; $('#input').focus(); },
+  init(e) {
+    settings(e.settings);
+    body.classList.remove('off');
+    Core.boot();
+    setMode('idle');
+    tips();
+    capPlain('');
+    capAdd(e.greet || '');
+    if (!S.voiceOn || !e.speaking) lightAll();
+    cap.text = '';
+    displayGuide(!!S.welcomePending && guideAvailable());
+  },
   link(e) { $('#link').dataset.s = e.s; $('#link span').textContent = e.text; },
-  state(e) { followUp = e.s === 'listening' && !!e.follow; if (e.s === 'listening' && (!followUp || $('#caption').classList.contains('you'))) capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
+  state(e) {
+    if (e.busy || e.s === 'listening') { leaveGuide(); $('#recover').hidden = true; }
+    followUp = e.s === 'listening' && !!e.follow; if (e.s === 'listening' && (!followUp || $('#caption').classList.contains('you'))) capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); $('#quick-start').disabled = !guideAvailable(); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
   partial(e) { capPlain(e.text, 'you'); },
   ask(e) { busy = true; ask(e.text); },
   say(e) { capAdd(e.d); }, show(e) { showMore(e.d); },
@@ -176,10 +280,12 @@ const H = {
     ex.meta.replaceChildren(el('span', '', e.stopped ? 'Stopped' : `${(e.ms / 1000).toFixed(1)} s`)); if (ex.show.trim()) { const src = ex, b = el('button', '', 'Copy answer'); b.onclick = () => { send({ t: 'copy', text: src.show.trim() }); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy answer', 1400); }; ex.meta.append(b); } ex.meta.classList.add('in'); setMode(state); },
   spoken(e) { spoken(e.text, e.dur); }, quiet() { lightAll(); },
   // a line Kairo says on its own (greeting, timer), outside any exchange
-  line(e) { capPlain(''); const keep = ex; ex = null; cap.text = ''; capAdd(e.text); ex = keep; if (!e.speaking) lightAll(); cap.text = ''; if (e.text && view === 'dossier' && e.alert) show('core'); },
+  line(e) { leaveGuide(); $('#recover').hidden = true; capPlain(''); const keep = ex; ex = null; cap.text = ''; capAdd(e.text); ex = keep; if (!e.speaking) lightAll(); cap.text = ''; if (e.text && view === 'dossier' && e.alert) show('core'); },
   level(e) { Core.audio(e.l, e.b); },
   tele(e) { Core.gauges(e); $('#tele').replaceChildren(...e.rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)])); },
   approve(e) {
+    leaveGuide();
+    $('#recover').hidden = true;
     approval = e;
     toggleSettings(false);
     const detail = $('#ap-detail'), box = $('#approve');
@@ -210,48 +316,28 @@ const H = {
     setMode(state);
   },
   approveGone(e) { if (approval && approval.id === e.id) { approval = null; $('#approve').hidden = true; $('#input').focus(); setMode(state); } },
-  timers(e) { timers = e.list; if (!timers.length) onTimers(); clock(); }, settings(e) { settings(e.settings); if (naming && S.name) { naming = false; setMode(state); if (!ex) tips(); } },
-  notice(e) { feed('', e.text, e.bad ? 'bad' : ''); if (e.caption) { capPlain(e.text); if (e.bad) { setMode('error'); setTimeout(() => state === 'error' && setMode('idle'), 2600); } } },
-  view(e) { if (e.v === 'settings') toggleSettings(); if (e.v === 'history' && ($('#log').children.length || view === 'dossier')) show(view === 'dossier' ? 'core' : 'dossier'); if (e.v === 'focus') $('#input').focus(); },
-  cleared() { ex = null; $('#log').replaceChildren(); $('#feed').replaceChildren(); capPlain(''); show('core'); tips(); setMode('idle'); },
-  files(e) { $('#files').replaceChildren(...e.list.map((n, i) => { const li = el('li'), x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + n); x.onclick = () => send({ t: 'detach', i }); li.append(el('span', '', n), x); return li; })); if (!busy && !naming) input.placeholder = e.list.length ? 'Ask about ' + (e.list.length > 1 ? 'these files' : 'this file') : 'Ask anything'; },
+  timers(e) { timers = e.list; if (!timers.length) onTimers(); clock(); }, settings(e) { settings(e.settings); },
+  notice,
+  view(e) { if (e.v === 'settings') toggleSettings(); if (e.v === 'history' && ($('#log').children.length || view === 'dossier')) show(view === 'dossier' ? 'core' : 'dossier'); if (e.v === 'focus' && $('#settings').inert) (guide.hidden ? input : $('#try-clock')).focus(); },
+  cleared() { $('#recover').hidden = true; ex = null; $('#log').replaceChildren(); $('#feed').replaceChildren(); capPlain(''); show('core'); tips(); setMode('idle'); },
+  files(e) {
+    if (e.list.length) leaveGuide();
+    $('#files').replaceChildren(...e.list.map((n, i) => { const li = el('li'), x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + n); x.onclick = () => send({ t: 'detach', i }); li.append(el('span', '', n), x); return li; })); $('#quick-start').disabled = !guideAvailable(); if (!busy) input.placeholder = e.list.length ? 'Ask about ' + (e.list.length > 1 ? 'these files' : 'this file') : 'Ask anything'; },
   power(e) { Core.power(e.saving); },
-  visible(e) { hudVisible = e.on; Core.pause(!e.on); clock(); }, away(e) { Core.rest(e.on); }
+  visible(e) { hudVisible = e.on; syncOrb(); clock(); }, away(e) { away = e.on; Core.rest(away || !guide.hidden); }
 };
 window.KairoUI = { on(e) { const f = H[e.t]; if (!f) return; try { f(e); } catch (x) { console.error(e.t, x); send({ t: 'log', text: `${e.t}: ${x.message}` }); } } };
 
 /* ---------- input ---------- */
 const input = $('#input');
 function fit() { input.style.height = '38px'; input.style.height = Math.min(148, input.scrollHeight) + 'px'; }
-// The reply to "What should I call you?". Only a clear name is taken here; anything else goes to Claude, who
-// knows what was asked. "Priya", "I'm Priya", "call me boss" are clear; "latest news" and "i'm tired" are not.
-const NOTNAME = /^(?:hi|hello|hey|yo|kairo|yes|yeah|no|nope|ok|okay|sure|thanks|thank|please|test|testing|skip|later|nothing|none|there|what|who|why|how|when|where|which|can|could|do|does|is|are|will|would|should|tell|show|open|play|pause|set|start|stop|search|find|give|write|explain|help|good|not|weather|news|time|date|today|tomorrow|calendar|reminders?|timer|alarm|music|spotify|safari|chrome|youtube|google|gmail|email|notes?|battery|volume|settings|summari[sz]e|translate|define|calculate|convert|compare|draft|brief|joke|quit|exit|cancel|mute|screen|clipboard|maths?|code)$/i;
-function nameIn(t) {
-  // Strip sentence punctuation once, before testing individual name words.
-  // A period may also belong to an initial, as in "A. P. Singh".
-  let end = t.length;
-  while (end && /[\s.!]/u.test(t[end - 1])) end--;
-  let name = t.slice(0, end);
-  const greeting = /^(?:hi|hello|hey)\b[\s,!.]*/i.exec(name);
-  if (greeting) name = name.slice(greeting[0].length).replace(/^kairo\b[\s,!.]*/i, '');
-  const explicit = /^(?:(?:you can |please |just )*call me|my name(?:['’]?s| is)|the name['’]?s)\s+/i.exec(name);
-  const intro = explicit || /^(?:it['’]?s|i['’]?m|i am|this is)\s+/i.exec(name);
-  if (intro) name = name.slice(intro[0].length);
-  const words = name.split(/\s+/, 4);
-  if (words.length > 3 || NOTNAME.test(words[0])) return '';
-  if (!words.every(w => /^\p{L}[\p{L}\p{M}'’.-]*$/u.test(w))) return '';
-  if (!explicit && (intro || words.length > 1) && words.some(w => /^\p{Ll}/u.test(w))) return '';
-  const lowercase = name === name.toLowerCase();
-  return words.map(w => lowercase ? w[0].toUpperCase() + w.slice(1) : w).join(' ');
-}
 function submit(text) {
-  text = text.trim(); if (!text) return; input.value = ''; fit();
-  if (naming) { naming = false; setMode('idle'); const name = $('#files').children.length ? '' : nameIn(text); if (name) { send({ t: 'set', k: 'name', v: name, first: true }); tips(); return; } }
+  text = text.trim(); if (!text) return; input.value = ''; $('#tips').hidden = false; fit();
   send({ t: 'ask', text });
 }
 const active = () => busy || state === 'speaking' || state === 'listening';
 $('#cmd').onsubmit = e => { e.preventDefault(); if (!input.value.trim() && active()) return send({ t: 'stop' }); submit(input.value); };
-input.oninput = () => { fit(); if (input.value.length === 1 && state === 'speaking') send({ t: 'hush' }); if (input.value && state === 'listening') send({ t: 'hush' }); };
+input.oninput = () => { $('#tips').hidden = !!input.value; fit(); if (input.value.length === 1 && state === 'speaking') send({ t: 'hush' }); if (input.value && state === 'listening') send({ t: 'hush' }); };
 input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (input.value.trim()) submit(input.value); } };
 $('#send').addEventListener('click', e => { if ((busy || state === 'speaking') && !input.value.trim()) { e.preventDefault(); send({ t: 'stop' }); } });
 $('#mic').onclick = () => send({ t: 'talk' });
@@ -260,6 +346,7 @@ for (const b of document.querySelectorAll('#approve button')) b.onclick = () => 
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; e.preventDefault();
   if (approval) return send({ t: 'approve', id: approval.id, d: 'deny' }); if ($('#settings').classList.contains('open')) return toggleSettings(false);
+  if (!guide.hidden) return leaveGuide();
   if (active()) return send({ t: 'stop' }); if (view === 'dossier') return show('core'); send({ t: 'hide' });
 });
 document.addEventListener('click', e => {

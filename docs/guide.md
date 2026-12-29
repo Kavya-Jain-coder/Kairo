@@ -2,6 +2,16 @@
 
 [Install and try Kairo](../README.md#install-kairo) · [AI setup](../README.md#add-ai) · [Troubleshooting](../README.md#troubleshooting)
 
+## First session
+
+Open **Quick start** on a new installation or choose **Settings → Quick start** later. Select a language and click the clock question. Kairo reads the system clock locally. The button does not send chat text, call a model, request a permission or change the default reply language. The regular message box sends what you type when you press Return. Use **Settings → Call me** if you want a personalized greeting.
+
+**Start typing** and Escape leave the guide. **Voice settings** opens the hands-free controls without granting access. The guide also yields to an incoming approval, an attachment or a new request. Finish a request or remove attachments before reopening it.
+
+Wake and follow-up listening are off on fresh installations. Press **Control + Option + K** to try one voice command. If microphone access was denied, open **System Settings → Privacy & Security → Microphone** and enable Kairo. Restart it if macOS asks. Accessibility and screen recording are separate choices. Enabling one does not request the other.
+
+A failed automatic local chat stays local. For a connection error, start Ollama. For a missing model, run `ollama pull qwen3:1.7b`. After a timeout, wait for the model to load. **AI settings** lets you inspect the selected service before sending a new question.
+
 ## Everyday controls
 
 | Action | How |
@@ -194,7 +204,7 @@ Review any output for personal information before sharing it.
 
 From the repository root, run `./build.sh` to build and verify `build/Kairo.app` or `./build.sh probe` for a separate test app. Read [Probe.swift](../Sources/Probe.swift) before launching the probe. Use `./build.sh install` only when ready to replace the installed app.
 
-**Signing.** By default, a rebuild can require new macOS permission grants. The optional `./build.sh key` creates a local signing identity in `signing/` for future builds. Software running as your user could use that identity to sign a look-alike app. Keep this folder private. The first install with a new key still resets permissions.
+**Signing.** By default, a rebuild can require new macOS permission grants. The optional `./build.sh key` creates a local signing identity in `signing/` for future builds. Software running as your user could use that identity to sign a look-alike app. Keep this folder private. The developer installer stages the new bundle and keeps the previous copy until signature verification at the destination succeeds. It leaves macOS privacy grants alone. After an identity change, you may need to remove and re-add Kairo under Privacy & Security.
 
 **Tests.** With Swift 6.2 or newer and Node.js installed, run `./Tests/run.sh`. It parses the regular and probe builds, runs offline Swift checks and checks the JavaScript syntax. Use `./Tests/run.sh --swift-only` if Node.js is unavailable. For the interface suite, use Python 3.12 and Chromium in a virtual environment outside the repository.
 

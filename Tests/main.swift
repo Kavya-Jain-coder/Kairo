@@ -130,6 +130,28 @@ for cut in 0...reply.count {
 
 let previous = try JSONDecoder().decode(Settings.self, from: Data(#"{"name":"Test","widget":true,"wake":false}"#.utf8))
 check(previous.routines.isEmpty && previous.name == "Test" && !previous.wake, "old settings retain preferences")
+let sampleDate = Date(timeIntervalSince1970: 1_800_000_000)
+let clockWords = Speech.told("time", at: sampleDate)
+check(Speech.ClockExample.allCases.map { $0.answer(at: sampleDate) } == [clockWords.en, clockWords.hi, clockWords.show], "three local clock examples")
+check(Speech.ClockExample(rawValue: "open Notes") == nil, "example selectors are not commands")
+let freshInstall = Settings()
+check(freshInstall.welcomePending && !freshInstall.wake && !freshInstall.follow, "new installations start without background listening")
+check(!previous.welcomePending && previous.follow, "existing users keep their original follow-up default")
+let oldOff = try JSONDecoder().decode(Settings.self, from: Data(#"{"wake":false,"follow":false}"#.utf8))
+check(!oldOff.wake && !oldOff.follow, "missing legacy widget flag never overrides opt-out")
+let oldOn = try JSONDecoder().decode(Settings.self, from: Data(#"{"wake":true,"follow":true,"widget":false}"#.utf8))
+check(oldOn.wake && oldOn.follow && !oldOn.widget && !oldOn.welcomePending, "preserve saved listening choices")
+let damaged = try JSONDecoder().decode(Settings.self, from: Data(#"{"wake":"yes","follow":1}"#.utf8))
+check(!damaged.wake && !damaged.follow, "invalid preferences cannot start listening")
+var setupChoice = freshInstall
+check(try roundTrip(setupChoice).welcomePending, "guide survives a settings save")
+setupChoice.welcomePending = false
+check(try !roundTrip(setupChoice).welcomePending, "remember dismissal")
+for (code, hint) in [(URLError.Code.cannotConnectToHost, "Open Ollama"), (.timedOut, "too long"), (.networkConnectionLost, "mid-reply")] {
+    check(LocalChat.failureMessage(URLError(code)).contains(hint), "Ollama recovery for \(code)")
+}
+check(LocalChat.failureMessage(LocalChat.Issue(message: "Model missing")) == "Model missing", "retain specific model instructions")
+check(!LocalChat.failureMessage(NSError(domain: "private", code: 1, userInfo: [NSLocalizedDescriptionKey: "private"])).contains("private"), "unexpected failures omit raw details")
 var settings = previous
 let routine = Routine(name: "Study time", lines: ["Open Notes", "Volume 25%", "Timer 25 min", "Mute", "Unmute"])
 settings.routines = [routine]

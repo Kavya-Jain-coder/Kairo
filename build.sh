@@ -50,10 +50,12 @@ if [[ -f $KC && -f signing/password && $MODE != probe ]]; then
   security unlock-keychain -p "$(<signing/password)" $KC
   SIGN=(-s $(security find-certificate -c "Kairo Local Signing" -Z $KC | awk '/SHA-1/{print $NF}') --keychain $KC)
 fi
-if [[ $MODE == install && ( -e /Applications/Kairo.app || -L /Applications/Kairo.app ) ]]; then
-  target=/Applications/Kairo.app
-  identifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$target/Contents/Info.plist" 2>/dev/null || true)
-  if [[ -L "$target" || "$identifier" != local.kairo.assistant ]]; then
+is_kairo_app() {
+  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2>/dev/null) == local.kairo.assistant ]]
+}
+target=/Applications/Kairo.app
+if [[ $MODE == install && ( -e "$target" || -L "$target" ) ]]; then
+  if [[ -L "$target" ]] || ! is_kairo_app "$target"; then
     echo "A different app already uses /Applications/Kairo.app. Nothing was replaced."
     exit 1
   fi
@@ -77,12 +79,9 @@ for f in $C/Frameworks/*.dylib; do codesign -f $SIGN "$f" 2>/dev/null; done
 codesign -f $SIGN "$APP" 2>/dev/null; codesign --verify --deep --strict "$APP"
 echo "Built $PWD/$APP"
 if [[ $MODE == install ]]; then
-  rm -rf /Applications/Kairo.app; mv "$APP" /Applications/ # moved, so Spotlight finds only one Kairo
+  source Distribution/replace.zsh
+  replace_kairo_bundle "$APP" "$target"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Kairo.app
-  # Without a signing key, permissions belong to the exact build that was allowed: old ones would look switched on and do nothing.
-  # With one they carry over, so they are cleared only once, when the key is first used.
-  if [[ $SIGN[2] != - && -f signing/used ]]; then echo "Installed /Applications/Kairo.app (permissions kept)"; exit 0; fi
-  [[ $SIGN[2] != - ]] && touch signing/used
-  for s in Microphone Accessibility ScreenCapture AppleEvents Calendar Reminders; do tccutil reset $s local.kairo.assistant >/dev/null 2>&1 || { sleep 1; tccutil reset $s local.kairo.assistant >/dev/null; } || echo "Could not clear the old $s permission"; done
-  echo "Installed /Applications/Kairo.app"
+  echo "Installed $target. No privacy settings were reset."
+  if [[ $SIGN[2] == - ]]; then echo "macOS may need fresh permission grants for this local build."; fi
 fi

@@ -6,6 +6,8 @@ if [[ $(uname -s) == Darwin ]]; then export MACOSX_DEPLOYMENT_TARGET=26.0; fi
 bash -n release.sh
 ./Tests/distribution.sh
 bash -n setup.sh
+zsh -n build.sh
+zsh Tests/replace.zsh
 bash -n Distribution/source.sh
 ./Tests/setup.sh
 bash -n Benchmarks/run.sh
