@@ -93,6 +93,10 @@ paired, output = pair(["Time kya hai", "Time kya hai",
 assert paired["typed"][1]["actual"] == "open.other"
 assert paired["rows"][2]["actual"] == "unrecognized"
 assert "Both 2 · typed only 1 · second text only 1 · neither 1 · no final text 1" in output
+# These are written examples, including a short form that missed in a paired session.
+# No recording was retained. The second entries are spelling variants.
+clock, _ = pair(["Kya time ho rha h", "Kya time ho raha hai?", "q"])
+assert clock["typed"][0]["actual"] == clock["rows"][0]["actual"] == "tell.time"
 partial, _ = pair(["Time kya hai", "s", "Notes kholo", "Open DahliaSecret", "q"])
 assert len(partial["rows"]) == 1 and partial["rows"][0]["id"] == "mix-202"
 assert partial["rows"][0]["actual"] == "open.other"

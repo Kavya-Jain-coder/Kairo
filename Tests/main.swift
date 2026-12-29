@@ -71,6 +71,28 @@ for transcript in ["samay Batao", "Kairo, samay batao.", "Samay bata do", "waqt 
     check(AutoRoute(input, attached: false, deep: false).tryInstant && Speech.quick(input) == .tell("time"),
           "spoken time request \(transcript)")
 }
+for question in ["Kya time ho rha h", "Kya time ho raha hai?", "Abhi kya time ho raha hai",
+                 "Kairo, kya time hora hai?", "Suno Kairo, kya time ho ra hai?",
+                 "Time kya ho rha h", "Kya time hai?", "Kya samay ho raha hai?",
+                 "Kya waqt hua h", "Kya taim ho raha he", "Kya time horaha hai",
+                 "क्या टाइम हो रहा है?", "अभी क्या समय हो रहा है।", "टाइम क्या हो रहा है?",
+                 "काइरो, क्या time हो रहा है?", "Abhi kya टाइम ho raha hai?"] {
+    for input in [question, Speech.spokenInput(question)] {
+        let route = AutoRoute(input, attached: false, deep: false)
+        check(route.tryInstant && !route.handledOnDevice && Speech.quick(input) == .tell("time"),
+              "resolve a whole clock question locally \(input)")
+        check(PermissionReply.evaluate(input, manual: false) == .pending, "a time question cannot approve")
+    }
+}
+for other in ["Kya time ho rha h London mein?", "Paris mein kya time ho raha hai",
+              "Kya time ho raha hai meeting ka?", "Kya time ho raha hai aur Notes kholo",
+              "Kya time ho rha h mat batao", "Kya time ho rha", "क्या समय हो रहा है लंदन में?",
+              "हो खोलो", "रहा खोलो", "Type the words kya time ho rha h",
+              "Message Asha saying kya time ho rha h"] {
+    check(Speech.quick(other) == nil, "do not extract a clock command or app target \(other)")
+}
+check(DictationIntent.parse("Type the words kya time ho rha h") == .type("kya time ho rha h"),
+      "preserve the literal time question")
 for phrase in ["samay mat batao", "samay nahi batao", "samay batao aur Chrome kholo", "samay banaavo"] {
     check(Speech.quick(Speech.spokenInput(phrase)) == nil, "avoid guessing a time request \(phrase)")
 }

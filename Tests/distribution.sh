@@ -59,7 +59,7 @@ case "$tool" in
       "stapler staple") [[ $CASE != staple ]] ;;
     esac ;;
   plutil) case "$2" in
-    CFBundleShortVersionString) echo 2.5 ;; CFBundleVersion) echo 12 ;;
+    CFBundleShortVersionString) echo 2.5 ;; CFBundleVersion) echo 13 ;;
     status) cat "$6" ;; id) echo 'test-id' ;; esac ;;
   ditto) if [[ $1 == -c ]]; then touch "$5"; else cp -R "$1" "$2"; fi ;;
   hdiutil)
@@ -85,7 +85,7 @@ run() {
   if compgen -G 'build/distribution/.kairo.*' >/dev/null; then echo "Leaked staging directory"; exit 1; fi
   echo "Passed $CASE"
 }
-target=build/distribution/Kairo-2.5-12-arm64
+target=build/distribution/Kairo-2.5-13-arm64
 run doctor doctor ok
 if grep -q submit "$LOG"; then exit 1; fi
 echo edit >> Sources/sample

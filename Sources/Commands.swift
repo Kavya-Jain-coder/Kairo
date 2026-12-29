@@ -133,7 +133,10 @@ extension Speech {
         #"what time is it(?: right now)?"#,
         #"tell me the time(?: right now)?"#,
         #"tell me (?:what time it is|the current time)(?: right now)?"#,
-        #"(?:abhi )?(?:kya (?:time|samay|waqt) hua hai|kitne baj rahe (?:hai|hain))"#
+        // Word order varies between "kya time ho raha hai" and "time kya ho rha h".
+        // Keep speech spellings and chat abbreviations inside the clock grammar.
+        #"(?:abhi )?(?:kya (?:time|samay|waqt|taim)|(?:time|samay|waqt|taim) (?:kya|kitna)) (?:(?:hua|ho ?(?:raha|rha|ra)) )?(?:hai|hain|he|h)"#,
+        #"(?:abhi )?kitne baj rahe (?:hai|hain)"#
     ].joined(separator: "|")
     private static let day = [
         #"(?:what|which) (?:date|day) is it(?: today)?"#,
@@ -192,13 +195,21 @@ extension Speech {
         if !text.has(#"\p{Devanagari}"#) { return text }
         let input = bare(text)
         var result = [String]()
+        var clockOnly = false
         for token in input.split(whereSeparator: \.isWhitespace) {
             let word = String(token)
             if let known = hindiCommands[word] { result.append(known) }
+            else if word == "हो" || word == "रहा" {
+                clockOnly = true
+                result.append(word == "हो" ? "ho" : "raha")
+            }
             else if !word.has(#"\p{Devanagari}"#) { result.append(word) }
             else { return nil }
         }
-        return result.joined(separator: " ")
+        let command = result.joined(separator: " ")
+        // The new verb forms cannot become part of an app or action target.
+        if clockOnly && !plain(command).has("^(?:\(clock))$") { return nil }
+        return command
     }
 
     /// Small commands that are done on the spot. nil: this needs thinking.

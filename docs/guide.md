@@ -22,7 +22,7 @@ Under **Settings → Hands-free**, turn on **Keep listening after each answer**.
 
 Follow-ups are separate requests. Kairo still asks for permissions and confirmations, and speech that sounds like a command can reach the selected AI service. Turn follow-ups off in a shared space. If your speakers drown out your voice, use the keyboard shortcut or headphones. With a Bluetooth headset selected, Kairo uses the Mac's built-in microphone to avoid switching the headset to telephone audio quality.
 
-Built-in commands cover common actions such as opening apps, navigating tabs, scrolling, changing volume and telling the time. Try “naya tab”, “peeche jao” or “volume up”. Searches and video playback may contact websites even when they skip the AI model.
+Built-in commands cover common actions such as opening apps, navigating tabs, scrolling, changing volume and telling the time. Try “naya tab”, “peeche jao” or “volume up”. “Kya time ho rha h”, “Kya time ho raha hai?” and “क्या टाइम हो रहा है?” use the Mac clock. Searches and video playback may contact websites even when they skip the AI model.
 
 With a suitable model and permissions, Kairo can read a window, click controls, check a calendar, draft email, read files or run a Shortcut. Review actions in unfamiliar apps. Model accuracy varies by language and task.
 
