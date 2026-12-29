@@ -39,7 +39,8 @@ extension Speech {
              "haan", "han", "haan ji", "haan bhej do", "haan bhejdo", "haan kar do",
              "haan ji kar do", "haan ji kar dijiye", "haan kar dijiye",
              "हाँ", "हां", "हाँ भेज दो", "हां भेज दो", "हाँ कर दो", "हां कर दो",
-             "हाँ कर दीजिए", "हां कर दीजिए", "हाँ जी कर दो", "हां जी कर दो":
+             "हाँ कर दीजिए", "हां कर दीजिए", "हाँ जी कर दो", "हां जी कर दो",
+             "हाँ जी कर दीजिए", "हां जी कर दीजिए":
             return !question.isEmpty && echoes(s, question) ? nil : .yes
         case "no", "no thanks", "no please", "no leave it alone", "leave it alone", "no thank you", "nope", "deny", "cancel", "not now",
              "don't", "don't send", "don't send it", "do not send it", "don't do it", "do not do it",
@@ -62,7 +63,11 @@ extension Speech {
 
     static func echoes(_ s: String, _ question: String) -> Bool {
         func words(_ text: String) -> [Substring] {
-            text.lowercased().swap(#"[^\p{L}\p{M}\p{N}]+"#, " ").split(separator: " ")
+            // Compare equivalent spellings only for echo suppression, never to grant access.
+            text.lowercased().replacingOccurrences(of: "हां", with: "हाँ")
+                .swap(#"[^\p{L}\p{M}\p{N}]+"#, " ")
+                .replacingOccurrences(of: "हाँ जी कर दीजिए", with: "haan ji kar dijiye")
+                .split(separator: " ")
         }
         let heard = words(replyWords(s) ?? s)
         let prompt = words(question)

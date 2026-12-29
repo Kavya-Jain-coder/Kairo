@@ -19,6 +19,10 @@ run = subprocess.run([base / "kairo-bench", "pair-text", "mix"], cwd=base.parent
 pair = next(base.parents[1] / line.removeprefix("Report saved in ")
             for line in run.stdout.splitlines() if line.startswith("Report saved in "))
 field = json.loads((base / "field.json").read_text())
+retest = subprocess.run([base / "kairo-bench", "practice", "phase18"], cwd=base.parents[1],
+                        input="\n" * 9 + "हाँ जी कर दीजिए\nq\n", capture_output=True, text=True, check=True, timeout=30)
+fixed = next(base.parents[1] / line.removeprefix("Report saved in ")
+             for line in retest.stdout.splitlines() if line.startswith("Report saved in "))
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"))
     for width in (380, 1200):
@@ -61,6 +65,12 @@ with sync_playwright() as p:
         assert "No matching rows" in page.locator("#details").text_content()
         page.locator("#miss").uncheck()
         assert page.locator("#details tbody th").count() == 3
+        assert "120 / 120" in page.locator("#stats").text_content()
+        page.set_content(fixed.read_text())
+        assert "Phase 18" in page.title() and "fixed prompts" in page.locator("#note").text_content()
+        assert "1 of 12 goals" in page.locator("#note").text_content()
+        page.locator("#group").select_option("manual")
+        assert "Screen only" in page.locator("#details").text_content()
         page.set_content(pair.read_text())
         assert page.locator("#details tbody th").count() == 2
         assert "No microphone" in page.locator("#note").text_content()

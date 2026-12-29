@@ -50,22 +50,36 @@ open build/bench/field.html
 
 [The 120 cases](field.tsv) cover 40 scenarios with English, Hindi and Hinglish versions. They were written for Kairo. Commit `31d8f1b` fixed the wording and expected outcomes before the first run with the [Phase 15 parser](https://github.com/Kavya-Jain-coder/Kairo/commit/e3a16f75268592dc61a71781e12070135507c946). The loader rejects normalized repeats from the original 300 cases, the 90 challenge cases and the 18 prompts. Translations, related phrases and familiar scenarios still overlap in meaning.
 
-The [first results](field-baseline.tsv) and the repeat run below used Swift on Linux. We used the first results to improve Kairo. Only the first column of scores represents the parser's first attempt on these examples. Neither run measures speech recognition, live task completion or success rates for other users.
+The [first results](field-baseline.tsv) and the repeat runs used Swift on Linux. We used the misses to improve Kairo. Only the first score column represents the parser's first attempt on these examples. These results measure how Kairo classifies written input. Speech recognition and task completion on a Mac need separate tests.
 
-| Language | Phase 15 first run | Phase 16 repeat |
-| --- | ---: | ---: |
-| English | 34/40 | 39/40 |
-| Hindi | 27/40 | 35/40 |
-| Hinglish | 30/40 | 37/40 |
-| **Total** | **91/120** | **111/120** |
+| Language | Phase 15 first run | Phases 16 and 17 | Phase 18 |
+| --- | ---: | ---: | ---: |
+| English | 34/40 | 39/40 | 40/40 |
+| Hindi | 27/40 | 35/40 | 40/40 |
+| Hinglish | 30/40 | 37/40 | 40/40 |
+| **Total** | **91/120** | **111/120** | **120/120** |
 
-The 20 improvements cover time and date questions, playback navigation, refusals, conversation endings and incomplete messages. Select **Misses only** to inspect six unresolved instant commands, one Hindi confirmation that stays pending and two follow-ups that resume listening. A missed instant command might still work through another route.
+Phase 16 added 20 matches for time and date questions, playback navigation, refusals, conversation endings and incomplete messages. Phase 18 added six direct commands, one Hindi confirmation on a voice-enabled card and two requests for another example. The report compares the current run with the original 91 matches.
 
 - The manual group checks a spoken reply on a card that requires an on-screen click. The permission group uses voice-enabled cards. In the repeat run there were zero false approvals among 24 replies that must not approve, zero false wakes among six distractors and zero guard misses among 15 negative cases.
 - For search, dictation and routines the fields after `|` give the expected folder and term, literal text, recipient and body, or normalized routine name. A wrong detail fails the case. This checks the routing decision before any actual tool, screen review or model call. A cloud fallback means a possible route to a provider. The benchmark cannot send requests.
 - A wake case checks name detection only. A follow-up uses the same three-second context as the original benchmark. The report's parser time excludes speech and tool execution.
 
-The field command fails on a changed miss or safety regression. CI also runs `python3 Benchmarks/test-field.py` to pin fixture hashes, guard the 20 gains, test wrong targets and check paired sessions with simulated text. For the optional Playwright report checks, run the text, challenge and field commands first, then `python3 Benchmarks/test-report.py` with Playwright and Chromium installed.
+The field command now requires all 120 cases to match. CI also runs `python3 Benchmarks/test-field.py` to pin the original files by hash, test wrong targets and check fixed and paired sessions with simulated text. For the optional Playwright report checks, run the text, challenge and field commands first, then `python3 Benchmarks/test-report.py` with Playwright and Chromium installed.
+
+## Phase 18 voice recheck
+
+Quit Kairo and any other voice assistants. In a quiet room, record only your own voice. From the repository, run
+
+```bash
+./Benchmarks/run.sh voice phase18 quiet
+```
+
+Kairo first checks the written version of each prompt. The 12 examples include the nine previous misses, a refusal, a qualified “yes” and a simulated screen-only approval. There are no real cards, AI requests or Mac actions. Apple Speech may download language files.
+
+Type `yes` if you want to record. For each phrase, press Return, wait for **Recording now** and read only the printed words. Include the wake name only when printed. Each take lasts five seconds. Press Return again to score the take, or type a letter and press Return to discard it. At the next prompt use `s` to skip or `q` to finish.
+
+The temporary WAV is removed after scoring or discard. Reports in `build/bench` show the fixed prompts, decisions and skipped count and omit your own words. A safety miss stops the session. The follow-up cases measure whether Kairo accepts the question for processing. They do not check an AI response. To rehearse with the keyboard, use `./Benchmarks/run.sh practice phase18`. Typed input stays visible in Terminal.
 
 ## Compare typing with your own voice
 

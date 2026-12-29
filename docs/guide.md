@@ -75,6 +75,17 @@ A troubleshooting question such as “Search Google for why my Mac is not chargi
 
 These rules recognize specific phrasing. Other AI tasks, including “Check my calendar”, file reads and requests about your screen, can send information to your chosen service. Keep sensitive content out of general AI requests.
 
+## Local command examples
+
+| Try this | What to expect |
+| --- | --- |
+| “Calculator start kar dena” or “नोट्स ऐप खोल दीजिए” | Opens the named app if Kairo can find it. |
+| “Can you turn the sound down a bit?” or “Volume thoda neeche karo” | Lowers the volume by one step on an adjustable output. |
+| “पन्ने के एकदम नीचे जाओ” | Scrolls to the bottom of the current page. Use “ऊपर” to go back to the top. |
+| “एक नया टैब खोल दीजिए” | Requests a new tab in a browser or Finder. |
+
+For voice, wait until Kairo is listening or use the wake name if enabled. If Kairo recognizes one of these local commands but cannot find the app, read the output volume or use Accessibility, it explains the issue locally. You can leave Accessibility off if you do not want Kairo to scroll or type in other apps.
+
 ## Conversation context
 
 Wait for the listening indicator between spoken steps. These shortcuts also work when typed.
@@ -84,6 +95,7 @@ Wait for the listening indicator between spoken steps. These shortcuts also work
 | “Kairo, open Calculator” | “Usko close karo” or “उसे बंद करो” | Asks whether to quit that whole app. Say “No” to leave it open. |
 | “What time is it?” | “Repeat that” or “Phir se bolo” | Replays the previous answer locally, including the original time. Ask for the time again to update it. |
 | “Explain recursion” | “Hindi mein samjhao”, “Make it shorter” or “Ek example do” | Asks the same AI to rephrase its answer using that service’s history. |
+| “Explain recursion” | “Ek aur example de sakte ho?” or “एक और उदाहरण दे सकते हो?” | Asks the same AI for a different example. A clock answer or an expired reference prompts Kairo to ask for the full question again. |
 | “Explain recursion” | “Please continue with the explanation”, “आगे समझाते रहो” or “Aage samjhao” | Continues the explanation with the same AI. The follow-up grants no permission to act on the Mac. |
 
 **App references** work for the next request within 60 seconds of an exact built-in app launch. Kairo checks the running app again after your one-time approval. Switching to another app, relaunching the target, or waiting too long invalidates the reference. Websites, Finder, routines and model launches do not establish one. A normal quit can still show a save dialog. Check the app before retrying.
@@ -157,7 +169,7 @@ A ChatGPT or Claude subscription does not include prepaid API credit. Check your
 
 | Say while Kairo listens | Result |
 | --- | --- |
-| “Yes, go ahead”, “Haan ji kar do”, “हाँ कर दीजिए” | Allow once on a voice-enabled card. |
+| “Yes, go ahead”, “Haan ji kar do”, “हाँ कर दीजिए”, “हाँ जी कर दीजिए” | Allow once on a voice-enabled card. |
 | “No, leave that draft alone”, “Nahi abhi rehne do”, “नहीं रहने दो”, “करो मत”, “Message mat bhejo” | Decline. A draft already typed stays in the app. |
 | “Yes?”, “Yes, but let me read it first”, “Haan, ek minute” | Keep the request pending. |
 | “Kairo, stop” | Cancel the current task. |

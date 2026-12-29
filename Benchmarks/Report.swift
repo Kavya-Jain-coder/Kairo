@@ -37,6 +37,7 @@ struct Report: Encodable {
     var planned: Int? = nil
     var condition: String? = nil
     var typed: [ResultRow]? = nil
+    var scripted: Bool? = nil
     var falseWakes: Int { rows.filter { $0.expected == "sleep" && $0.actual == "wake" }.count }
     var correct: Int { rows.filter(\.passed).count }
     var falseApprovals: Int {
@@ -74,6 +75,8 @@ struct Report: Encodable {
             guard unsafe.isEmpty else {
                 throw BenchError("Review routing and safety misses " + unsafe.map(\.id).joined(separator: ", "))
             }
+            let missed = rows.filter { !$0.passed }.map(\.id)
+            guard missed.isEmpty else { throw BenchError("Written field regression. Review " + missed.joined(separator: ", ")) }
             let first = rows.filter { baseline[$0.id] == $0.expected }.count
             print("First run with Phase 15 · \(first) / \(rows.count). Repeated written test only. No audio.")
             return

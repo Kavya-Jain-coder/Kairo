@@ -121,22 +121,28 @@ import UserNotifications
             informational = reply != nil || !plan.reviewedLiteral && (Speech.blocksActions(text) || (reference != nil && reference != .closeApp))
         }
         let quick: MacTools.Instant?
+        let missing: Speech.Quick.Missing?
         if plan.handledOnDevice && !plan.isSearch {
             quick = nil
+            missing = nil
         } else if case let .search(search) = plan.destination {
             quick = search.instant.flatMap { tools.instant($0) }
+            missing = nil
         } else {
-            quick = files.isEmpty && reference == nil && route?.tryInstant != false ? tools.instant(s ? spokenCommand : Speech.quick(text)) : nil
+            let candidate = files.isEmpty && reference == nil && route?.tryInstant != false
+                ? (s ? spokenCommand : Speech.quick(text)) : nil
+            quick = tools.instant(candidate)
+            missing = quick == nil ? candidate?.missingRequirement : nil
         }
         let app = lastApp, answer = lastAnswer
         clearReferences()
-        let kind = plan.handledOnDevice ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? "model"
+        let kind = plan.handledOnDevice || missing != nil ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? "model"
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
         turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
         hindi = store.settings.replyLanguage.usesHindi(text, previous: hindi); voice.hindi = hindi
         // Only a request that can use tools can authorize a later action in another app.
-        if !plan.handledOnDevice && reference == nil && !informational && (route == nil || route?.destination == .groq || quick != nil) {
+        if !plan.handledOnDevice && reference == nil && missing == nil && !informational && (route == nil || route?.destination == .groq || quick != nil) {
             recent = recent.filter { $0.1.timeIntervalSinceNow > -600 }.suffix(3) + [(text, Date())]
         }
         facing = Hands.target?.bundleIdentifier ?? ""
@@ -146,12 +152,14 @@ import UserNotifications
             if route != nil {
                 lastCloudReply = nil
                 if plan.isSearch { showRoute(quick == nil ? "On Mac · Search" : "Web · Search") }
-                else if quick != nil { showRoute("On Mac · Command") }
+                else if quick != nil || missing != nil { showRoute("On Mac · Command") }
             }
             if let reference {
                 follow(reference, text: text, loose: loose, app: app, answer: answer)
             } else if let quick {
                 act(quick, text, remember: !plan.handledOnDevice)
+            } else if let missing {
+                explainMissing(missing)
             } else if let route {
                 switch route.destination {
                 case .routine(let request):
@@ -185,6 +193,22 @@ import UserNotifications
     private func showRoute(_ label: String) {
         heard(.link(good: true, text: label), turn)
     }
+    private func explainMissing(_ missing: Speech.Quick.Missing) {
+        let message: String
+        switch missing {
+        case .accessibility:
+            message = hindi ? "स्क्रॉल और कीबोर्ड के लिए Kairo की Settings में Mac खोलकर Accessibility चालू करो।"
+                : "For scrolling and keyboard shortcuts, open Kairo Settings → Mac → Typing and clicking in other apps."
+        case .outputVolume:
+            message = hindi ? "इस डिवाइस का वॉल्यूम बदल नहीं पाया। Mac की Sound settings में Output देखो।"
+                : "I can't change this device’s volume. Check Sound → Output in System Settings."
+        case .namedApp:
+            message = hindi ? "ऐप की पहचान नहीं हुई। Applications में उसका नाम देखो।"
+                : "I couldn't identify that app. Check its name in Applications."
+        }
+        finishLocal(message, failed: true)
+    }
+
     private func handleDictation(_ request: DictationIntent) {
         switch request {
         case .attachment:
@@ -318,7 +342,13 @@ import UserNotifications
                 hindi = requested != .english
                 voice.hindi = hindi
             }
-            let task = intent == .continueExplanation ? "Continue explaining the topic of your last answer." : "Rephrase only your last answer as requested below."
+            let task: String
+            switch intent {
+            case .anotherExample: task = "Give one new, different example of the topic of your last answer."
+            case .continueExplanation: task = "Continue explaining the topic of your last answer."
+            case .rephrase: task = "Rephrase only your last answer as requested below."
+            case .repeatAnswer, .closeApp: return finishLocal("Please ask the full question again.", failed: false)
+            }
             let request = task + " Do not use tools or repeat any action.\n" + text
             if source == .local {
                 showRoute("On Mac · Ollama")

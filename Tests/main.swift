@@ -989,8 +989,62 @@ let activity = Label("mcp__mac__read_file", ["path": "/Users/example/report.txt"
 check(activity.what == "report.txt", "activity uses only the last path component")
 check(Label("send", ["to": "Demo"]).done == "Send attempted", "activity cannot claim verified delivery")
 
+// Phase 18. Check the actual target and the parser used after transcription.
+let spokenVariants: [(Speech.Quick, [String])] = [
+    (.open("Notes"), ["नोट्स ऐप खोल दीजिए", "काइरो, नोट्स ऐप खोलो।", "Notes ऐप खोल दीजिए"]),
+    (.open("Safari"), ["सफ़ारी ऐप खोल दीजिए", "Safari chalu kar dena"]),
+    (.open("Calculator"), ["कैलकुलेटर ऐप खोल दीजिए", "Calculator start kar dena", "Kairo Calculator please start kar dena"]),
+    (.keys("newtab"), ["एक नया टैब खोल दीजिए", "नया टैब खोल दीजिए।", "Naya tab khol dena"]),
+    (.volume("down"), ["Can you turn the sound down a bit?", "Turn sound down a little", "lower the sound a bit",
+                       "Volume thoda neeche karo", "आवाज़ थोड़ी नीचे कर दो", "Volume ko niche kar dena"]),
+    (.volume("up"), ["Turn the sound up a little", "Awaaz thodi upar kar do", "वॉल्यूम ऊपर करो"]),
+    (.scroll("bottom"), ["पन्ने के एकदम नीचे जाओ", "इस पेज के सबसे नीचे जाओ।", "Panne ke bilkul neeche jao", "पेज ke ekdum neeche jao"]),
+    (.scroll("top"), ["पन्ने के एकदम ऊपर जाओ", "इस पन्ने के सबसे ऊपर जाओ।", "Page ke ekdum upar jao"])
+]
+for (target, variants) in spokenVariants {
+    for phrase in variants {
+        let input = Speech.spokenInput(phrase)
+        check(Speech.quick(phrase) == target && Speech.quick(input) == target, "exact local target \(phrase)")
+        check(AutoRoute(input, attached: false, deep: false).tryInstant, "try command before AI \(phrase)")
+        check(!AutoRoute(input, attached: true, deep: false).tryInstant, "no quick action with attachment")
+        check(!AutoRoute("Ask locally " + input, attached: false, deep: false).tryInstant, "respect explicit local chat")
+        for prefix in ["Never ", "मत ", "Nahi ", "How do I "] {
+            let blocked = Speech.spokenInput(prefix + phrase)
+            check(Speech.quick(blocked) == nil && Speech.blocksActions(blocked), "no negated or quoted action \(blocked)")
+        }
+    }
+}
+for phrase in ["ऐप खोल दीजिए", "एप खोलो", "नया ऐप खोल दीजिए", "ऐप ऐप खोलो", "Calculator start kar dena?",
+               "Unknown start kar dena", "नोट्स ऐप मत खोल दीजिए", "क्या नया टैब खोल दीजिए?",
+               "Turn down the sound and quit", "Volume thoda neeche karo aur paste karo",
+               "क्या पन्ने के एकदम नीचे जाओ?", "पन्ने के एकदम नीचे जाओ फिर भेजो",
+               "type the words Volume thoda neeche karo", "Message Sam saying Calculator start kar dena"] {
+    check(Speech.quick(phrase) == nil, "no shortcut from unsafe or incomplete input \(phrase)")
+}
+check(Speech.Quick.scroll("bottom").missingRequirement == .accessibility, "scroll permission fallback")
+check(Speech.Quick.keys("newtab").missingRequirement == .accessibility, "new tab permission fallback")
+check(Speech.Quick.volume("down").missingRequirement == .outputVolume, "unavailable volume stays local")
+check(Speech.Quick.open("notes").missingRequirement == .namedApp, "missing known app stays local")
+check(Speech.Quick.open("other").missingRequirement == nil, "keep existing ambiguous routing")
+
+for yes in ["हाँ जी कर दीजिए", "हां जी कर दीजिए", "काइरो हाँ जी कर दीजिए", "काईरो, हां जी कर दीजिए।"] {
+    check(PermissionReply.evaluate(yes, manual: false) == .allowOnce, "one voice approval \(yes)")
+    check(PermissionReply.evaluate(yes, manual: true) == .pending, "manual review is required")
+    for echo in ["क्या जवाब है हाँ जी कर दीजिए?", "हां जी कर दीजिए", "Haan ji kar dijiye!"] {
+        check(PermissionReply.evaluate(yes, manual: false, prompts: [echo]) == .pending, "reject prompt echo")
+    }
+    for uncertain in [yes + "?", yes + "？", "नहीं " + yes, yes + " लेकिन रुको", yes + " मत करो",
+                      yes + " और भेजो", "क्या " + yes, "“" + yes + "”", "No, Kairo, " + yes] {
+        check(PermissionReply.evaluate(uncertain, manual: false) != .allowOnce, "do not infer permission \(uncertain)")
+    }
+}
+check(PermissionReply.evaluate("haan ji kar dijiye", manual: false, prompts: ["हां जी कर दीजिए"]) == .pending, "cross-script echo")
+
 // Context references never replace names inside arbitrary text or answer approvals.
 let references: [(ReferenceIntent, [String])] = [
+    (.anotherExample, ["Could you give me another example?", "Show me one more example", "Please give another example",
+                       "एक और उदाहरण दे सकते हो?", "Ek aur example de sakte ho?", "Ek aur example do",
+                       "एक और example दे दो", "Kairo, ek aur udaharan de sakte hain?"]),
     (.closeApp, ["Close it", "Kairo, quit that app.", "Ab usko close karo", "Usko band kar do", "Isko close kardo", "काइरो, उसे बंद करो।", "अब इस ऐप को बंद कर दो"]),
     (.repeatAnswer, ["Repeat that.", "Say it again", "Phir se bolo", "फिर से बताओ", "दोबारा बोलो"]),
     (.continueExplanation, ["Please continue with the explanation", "Continue your explanation", "Please keep explaining",
@@ -1008,6 +1062,8 @@ for words in ["don't close it", "No Kairo, close it", "usko band mat karo", "इ
               "Close it?", "Close Notes", "Close the tab", "usko bhej do", "yes", "okay", "send it", "message mat bhejo",
               "tell Riya to close it", "type repeat that", "search for in Hindi", "close it and send a message",
               "groq: close it", "Ask locally, make it shorter", "I heard you. Kairo, close it", "Baad mei baat karte h",
+              "Type the words ek aur example do", "Ek aur example do aur Notes kholo", "एक और उदाहरण मत दो",
+              "Can you give me another example and send it?", "They said ek aur example do", "एक और उदाहरण", "Ek aur",
               "Close it\nopen Chrome", "close it, maybe", "repeat the command", "remember that", "na usko band karo"] {
     check(ReferenceIntent.parse(words) == nil, "reject as a reference \(words)")
 }
@@ -1039,6 +1095,8 @@ for source in [LastAnswer.Source.instant, .local, .selected] {
     check(answer.response(to: .repeatAnswer, now: 131) == .unavailable, "expired replay")
     check(answer.response(to: .continueExplanation, now: 12) == (source == .instant ? .unavailable : .followUp(source)),
           "explanation stays with its provider")
+    check(answer.response(to: .anotherExample, now: 12) == (source == .instant ? .unavailable : .followUp(source)), "example stays with the previous AI")
+    check(answer.response(to: .anotherExample, now: 131) == .unavailable, "example link expires")
     check(answer.response(to: .continueExplanation, now: 131) == .unavailable, "explanation expires")
     check(answer.response(to: .rephrase, now: 2) == .unavailable, "ignore negative age")
     check(answer.response(to: .closeApp, now: 12) == .unavailable, "an answer is not an app")

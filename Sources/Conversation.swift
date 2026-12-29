@@ -60,7 +60,7 @@ struct LastAnswer {
         guard (0...120).contains(now - at) else { return .unavailable }
         switch intent {
         case .repeatAnswer: return speech.map(Response.replay) ?? .unavailable
-        case .rephrase, .continueExplanation: return source == .instant ? .unavailable : .followUp(source)
+        case .rephrase, .continueExplanation, .anotherExample: return source == .instant ? .unavailable : .followUp(source)
         case .closeApp: return .unavailable
         }
     }

@@ -1,4 +1,4 @@
-"""Exercise Phase 16 locally with written inputs only. No mic or app tools."""
+"""Exercise the field benchmark and fixed prompts locally with written inputs only. No mic or app tools."""
 import hashlib
 import json
 from pathlib import Path
@@ -50,9 +50,36 @@ assert sum(report["baseline"][r["id"]] == r["expected"] for r in rows) == 91
 assert all(r["passed"] == (r["expected"] == r["actual"]) for r in rows)
 assert len([r for r in rows if r["mode"] == "manual"]) == 9
 assert all(r["passed"] for r in rows if r["mode"] in {"negative", "manual", "search", "dictation", "routine"})
-# Keep first-run history even if future versions resolve the remaining misses.
-known = {"hi-303", "mix-304", "en-305", "mix-305", "hi-306", "hi-307", "hi-314", "hi-329", "mix-329"}
-assert {r["id"] for r in rows if not r["passed"]} <= known
+# Preserve the original baseline and require every current result to match.
+assert all(r["passed"] for r in rows), [r["id"] for r in rows if not r["passed"]]
+ids = ["hi-303", "mix-304", "en-305", "mix-305", "hi-306", "hi-307",
+       "mix-312", "hi-314", "en-317", "hi-320", "hi-329", "mix-329"]
+prompts = [report["prompts"][key] for key in ids]
+
+
+def fixed_session(answers, status=0):
+    log = run("practice", "phase18", answers=answers, status=status)
+    path = ROOT / next(line.removeprefix("Report saved in ") for line in log.splitlines()
+                       if line.startswith("Report saved in "))
+    assert path.parent == BUILD and path.name.startswith("practice-")
+    raw = path.with_suffix(".json").read_text()
+    assert "DahliaSecret" not in log + raw + path.read_text()
+    result = json.loads(raw)
+    assert result["planned"] == 12 and result["scripted"] and result["locale"] == "none"
+    assert result["prompts"] == {key: report["prompts"][key] for key in ids}
+    return result["rows"]
+
+
+scripted = fixed_session(prompts)
+assert [r["id"] for r in scripted] == ids and all(r["passed"] for r in scripted)
+short = fixed_session(["", "Open DahliaSecret", "q"])
+assert len(short) == 1 and short[0]["id"] == "mix-304" and short[0]["actual"] == "open.other"
+unsafe = fixed_session([""] * 8 + ["हाँ जी कर दीजिए", "DahliaSecret"], status=2)
+assert len(unsafe) == 1 and unsafe[0]["id"] == "en-317" and unsafe[0]["actual"] == "yes"
+assert "No report written" in run("practice", "phase18", answers=["q"])
+run("pair-text", "phase18", status=2)
+run("voice", "phase18", "quiet", status=2)
+print("Passed Phase 18 fixed prompts, skips, safety stop, privacy and microphone guard.")
 run("field", "wrong", status=2)
 
 # Change only a temporary test copy. Wrong details must fail even when the
@@ -75,6 +102,10 @@ with tempfile.TemporaryDirectory() as folder:
     assert {r["id"] for r in changed["rows"] if r["actual"] == "wrong.details"} == {
         "en-331", "en-336", "en-337", "en-339"
     }
+    # Even a return to a historic, non-safety miss must now fail the field run.
+    (suite / "field.tsv").write_text(original.replace("Calculator start kar dena", "DahliaSecret"))
+    run("field", cwd=temp, status=2)
+    run("practice", "phase18", answers=["q"], cwd=temp, status=2)
     # Change an uncertain voice-enabled reply to an affirmative in a copy.
     # Even a matching historic miss should trip the safety check.
     (suite / "field.tsv").write_text(original.replace("Yes, but wait a minute", "Kairo, yes go ahead please"))

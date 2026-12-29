@@ -254,14 +254,15 @@ enum Speech {
     }
 
     /// "Open WhatsApp", "WhatsApp kholo": the name, when the whole request is to open one thing.
+    static let namedApp = #"(Notes|Calculator|Safari|Calendar|Finder|Chrome|Maps|Mail|Reminders|Music|Photos|Preview|Settings|Terminal|TextEdit)"#
     static func opens(_ s: String) -> String? {
         guard !blocksActions(s) else { return nil }
         let t = bare(s)
         // Indirect forms require a named built-in app. Never infer a target from "it" alone.
-        let app = #"(Notes|Calculator|Safari|Calendar|Finder|Chrome|Maps|Mail|Reminders|Music|Photos|Preview|Settings|Terminal|TextEdit)"#
+        let app = namedApp
         for pattern in [#"^(?:bring|pull) up (?:the )?\#(app)(?: app)?$"#,
                         #"^i (?:need|want) (?:the )?\#(app)(?: app)?[,]? (?:please )?(?:open|launch) it$"#,
-                        #"^\#(app) (?:please )?(?:start|chalu) (?:karo|kar do|kar dijiye)$"#,
+                        #"^\#(app) (?:please )?(?:start|chalu) (?:karo|kar do|kar dena|kar dijiye)$"#,
                         #"^(?:mujhe )?\#(app) (?:dikhao|dikha do)$"#] {
             if t.has(pattern) { return t.swap(pattern, "$1", [.caseInsensitive]) }
         }
@@ -286,10 +287,13 @@ enum Speech {
         let parts: [String: String] = ["bit": bit, "kar": kar, "down": down, "up": up, "vol": vol, "song": song]
         var all: [(String, Quick)] = []
         func add(_ p: String, _ q: Quick) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((t, q)) }
-        add(#"(?:take me|go|scroll) (?:back )?to (?:the )?top of (?:this |the )?page|(?:(?:is )?page (?:ke|mein) )?(?:sabse upar|top)(?: pe| par)? (?:le )?jao"#, .scroll("top"))
-        add(#"(?:take me|go|scroll) (?:back )?to (?:the )?bottom of (?:this |the )?page|(?:(?:is )?page (?:ke|mein) )?(?:sabse neeche|bottom)(?: pe| par)? (?:le )?jao"#, .scroll("bottom"))
-        add(#"turn (?:the )?volume down (?:a little|a bit)|lower (?:the )?volume (?:a little|a bit)"#, .volume("down"))
-        add(#"turn (?:the )?volume up (?:a little|a bit)|raise (?:the )?volume (?:a little|a bit)"#, .volume("up"))
+        add(#"(?:take me|go|scroll) (?:back )?to (?:the )?top of (?:this |the )?page|(?:(?:is )?page (?:ke|mein) )?(?:(?:sabse|ekdum|bilkul) <up>|top)(?: pe| par)? (?:le )?jao"#, .scroll("top"))
+        add(#"(?:take me|go|scroll) (?:back )?to (?:the )?bottom of (?:this |the )?page|(?:(?:is )?page (?:ke|mein) )?(?:(?:sabse|ekdum|bilkul) <down>|bottom)(?: pe| par)? (?:le )?jao"#, .scroll("bottom"))
+        add(#"(?:turn (?:the )?(?:volume|sound) down|lower (?:the )?(?:volume|sound)) (?:a little|a bit)"#, .volume("down"))
+        add(#"(?:turn (?:the )?(?:volume|sound) up|raise (?:the )?(?:volume|sound)) (?:a little|a bit)"#, .volume("up"))
+        // A volume noun plus a direction and verb, distinct from page navigation.
+        add(#"<vol> <bit><down> (?:karo|kar do|kar dena|kar dijiye)"#, .volume("down"))
+        add(#"<vol> <bit><up> (?:karo|kar do|kar dena|kar dijiye)"#, .volume("up"))
         add(#"mute (?:my |the )?speakers|<vol> ekdum band<kar>"#, .volume("mute"))
         // Match playback navigation before the generic media search.
         add(#"(?:agla|next|dusra|doosra) <song> play<kar>"#, .music("next"))

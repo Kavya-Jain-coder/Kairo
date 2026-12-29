@@ -48,7 +48,7 @@ extension Speech {
         let parts: [String: String] = ["kar": kar, "khol": khol, "band": band, "this": this, "go": go, "dabao": dabao]
         var all: [(String, String)] = []
         func add(_ id: String, _ p: String) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((id, t)) }
-        add("newtab", "(?:ek\\s+)?(?:naya|nayi|naye|new)\\s+tab(?:\\s+kholna|<khol>)|open\\s+(?:a\\s+)?(?:new|fresh)\\s+tab|new\\s+tab\\s+open<kar>")
+        add("newtab", "(?:ek\\s+)?(?:naya|nayi|naye|new)\\s+tab(?:\\s+(?:kholna|khol (?:dena|dijiye))|<khol>)|open\\s+(?:a\\s+)?(?:new|fresh)\\s+tab|new\\s+tab\\s+open<kar>")
         add("reopentab", "<band>\\s+(?:kiya hua\\s+|hua\\s+)?tab\\s+(?:wapas|vapas|dobara|phir se)(?:\\s+(?:kholo|khol ?do|lao|le aao))?|reopen\\s+(?:the\\s+)?(?:closed\\s+|last\\s+)?tab|tab\\s+wapas\\s+(?:kholo|lao)")
         add("closetab", "<this>(?:tab|window)(?:\\s+ko)?\\s+<band><kar>|close\\s+<this>(?:tab|window)|<this>(?:tab|window)\\s+hata(?:o| ?do)")
         add("nexttab", "(?:agl[aei]|next|dusr[aei]|doosr[aei])\\s+tab<go>|go to (?:the )?next tab|switch tabs?|tab\\s+(?:change|badlo|badal ?do|switch)<kar>")
@@ -160,7 +160,7 @@ extension Speech {
         // Only the full clock question is exempt from the "is it right" safety question rule.
         if s.contains("what time is it right now"), plain(raw) == "what time is it right now" { return false }
         if s.has(#"\b(?:how (?:do|can|would|should|to|could)|should i|can i|could i|is it (?:safe|ok|okay|possible|right)|what if|what happens|did i|did you|i said|i asked|kaise|कैसे|क्या होगा|kya hoga|suppose|for example)\b"#) { return true }
-        return raw.contains("?") && s.has(#"\b(?:open|close|quit|launch|send|click|press|delete|paste|type|submit|khol\w*|bhej\w*|खोलो|खोलिए|खोल|करो|दबाओ|भेजो)\b"#) && !s.has(#"^(?:kairo )?(?:can|could|would|will) you "#)
+        return raw.contains("?") && s.has(#"\b(?:open|close|quit|launch|start|send|click|press|delete|paste|type|submit|khol\w*|bhej\w*|खोलो|खोलिए|खोल|करो|दबाओ|भेजो)\b"#) && !s.has(#"^(?:kairo )?(?:can|could|would|will) you "#)
     }
 
     /// Normalize command vocabulary only. Never translate consent, a message
@@ -199,6 +199,12 @@ extension Speech {
         for token in input.split(whereSeparator: \.isWhitespace) {
             let word = String(token)
             if let known = hindiCommands[word] { result.append(known) }
+            else if word == "ऐप" || word == "एप" {
+                // Bare "app" has a legacy WhatsApp shortcut. Never introduce it
+                // from an unnamed Hindi app or an unrelated noun.
+                guard let target = result.last, target.has("^\(namedApp)$") else { return nil }
+                result.append("app")
+            }
             else if word == "हो" || word == "रहा" {
                 clockOnly = true
                 result.append(word == "हो" ? "ho" : "raha")
@@ -216,7 +222,15 @@ extension Speech {
     static func quick(_ s: String) -> Quick? {
         guard DictationIntent.parse(s) == nil else { return nil }
         if let search = SearchIntent.parse(s) { return search.instant }
-        guard !blocksActions(s), let command = commandWords(s) else { return nil }
+        guard !blocksActions(s) else { return nil }
+        // Keep the page noun and possessive out of the generic launch grammar.
+        if s.contains("के") || s.contains("पन्ने") || s.contains("पेज") || s.localizedCaseInsensitiveContains("panne") {
+            let page = bare(s)
+            let prefix = #"^(?:(?:इस|is) )?(?:पन्ने|पेज|panne|page) (?:के|ke) (?:एकदम|सबसे|बिल्कुल|ekdum|sabse|bilkul) "#
+            if page.has(prefix + #"(?:नीचे|neeche|niche) (?:जाओ|jao)$"#) { return .scroll("bottom") }
+            if page.has(prefix + #"(?:ऊपर|upar) (?:जाओ|jao)$"#) { return .scroll("top") }
+        }
+        guard let command = commandWords(s) else { return nil }
         let b = bare(command), t = plain(command); guard !t.isEmpty, t.count <= 140 else { return nil }
         if t.has("^\(acks)$") { return .nothing }
         if t.count < 60 {
@@ -321,10 +335,24 @@ struct FollowUpWindow {
     }
 }
 
+// A recognized command with a missing local prerequisite should stay on the Mac.
+// Explicit AI requests and attachments do not enter this path.
+extension Speech.Quick {
+    enum Missing: Equatable { case accessibility, outputVolume, namedApp }
+    var missingRequirement: Missing? {
+        switch self {
+        case .scroll, .keys: return .accessibility
+        case .volume: return .outputVolume
+        case .open(let name) where name.has("^\(Speech.namedApp)$"): return .namedApp
+        default: return nil
+        }
+    }
+}
+
 /// Match the entire utterance. Never substitute a reference into an app name,
 /// quoted message, recipient, search query, permission answer or compound task.
 enum ReferenceIntent: Equatable {
-    case closeApp, repeatAnswer, rephrase, continueExplanation
+    case closeApp, repeatAnswer, rephrase, continueExplanation, anotherExample
 
     static func parse(_ raw: String) -> Self? {
         guard raw.utf8.count <= 240, !Speech.blocksActions(raw) else { return nil }
@@ -345,6 +373,12 @@ enum ReferenceIntent: Equatable {
         if words.has(#"^(?:continue (?:with )?(?:the |your )?explanation|keep explaining|go on explaining|explain further)$"#)
             || words.has(#"^(?:aage (?:samjha(?:te raho|o)|explain (?:karo|karte raho))|आगे (?:समझाते रहो|समझाओ|समझाइए))$"#) {
             return .continueExplanation
+        }
+        // A question mark is allowed here only. Never strip it from an action or approval.
+        let question = words.swap(#"[?？]$"#, "").trimmed
+        if question.has(#"^(?:(?:can|could|would) you )?(?:give|show) (?:me )?(?:another|one more) example$"#)
+            || question.has(#"^(?:ek aur|एक और) (?:example|उदाहरण|udaharan) (?:do|de do|de sakte (?:ho|hain)|दो|दे दो|दे सकते (?:हो|हैं))$"#) {
+            return .anotherExample
         }
         return rewrites.contains(where: { words.has($0) }) ? .rephrase : nil
     }
