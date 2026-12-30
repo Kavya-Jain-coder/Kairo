@@ -3,7 +3,7 @@
 set -euo pipefail
 fail() { echo "$*" >&2; exit 1; }
 mode=${1:-}
-case "$mode" in source|setup|draft) ;; *) fail "Choose source, setup or draft." ;; esac
+case "$mode" in source|setup|beta|draft|beta-draft) ;; *) fail "Choose source, setup, beta, draft or beta-draft." ;; esac
 root=$(pwd -P)
 [[ $(git rev-parse --show-toplevel) == "$root" ]] || fail "Run from the Kairo Git folder."
 commit=$(git rev-parse HEAD)
@@ -20,6 +20,14 @@ print(p["CFBundleShortVersionString"]+"-"+p["CFBundleVersion"])')
 name="Kairo-$version-Source"
 repo=Kavya-Jain-coder/Kairo
 tag="v$version-source"
+title="Kairo $version · Source setup"
+beta=false
+if [[ $mode == beta || $mode == beta-draft ]]; then
+  beta=true
+  name="Kairo-$version-Beta"
+  tag="v$version-beta"
+  title="Kairo $version · Mac beta"
+fi
 out="$root/build/distribution"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.source.XXXXXXXX")
@@ -44,11 +52,21 @@ export TZ=UTC
 git archive --format=zip --prefix=Kairo-Setup/ -o "$zip" "$commit" -- \
   setup.sh build.sh Info.plist Kairo.icns README.md Sources UI Vendor/include Vendor/lib \
   Vendor/models/silero_vad.onnx Distribution/dependencies.sha256 Distribution/Notices Distribution/replace.zsh
-python3 - "$zip" "$commit" <<'PY'
+form=""
+if [[ $beta == true ]]; then
+  # Build the offline page from committed inputs only. Keep the host's reports out.
+  mkdir "$stage/form"
+  git archive "$commit" -- Info.plist Pilot/{pack.py,index.html,pilot.js,pilot.css,Start-Here.txt} | tar -xf - -C "$stage/form"
+  [[ -z $(find "$stage/form" -type l -print) ]] || fail "Unexpected link in beta files."
+  python3 -I "$stage/form/Pilot/pack.py" --revision "$commit" >/dev/null
+  form="$stage/form/build/pilot/Kairo-Pilot.html"
+  [[ -s "$form" ]] || fail "Missing beta form."
+fi
+python3 - "$zip" "$commit" "$form" <<'PY'
 import subprocess
 import sys
 import zipfile
-path, commit = sys.argv[1:]
+path, commit, form = sys.argv[1:]
 with zipfile.ZipFile(path, "a") as archive:
     # Check committed files too. An ignored or untracked file is already excluded by Git.
     import re
@@ -85,7 +103,17 @@ with zipfile.ZipFile(path, "a") as archive:
     disk, after = rest.split(b"<!-- END -->")
     with open(path + ".guide", "wb") as mounted:
         mounted.write(before + disk + after)
-    for name, data in [("Start Here.html", before + folder + after), ("SOURCE.txt", (commit + "\n").encode())]:
+    guide = before + folder + after
+    extras = []
+    if form:
+        with open(form, "rb") as page:
+            extras.append(("Kairo-Pilot.html", page.read()))
+        callout = subprocess.check_output(["git", "show", commit + ":Distribution/Beta.html"])
+        if guide.count(b"<!-- Beta -->") != 1:
+            sys.exit("Beta guide placeholder missing.")
+        guide = guide.replace(b"<!-- Beta -->", callout)
+    extras.extend([("Start Here.html", guide), ("SOURCE.txt", (commit + "\n").encode())])
+    for name, data in extras:
         item = zipfile.ZipInfo("Kairo-Setup/" + name, stamp)
         item.external_attr = 0o100644 << 16
         archive.writestr(item, data)
@@ -104,6 +132,11 @@ mv "$zip.guide" "$stage/disk-guide.html"
   [[ $(cat SOURCE.txt) == "$commit" ]] || fail "Wrong source revision."
 )
 cp "$kit/SOURCE.txt" "$result/"
+if [[ $beta == true ]]; then
+  cmp "$form" "$kit/Kairo-Pilot.html"
+  grep -Fq ">${commit:0:12}<" "$kit/Kairo-Pilot.html" || fail "Wrong beta revision."
+  grep -Fq 'href="Kairo-Pilot.html"' "$kit/Start Here.html" || fail "Missing beta instructions."
+fi
 if [[ $mode == setup ]]; then
   mv "$stage/disk-guide.html" "$kit/Start Here.html"
   dmg="$result/$name.dmg"
@@ -147,7 +180,18 @@ SHA-256 for the source kit
 
     $(cat "$zip.sha256")
 EOF
-if [[ $mode == draft ]]; then
+if [[ $beta == true ]]; then
+  cat >> "$result/Release.md" <<EOF
+
+### Optional beta check
+
+This is a free, locally compiled test build. It is not notarized. Keep Gatekeeper enabled.
+Use a separate test account without personal data. Open **Kairo-Pilot.html** from the extracted kit.
+Run a solo check or ask the host for a private code. Voice is optional. No automatic upload.
+Do not post JSON reports, recordings, transcripts or screenshots in public issues.
+EOF
+fi
+if [[ $mode == draft || $mode == beta-draft ]]; then
   # Refuse stale or untested revisions. A draft leaves publication to its author.
   command -v gh >/dev/null || fail "Install GitHub CLI and sign in with gh auth login."
   export GH_HOST=github.com
@@ -159,11 +203,11 @@ if [[ $mode == draft ]]; then
     --commit "$commit" --limit 1 --json conclusion --jq '.[0].conclusion')
   [[ $conclusion == success ]] || fail "Wait for the Kairo checks on this commit to pass."
   gh release create "$tag" --repo "$repo" --draft --prerelease --target "$commit" \
-    --title "Kairo $version · Source setup" --notes-file "$result/Release.md" \
+    --title "$title" --notes-file "$result/Release.md" \
     "$zip" "$zip.sha256" "$result/SOURCE.txt"
   echo "Review the draft in GitHub Releases. No public release was published."
 fi
 final="$out/$name-${stage##*.}"
 [[ ! -e "$final" ]] || fail "Destination already exists."
 mv "$result" "$final"
-echo "Verified source kit from $commit in $final"
+echo "Verified $name from $commit in $final"

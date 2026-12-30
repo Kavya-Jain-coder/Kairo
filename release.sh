@@ -8,10 +8,10 @@ mode=${1:-help}
 profile=${KAIRO_NOTARY_PROFILE:-Kairo-Notary}
 fail() { echo "$*" >&2; exit 1; }
 case "$mode" in
-  source|setup|draft) exec bash Distribution/source.sh "$mode" ;;
+  source|setup|beta|draft|beta-draft) exec bash Distribution/source.sh "$mode" ;;
   doctor|preview|release) ;;
-  *) echo "Usage: ./release.sh source | setup | draft | doctor | preview | release"
-     echo "Only draft creates a GitHub draft. Source and setup stay local."
+  *) echo "Usage: ./release.sh source | setup | beta | draft | beta-draft | doctor | preview | release"
+     echo "Only draft and beta-draft upload a GitHub draft. Source, setup and beta stay local."
      echo "Only release submits the signed app and disk image to Apple."
      exit 2 ;;
 esac

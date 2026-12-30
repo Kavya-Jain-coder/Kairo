@@ -4,7 +4,7 @@ Ask **“Kya time ho raha hai?”**, open Notes or start a 25-minute study sessi
 
 **Apple silicon · macOS 26 or later · No API key needed for built-in commands and routines**
 
-[Install](#install-kairo) · [Try it](#your-first-command) · [Workspaces](#save-a-workspace) · [Add AI](#add-ai) · [Study routine](#study-time) · [Troubleshooting](#troubleshooting) · [Developer guide](docs/guide.md)
+[Install](#install-kairo) · [Try it](#your-first-command) · [Beta check](#beta-check) · [Workspaces](#save-a-workspace) · [Add AI](#add-ai) · [Study routine](#study-time) · [Troubleshooting](#troubleshooting) · [Developer guide](docs/guide.md)
 
 ![Kairo’s assistant window with Commands, Workspaces, Voice routines and Memory in the sidebar](docs/assistant.jpg)
 
@@ -234,9 +234,13 @@ You may need to grant permissions again after rebuilding. If Git reports conflic
 
 When reporting a problem, include your chip, macOS version, the step that failed and the first error line. Redact keys, private file paths and personal information.
 
-## First-use study
+## Beta check
 
-[Run a supervised Kairo pilot](Pilot/README.md) with up to 20 volunteers. The offline form guides each person through ten tasks, including an unscripted date question and a Hinglish conversation ending and lets them review their answers before saving a report. The host can import the reports locally to compare first attempts, retries, skips, permission feedback and unexpected actions, then export a summary without participant codes. Participation is optional. No test data is sent automatically.
+**Trying Kairo yourself?** Open **Settings → Beta check** to review microphone access, spoken answers and hands-free settings. Open **Kairo-Pilot.html** from the matching beta kit and choose **Run solo check**. Pick **Skip all voice tasks** to check typing and command drafts privately. Solo results stay in the page.
+
+**New tester?** Use a trusted **-Beta.zip** for a first install. Extract it in Downloads, open **Kairo-Setup → Start Here.html** and follow the instructions. Apple’s tools compile the app locally. This free beta has no Apple notarization. Leave Gatekeeper enabled. Use a clean account with AI services signed out.
+
+**Hosting a session?** The [offline guide](Pilot/README.md) covers two typing tasks and nine optional voice tasks. Start with two volunteers. Share codes privately, agree a deletion date and collect only reports people choose to share. Open **Group results** to review attempts, skips and safety flags. Keep raw JSON, recordings, screenshots and private details out of GitHub and group chats.
 
 ## Packaging Kairo
 

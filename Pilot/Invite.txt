@@ -1,7 +1,7 @@
-Hey everyone! I’m testing Kairo, a Mac voice assistant I built. I’m looking for 20 people who haven’t tried it yet. We’ll start with two short sessions.
+Hey everyone! I’m looking for two people to try Kairo, a Mac assistant I built for English, Hindi and Hinglish. I want to see where the first few minutes feel confusing.
 
-It takes about 10–15 minutes on a prepared Mac. Apna Mac lana zaroori nahi hai. You can try English, Hindi or Hinglish, or stick to typing. You can skip any task or stop anytime. No screen recording, personal messages or API keys needed.
+It takes about 10–15 minutes on a prepared Mac. We can use a test Mac together, so apna Mac lana zaroori nahi hai. If you want to install it yourself, you’ll need Apple silicon, macOS 26 or later and Apple’s free Command Line Tools. Setup takes extra time.
 
-The offline form lets you review your answers and decide whether to share a coded report privately with me. I’ll explain what Kairo stores locally, who sees your answers and when I’ll delete them before you start.
+Typing is enough. Voice is optional. No API key, screen sharing or access to your personal files is needed. You can skip any task or stop at any time.
 
-Interested? DM me for a time and a private participant code. Please don’t post reports or screenshots in the group.
+Interested? DM me for a private code. Before we start, I’ll explain what Kairo can save, who sees any feedback and when I’ll delete it. You decide whether to share your answers. Please keep reports and screenshots out of the group.

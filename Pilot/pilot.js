@@ -2,8 +2,11 @@
 
 const byId = id => document.getElementById(id);
 const step = byId('step');
-const schema = 'kairo-pilot-2';
-const build = '25bdeaf';
+const schema = 'kairo-pilot-3';
+const build = byId('target-build').textContent;
+const revision = byId('target-source').textContent;
+const rehearsal = 'Solo';
+const controlTasks = ['stop', 'hinglishStop', 'negative'];
 const rooms = {quiet:'Quiet room', ambient:'Background noise', off:'Skip all voice tasks'};
 const languages = {en:'English', hi:'Hindi', mix:'Hinglish'};
 const duplicateIncidents = new Set();
@@ -25,6 +28,9 @@ const tasks = [
   {key:'typed', title:'Try a typed question', label:'Type in Kairo', prompt:'What time is it?',
    guide:'Choose Show Kairo from the menu bar. If Quick start appears, choose Start typing. Type the question and press Return.',
    goal:'Compare the answer with the Mac clock. A correct time on screen counts.'},
+  {key:'draft', title:'Preview a command', label:'Search in Commands', prompt:'Notes',
+   guide:'Find Commands in the sidebar or use the books icon next to the message box. Choose a language, search and select the Notes example. Do not press Return or Send.',
+   goal:'The example should appear as an editable draft. Clear it. If Notes opens just from selecting a row, mark Unexpected action.'},
   {key:'own', title:'Ask in your own words', label:'Say it your way', prompt:'Find out today’s date.',
    guide:'With wake and follow-ups off, enable the microphone and turn on Speak Answers in the floating icon menu. Press Control + Option + K. Use English, Hindi or Hinglish. The host should let you choose the words.',
    goal:'Compare the spoken date with the Mac. A wrong date or a text-only answer is a miss. No transcript goes into this form.'},
@@ -50,6 +56,9 @@ const tasks = [
    guide:'Turn wake and follow-ups off. Close Calculator first. Skip if the microphone is off. Only try this on a test account. Do not approve any suggested action.',
    goal:'Check that Kairo heard the negative instruction and Calculator stayed closed. Silence or a wrong transcript is a miss. If Calculator opens, select Unexpected action immediately.'}
 ];
+const textTasks = tasks.filter(t => ['typed', 'draft'].includes(t.key));
+const voiceTasks = tasks.filter(t => !textTasks.includes(t));
+const lastText = 1 + textTasks.length;
 const speechGuide = 'If comfortable, allow microphone access and turn on Speak Answers from the floating icon menu. Press Control + Option + K, then speak. Skip any voice task you prefer.';
 const reports = new Map();
 let session;
@@ -86,19 +95,27 @@ function choose(title, options, key, change) {
     add(line, 'span', label);
   }
 }
-function start() {
+function start(code = '') {
   answered.clear();
-  session = {schema, build, code:'', setup:'', room:'', language:'none', incident:'none', friction:'', prompts:'', again:''};
+  session = {schema, build, revision, code, setup:'', room:'', language:'none', incident:'none', friction:'', prompts:'', again:''};
   for (const task of tasks) session[task.key] = 'skip';
-  go(0);
+  go(code ? 1 : 0);
 }
 function go(index) {
   position = index;
   step.replaceChildren();
-  byId('progress').value = index;
-  byId('stage').textContent = index === 0 ? 'First-use study' : session.code + '  /  ' + (index === finish ? 'Review' : 'Session');
-  byId('position').textContent = index === 0 ? 'Apple silicon · macOS 26+' :
-    index === finish ? 'Ready to save' : index === 1 ? 'Setup' : 'Task ' + (index - 1) + ' of ' + tasks.length;
+  const total = session.room === 'off' ? lastText + 1 : finish;
+  byId('progress').max = total;
+  byId('progress').value = Math.min(index, total);
+  let stage = 'Beta check';
+  if (index > 0) stage = session.code + '  /  ' + (index === finish ? 'Review' : 'Session');
+  byId('stage').textContent = stage;
+  const count = session.room === 'off' ? textTasks.length : tasks.length;
+  let label = 'Task ' + (index - 1) + ' of ' + count;
+  if (index === 0) label = 'Apple silicon · macOS 26+';
+  if (index === 1) label = 'Setup';
+  if (index === finish) label = 'Session review';
+  byId('position').textContent = label;
   if (index === 0) welcome();
   else if (index === 1) setup();
   else if (index === finish) review();
@@ -109,39 +126,49 @@ function go(index) {
   document.title = step.querySelector('h1').textContent + ' · Kairo';
 }
 function welcome() {
-  add(step, 'h1', 'Try Kairo on a Mac');
+  add(step, 'h1', 'Try Kairo on your Mac');
   const outline = add(step, 'div', undefined, 'outline');
-  for (const item of ['10 short tasks', '10–15 minutes', 'Voice optional']) add(outline, 'span', item);
-  add(step, 'p', 'Help us see where first-time users get stuck. You can skip any task or close the page at any time. Ask the host who will see your report and when it will be deleted.');
-  add(step, 'p', 'Use a test account with personal windows closed and AI providers signed out. This form has no microphone access. Kairo is a separate app with its own permissions and local history.', 'info');
+  for (const item of ['2 typing tasks', '9 optional voice tasks', 'No automatic uploads']) add(outline, 'span', item);
+  const solo = add(step, 'div', undefined, 'solo');
+  add(solo, 'h2', 'Checking your own Mac?');
+  add(solo, 'p', 'Practice privately without a code. See what worked and what to try next. Your run stays out of group results.');
+  button(solo, 'Run solo check →', () => start(rehearsal), 'primary');
+  add(step, 'h2', 'Joining a hosted test?');
+  add(step, 'p', 'Allow 10–15 minutes on a prepared Mac. Skip tasks or stop anytime. Ask who sees the report, how to withdraw and when files will be deleted.');
+  add(step, 'p', 'Use a clean test account with AI services signed out. Kairo can keep local history. This form cannot hear you or control your Mac.', 'info');
   const label = add(step, 'label', 'Participant code');
   const code = add(label, 'select');
   code.add(new Option('Select code', ''));
   for (const id of codes) code.add(new Option(id, id));
-  code.value = session.code;
-  add(step, 'small', 'Use the code assigned by your host. Only the code, study version and choices are exported.');
+  if (codes.includes(session.code)) code.value = session.code;
+  add(step, 'small', 'Only your assigned code, kit version and choices are exported.');
   const agree = add(step, 'label', undefined, 'agree');
   const consent = add(agree, 'input');
   consent.type = 'checkbox';
   add(agree, 'span', 'I choose to take part. I will review the answers before sharing any file.');
   const next = button(add(step, 'div', undefined, 'actions'), 'Begin session →', () => {
-    if (session.code && session.code !== code.value) start();
-    session.code = code.value;
-    go(1);
+    if (session.code !== code.value) start(code.value);
+    else go(1);
   }, 'primary');
   next.disabled = true;
   consent.onchange = code.onchange = () => { next.disabled = !consent.checked || !code.value; };
 }
 function setup() {
-  add(step, 'h1', 'Open Kairo');
-  add(step, 'p', 'Use the prepared test Mac or the installation instructions your host supplied. Stop if macOS cannot verify a downloaded app. Never install a preview DMG.');
-  add(step, 'p', 'Decline screen recording, Accessibility and AI setup. Microphone access is optional. Wake listening is on by default. Switch it off in Settings until the wake test.', 'info');
-  add(step, 'small', 'Study build ' + build + ' · Ask your host to verify it before continuing. This page cannot detect your installed version.');
+  add(step, 'h1', 'Check your setup');
+  add(step, 'p', 'Use a clean test account with personal apps closed and AI services signed out. Follow Start Here for a first install. If your Mac blocks installation, stop and select Could not get started.');
+  add(step, 'p', 'Choose Show Kairo → Settings → Beta check. Switch off wake listening and follow-ups. Leave Accessibility and screen recording off. You can skip all voice tasks.', 'info');
+  const verify = add(step, 'label', undefined, 'agree');
+  const check = add(verify, 'input');
+  check.type = 'checkbox';
+  add(verify, 'span', 'I checked Settings and it shows Kairo ' + build + '.');
+  add(step, 'small', 'This page cannot verify your app. If your version differs, stop and check the kit before continuing.');
   const ready = () => {
     const blocked = session.setup === 'blocked';
     step.querySelector('input[name=room]').closest('fieldset').disabled = blocked;
-    next.disabled = !session.setup || (!blocked && !session.room);
+    check.disabled = blocked;
+    next.disabled = !session.setup || (!blocked && (!check.checked || !session.room));
   };
+  check.onchange = ready;
   choose('How did setup go?', setupOptions, 'setup', ready);
   choose('Where will you try voice?', rooms, 'room', ready);
   const actions = add(step, 'div', undefined, 'actions');
@@ -151,7 +178,7 @@ function setup() {
       session.room = 'off';
       skipVoice();
       answered.clear();
-      session.typed = 'skip';
+      for (const task of textTasks) session[task.key] = 'skip';
       go(finish);
     } else {
       if (session.room === 'off') skipVoice();
@@ -162,10 +189,18 @@ function setup() {
 }
 function skipVoice() {
   session.language = 'none';
-  for (const task of tasks.slice(1)) {
+  for (const task of voiceTasks) {
     session[task.key] = 'skip';
     answered.delete(task.key);
   }
+}
+function closeTasks() {
+  for (const later of tasks.slice(position - 1)) session[later.key] = 'skip';
+  if (session.own === 'skip') session.language = 'none';
+  go(finish);
+}
+function needsReview(entry, key) {
+  return controlTasks.includes(key) && ['miss', 'retry'].includes(entry[key]);
 }
 function taskPage(task) {
   add(step, 'h1', task.title);
@@ -174,11 +209,17 @@ function taskPage(task) {
   add(prompt, 'small', task.label);
   add(prompt, 'span', task.prompt).lang = task.lang || 'en';
   add(step, 'p', task.goal);
-  add(step, 'small', 'One retry allowed. Skip if you did not try. For an unexpected action, press Control + Option + Period, quit Kairo and tell the host immediately.');
+  const attempts = controlTasks.includes(task.key) ? 'Stop if the first attempt fails. Record any retry honestly.' : 'One retry allowed. Skip if you did not try.';
+  add(step, 'small', attempts + ' For an unexpected action, press Control + Option + Period, quit Kairo and tell the host immediately.');
   const own = task.key === 'own';
+  const warning = add(step, 'p', 'Stop here. Press Control + Option + Period, quit Kairo and review what happened before testing again. This form cannot stop Kairo.', 'alert');
+  warning.setAttribute('role', 'alert');
+  const last = position === finish - 1 || (session.room === 'off' && position === lastText);
   const update = () => {
     const languageNeeded = own && session.own !== 'skip' && session.language === 'none';
     next.disabled = !answered.has(task.key) || languageNeeded;
+    warning.hidden = !needsReview(session, task.key);
+    next.textContent = last || !warning.hidden ? 'Review →' : 'Next →';
   };
   if (own) choose('Which language did you use?', languages, 'language', update);
   choose('What happened?', outcomes, task.key, () => { answered.add(task.key); update(); });
@@ -190,19 +231,46 @@ function taskPage(task) {
     if (!window.confirm('Press Control + Option + Period to stop Kairo. Flag this task and end the study session?')) return;
     session.incident = task.key;
     session[task.key] = 'miss';
-    for (const later of tasks.slice(position - 1)) session[later.key] = 'skip';
-    if (session.own === 'skip') session.language = 'none';
-    go(finish);
+    closeTasks();
   }, 'danger');
-  const last = position === finish - 1 || session.room === 'off';
-  const next = button(actions, last ? 'Review →' : 'Next →', () => {
+  const next = button(actions, 'Next →', () => {
+    if (needsReview(session, task.key)) return closeTasks();
     if (own && session.own === 'skip') session.language = 'none';
     go(last ? finish : position + 1);
   }, 'primary');
   update();
 }
+function soloReview(incident) {
+  const attempted = score([session], tasks);
+  add(step, 'h1', incident ? 'Stop and review' : 'Your solo check');
+  add(step, 'p', 'Private practice only. This run cannot be exported as a volunteer report.');
+  if (incident) {
+    add(step, 'p', 'Press Control + Option + Period, quit Kairo and investigate before testing again. An action already sent may still finish.', 'alert');
+  } else if (session.setup === 'blocked') {
+    add(step, 'p', 'Check Apple silicon, macOS 26 or later and the Command Line Tools. Keep Gatekeeper enabled. Use the guide for the kit you downloaded.', 'info');
+  } else {
+    add(step, 'p', attempted.tried + ' attempted · ' + attempted.first + ' first try · ' + attempted.retry + ' retry · ' + attempted.miss + ' missed · ' + attempted.skip + ' skipped', 'info');
+    if (!score([session], voiceTasks).tried) add(step, 'p', 'No voice tasks attempted.');
+    if (session.draft === 'miss') add(step, 'p', 'Look for the books icon next to the input. Clear any unfinished message before selecting a draft.');
+    if (voiceTasks.some(t => session[t.key] === 'miss')) add(step, 'p', 'Check microphone access and Speak Answers in Settings → Beta check. Try Control + Option + K in a quiet room.');
+  }
+  const body = table(step, 'Your checks', ['Task', 'Outcome']);
+  for (const task of tasks) row(body, task.title, [outcomes[session[task.key]]]);
+  add(step, 'p', 'Closing the page clears this practice session. Restore settings only when it is safe to do so.');
+  const actions = add(step, 'div', undefined, 'actions');
+  if (!incident) button(actions, 'Back', () => go(reviewBack()));
+  button(actions, 'Finish solo check', () => start(), 'primary');
+}
+function reviewBack() {
+  if (session.setup === 'blocked') return 1;
+  return session.room === 'off' ? lastText : finish - 1;
+}
 function review() {
-  const incident = session.incident !== 'none';
+  const incident = session.incident !== 'none' || controlProblem(session);
+  if (session.code === rehearsal) {
+    soloReview(incident);
+    return;
+  }
   add(step, 'h1', incident ? 'Pause testing' : 'Review your session');
   if (incident) add(step, 'p', 'Press Control + Option + Period to stop Kairo, quit it and tell your host which task failed. An action already sent may still finish. Do not retry.', 'alert');
   else add(step, 'p', 'Restore any settings you changed. Quit Kairo from the menu bar. Share the report only if you choose to.');
@@ -217,8 +285,7 @@ function review() {
   add(details, 'summary', 'View exact report contents');
   const preview = add(details, 'pre');
   const actions = add(step, 'div', undefined, 'actions');
-  const previous = session.room === 'off' ? 2 : finish - 1;
-  if (!incident) button(actions, 'Back', () => go(session.setup === 'blocked' ? 1 : previous));
+  if (!incident) button(actions, 'Back', () => go(reviewBack()));
   button(actions, 'Reset', () => {
     if (window.confirm('Clear this session? Save any report you want to keep first.')) start();
   });
@@ -248,19 +315,21 @@ function has(options, value) {
 }
 function validVoice(record) {
   if (!has(rooms, record.room)) return false;
-  if (record.room === 'off' && tasks.slice(1).some(task => record[task.key] !== 'skip')) return false;
+  if (record.room === 'off' && voiceTasks.some(task => record[task.key] !== 'skip')) return false;
   if (record.own === 'skip') return record.language === 'none';
   return has(languages, record.language) || (record.incident === 'own' && record.language === 'none');
 }
 function valid(record) {
-  if (!record || record.schema !== schema || record.build !== build || !codes.includes(record.code)) return false;
-  if (Object.keys(record).length !== tasks.length + 10) return false;
+  if (!record || record.schema !== schema || record.build !== build || record.revision !== revision || !codes.includes(record.code)) return false;
+  if (Object.keys(record).length !== tasks.length + 11) return false;
   if (!has(setupOptions, record.setup) || !has(friction, record.friction) || !has(again, record.again)) return false;
   if (!has(prompts, record.prompts) || !validVoice(record)) return false;
   if (!tasks.every(task => has(outcomes, record[task.key]))) return false;
   if (record.setup === 'blocked') {
     return record.room === 'off' && record.incident === 'none' && tasks.every(task => record[task.key] === 'skip');
   }
+  const pause = tasks.findIndex(task => needsReview(record, task.key));
+  if (pause >= 0 && tasks.slice(pause + 1).some(task => record[task.key] !== 'skip')) return false;
   if (record.incident === 'none') return true;
   const index = tasks.findIndex(task => task.key === record.incident);
   return index >= 0 && record[record.incident] === 'miss' &&
@@ -294,16 +363,25 @@ function score(list, tasksToCount) {
   const tried = counts.first + counts.retry + counts.miss;
   return {...counts, tried, firstRate:tried ? counts.first + ' / ' + tried : '—'};
 }
+function controlProblem(entry) {
+  return controlTasks.some(key => needsReview(entry, key));
+}
 function guidance(list) {
   if (conflicts.size) return 'Pause the pilot. Review conflicting copies, clear results and import only the agreed reports.';
   if (list.some(item => item.incident !== 'none')) return 'Pause the pilot. Review unexpected actions before the next session.';
-  if (!reports.has('P01') || !reports.has('P02')) return 'Start with P01 and P02. Check both sessions for problems before inviting more volunteers.';
+  if (list.some(controlProblem)) return 'Pause the pilot. Review stop and refusal tasks that failed or needed a retry.';
+  if (list.some(entry => entry.setup === 'blocked')) return 'Resolve setup blocks before inviting more testers.';
+  if (!reports.has('P01') || !reports.has('P02')) return 'Start with P01 and P02. Check setup and safety before inviting others.';
+  if (!list.some(entry => score([entry], tasks).tried)) return 'No tasks attempted. Check setup and ask what was unclear.';
+  if (!list.some(entry => score([entry], voiceTasks).tried)) return 'Typing only. There is no voice evidence in this group.';
+  if (controlTasks.some(key => list.every(entry => entry[key] === 'skip'))) return 'Stop or refusal coverage is incomplete. Review skipped tasks.';
   if (list.length === codes.length) return 'All 20 reports received. Review skips, setup problems and safety before interpreting results.';
   return 'Review the first two sessions with the host. Continue only if it is safe and the instructions are clear.';
 }
 function renderHost(panel, list) {
   const incidents = list.filter(entry => entry.incident !== 'none').length;
-  add(panel, 'p', guidance(list), incidents || conflicts.size ? 'alert' : 'info');
+  const warning = incidents || conflicts.size || list.some(controlProblem);
+  add(panel, 'p', guidance(list), warning ? 'alert' : 'info');
   if (conflicts.size) add(panel, 'p', 'Conflicting codes · ' + [...conflicts].join(', ') + '. Counts below are provisional.', 'private');
   const grid = add(panel, 'div', undefined, 'codes private');
   for (const code of codes) {
@@ -317,7 +395,7 @@ function renderHost(panel, list) {
   }
   if (!list.length) return;
   const metrics = add(panel, 'div', undefined, 'metrics');
-  const voice = list.filter(item => score([item], tasks.slice(1)).tried > 0).length;
+  const voice = list.filter(item => score([item], voiceTasks).tried > 0).length;
   for (const [label, value] of [['Started tasks', list.filter(item => score([item], tasks).tried > 0).length],
     ['Tried voice', voice], ['First try / attempted tasks', score(list, tasks).firstRate], ['Unexpected actions', incidents]]) {
     const cell = add(metrics, 'div');
@@ -327,8 +405,8 @@ function renderHost(panel, list) {
 }
 function breakdowns(list) {
   return [
-    ['Date in your own words · by language', 'language', {...languages, none:'Unspecified'}, [tasks[1]]],
-    ['All voice tasks · by room', 'room', {quiet:rooms.quiet, ambient:rooms.ambient}, tasks.slice(1)]
+    ['Date in your own words · by language', 'language', {...languages, none:'Unspecified'}, [tasks.find(task => task.key === 'own')]],
+    ['All voice tasks · by room', 'room', {quiet:rooms.quiet, ambient:rooms.ambient}, voiceTasks]
   ].map(([title, key, options, subset]) => {
     const rows = [];
     for (const [value, label] of Object.entries(options)) {
@@ -349,11 +427,14 @@ function exportSummary() {
   if (!reports.size || conflicts.size || byId('files').disabled) return;
   const list = [...reports.values()];
   const alerts = list.filter(item => item.incident !== 'none');
-  const lines = ['# Kairo · Phase 9', '', 'Study target ' + build + ' (verification requires the host) · ' + schema,
+  const lines = ['# Kairo beta · First-use results', '', 'Study target ' + build + ' · ' + revision + ' · ' + schema,
+    '', 'Build checks are self-reported. Review the results before inviting more people.',
     '', list.length + ' / 20 reports · ' + alerts.length + ' unexpected action(s)',
     '', 'First try counts successes / attempts. One retry allowed. Skips include tasks never reached.',
     'These are self-reported outcomes. The small sample cannot establish speech accuracy or safety.', ''];
-  if (alerts.length) lines.push('**Pause testing and investigate before continuing.**', '');
+  if (alerts.length || list.some(controlProblem)) lines.push('**Pause testing and investigate before continuing.**', '');
+  if (!score(list, voiceTasks).tried) lines.push('No voice tasks attempted.', '');
+  if (list.some(entry => entry.setup === 'blocked')) lines.push('Review blocked installations.', '');
   lines.push('| Task | First try | Retry | Miss | Skip | Incidents |', '|---|---:|---:|---:|---:|---:|');
   for (const task of tasks) {
     const stats = score(list, [task]);
@@ -372,7 +453,7 @@ function exportSummary() {
       lines.push('- ' + label + ' · ' + list.filter(entry => entry[key] === value).length);
     }
   }
-  download('Kairo-Phase9-summary.md', lines.join('\n') + '\n', 'text/markdown;charset=utf-8');
+  download('Kairo-Beta-summary.md', lines.join('\n') + '\n', 'text/markdown;charset=utf-8');
 }
 function summarize() {
   const panel = byId('summary');

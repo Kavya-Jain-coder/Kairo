@@ -1,6 +1,10 @@
 """Build a portable offline page with a policy allowing only the bundled CSS and JS."""
+import argparse
 import base64
 import hashlib
+import plistlib
+import re
+import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -12,8 +16,26 @@ def policy(text):
     return "'sha256-" + base64.b64encode(digest).decode("ascii") + "'"
 
 
-def build():
+def target(revision):
+    info = plistlib.loads((root.parent / "Info.plist").read_bytes())
+    version, number = info["CFBundleShortVersionString"], info["CFBundleVersion"]
+    if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){1,2}", version) or not re.fullmatch(r"[0-9]+", number):
+        raise ValueError("Invalid app version")
+    if revision is None and (root.parent / ".git").exists():
+        revision = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=root.parent, text=True).strip()
+        # Mark local edits as practice builds. Never pool them with the release kit.
+        if subprocess.check_output(["git", "status", "--porcelain"], cwd=root.parent):
+            revision = None
+    if revision is not None and not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("Invalid source revision")
+    return version + " · Build " + number, revision[:12] if revision else "development"
+
+
+def build(revision=None):
     page = (root / "index.html").read_text(encoding="utf-8")
+    label, source_id = target(revision)
+    page = page.replace(">Local preview<", ">" + label + "<").replace(">development<", ">" + source_id + "<")
     for tag, source, marker in [
         ("style", "pilot.css", '<link rel="stylesheet" href="pilot.css">'),
         ("script", "pilot.js", '<script src="pilot.js"></script>'),
@@ -36,4 +58,6 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--revision", help="Full commit ID when building from a Git archive")
+    build(parser.parse_args().revision)

@@ -185,6 +185,12 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: n
 #settings { padding-top: 46px; }
 #about-build { justify-content: space-between; color: var(--mid); font-size: 13px; border-bottom: 1px solid var(--hair); padding-bottom: 10px; }
 #about-build button, #recover { color: var(--beam); background: var(--wash); font-size: 13px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--hair); }
+#beta-check { margin: 12px 0 6px; border-radius: 12px; border: 1px solid var(--hair); background: var(--wash); }
+#beta-check summary { padding: 11px 14px; color: var(--beam); font-size: 14px; cursor: pointer; }
+#beta-check p { margin: 0 14px 12px; color: var(--mid); font-size: 13px; line-height: 1.48; }
+#beta-check strong { color: var(--ice); }
+#beta-check dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0 14px 12px; padding-block: 11px; border-block: 1px solid var(--hair); font-size: 13px; }
+#beta-check dd { text-align: right; color: var(--beam); }
 #about-build button:disabled { opacity: .55; cursor: default; }
 #recover:not([hidden]) { display: block; margin: 0 auto 12px; }
 #recover:hover { background: #16314b; }

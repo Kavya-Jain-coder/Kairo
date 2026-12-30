@@ -121,6 +121,20 @@
   <header><button id="memory-back" aria-label="Back to settings" type="button" hidden><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg></button><h2 id="settings-title">Settings</h2><button type="button" id="set-close" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body" id="settings-main">
     <div id="about-build"><span>Kairo <span id="build"></span></span><button id="quick-start" type="button">Quick start</button></div>
+    <details id="beta-check">
+      <summary>Beta check</summary>
+      <p id="beta-note"></p>
+      <dl>
+        <dt>Microphone access</dt><dd id="beta-mic"></dd>
+        <dt>Speak Answers</dt><dd id="beta-sound"></dd>
+        <dt>Wake on Kairo</dt><dd id="beta-wake"></dd>
+        <dt>Follow-ups</dt><dd id="beta-follow"></dd>
+        <dt>Accessibility</dt><dd id="beta-hands"></dd>
+        <dt>Screen recording</dt><dd id="beta-screen"></dd>
+      </dl>
+      <p>Start with typing. Use a clean test account and leave AI services disconnected. The optional feedback form is in the beta kit.</p>
+      <p>Press <strong>Control + Option + Period</strong> to interrupt a task. Quit Kairo from the menu bar to end the session.</p>
+    </details>
     <label class="row"><span>Call me<small>Optional</small></span><input id="s-name" maxlength="40" autocomplete="off" placeholder="Your name"></label>
     <label class="row"><span>Say it like<small>Only if the voice gets your name wrong</small></span><input id="s-sound" maxlength="60" autocomplete="off" placeholder="e.g. Shiv-awn"></label>
     <button id="memory-link" type="button" aria-controls="personal" aria-expanded="false">

@@ -7,6 +7,8 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/bin" "$work/repo"
 export LOG="$work/log" PATH="$work/bin:$PATH"
 cp -R setup.sh release.sh Info.plist Distribution README.md "$work/repo/"
+mkdir "$work/repo/Pilot"
+cp Pilot/{pack.py,index.html,pilot.js,pilot.css,Start-Here.txt} "$work/repo/Pilot/"
 cd "$work/repo"
 mkdir -p UI/vendor Sources Vendor/{lib,include,models} signing
 echo content > Kairo.icns
@@ -74,7 +76,7 @@ run() {
   if [[ $3 == ok && $status != 0 || $3 == stop && $status == 0 ]]; then
     cat "$work/output"; echo "Unexpected result in $CASE"; exit 1
   fi
-  if [[ "$2" != draft ]] && grep -q '^gh ' "$LOG"; then exit 1; fi
+  if [[ "$2" != draft && "$2" != beta-draft ]] && grep -q '^gh ' "$LOG"; then exit 1; fi
   if [[ "$CASE" != draft-ok ]] && grep -q '^gh release' "$LOG"; then exit 1; fi
   if grep -Eq '^(open |security |ditto |spctl )|notarytool' "$LOG"; then exit 1; fi
   if compgen -G 'build/distribution/.source.*' >/dev/null; then exit 1; fi
@@ -86,9 +88,20 @@ kit="$work/Kairo-Setup"
 [[ $(cat "$kit/SOURCE.txt") == "$(git rev-parse HEAD)" && -s "$kit/Start Here.html" ]]
 grep -Fq 'Downloads/Kairo-Setup' "$kit/Start Here.html"
 if grep -Fq '/Volumes/Kairo Setup' "$kit/Start Here.html"; then exit 1; fi
-[[ -s "$kit/UI/library.js" ]]
+[[ -s "$kit/UI/library.js" && ! -e "$kit/Kairo-Pilot.html" ]]
+run beta beta ok
+unzip -q build/distribution/*/*-Beta.zip -d "$work/beta"
+beta="$work/beta/Kairo-Setup"
+grep -Fq 'href="Kairo-Pilot.html"' "$beta/Start Here.html"
+grep -Fq 'Run solo check' "$beta/Kairo-Pilot.html"
+commit=$(git rev-parse HEAD)
+grep -Fq ">${commit:0:12}<" "$beta/Kairo-Pilot.html"
+[[ ! -e "$beta/Pilot" && ! -e "$beta/signing" ]]
+cmp "$kit/SOURCE.txt" "$beta/SOURCE.txt"
+cmp "$kit/setup.sh" "$beta/setup.sh"
 echo dirty >> Sources/main.swift
 run dirty source stop
+run dirty beta stop
 echo test > Sources/main.swift
 for scenario in intel old old-sdk missing-tools bad-signature bad-image tamper; do run "$scenario" setup stop; done
 run setup setup ok
@@ -98,6 +111,11 @@ run tag draft stop
 run red draft stop
 run draft-ok draft ok
 grep -q '^gh release create' "$LOG"
+run stale beta-draft stop
+run tag beta-draft stop
+run red beta-draft stop
+run draft-ok beta-draft ok
+grep -q '^gh release create .*beta .*--draft .*--prerelease .*Beta.zip' "$LOG"
 # Files can be tracked accidentally even when a project's ignore rules look safe.
 for extra in UI/secret.key Vendor/lib/extra.dylib; do
   echo fixture > "$extra"
@@ -111,4 +129,4 @@ mv UI/secret.key "$work/secret.key"
 git -c user.name=Test -c user.email=test@example.org -c commit.gpgsign=false commit -qm library
 run tracked-library source stop
 grep -q 'Unexpected file in source kit: Vendor/lib/extra.dylib' "$work/output"
-echo "Passed free source kit, installer, read-only DMG and GitHub draft simulations."
+echo "Passed free source and beta kits, installer, read-only DMG and GitHub draft simulations."

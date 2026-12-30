@@ -531,6 +531,7 @@ function settings(s) {
   S = { ...S, ...s };
   $('#space-count').textContent = S.workspaces?.length || '';
   updateAccess();
+  updateBetaCheck();
   if (S.workspaces) $('#desk-count').textContent = S.workspaces.length + ' saved · Review apps, windows and links';
   $('#build').textContent = S.version && S.build ? S.version + ' · Build ' + S.build : '';
   $('#wake-hint').textContent = S.micDenied
@@ -578,6 +579,24 @@ function toggleSettings(on, target) {
 $('#open-settings').onclick = () => toggleSettings(true);
 
 /* Sidebar shortcuts use the same views and permissions as Settings. */
+// This view only reads the settings already sent by the app. Never request access.
+function updateBetaCheck() {
+  for (const [row, key] of Object.entries({wake:'wake', follow:'follow', sound:'voiceOn', hands:'hands', screen:'screen'})) {
+    const field = $('#beta-' + row);
+    field.textContent = 'Unknown';
+    if (typeof S[key] === 'boolean') field.textContent = S[key] ? 'On' : 'Off';
+  }
+  let mic = 'Not granted';
+  if (S.micDenied) mic = 'Blocked';
+  else if (S.mic) mic = 'Allowed';
+  $('#beta-mic').textContent = mic;
+  const note = $('#beta-note');
+  note.textContent = 'Try the clock in Quick start. Microphone access is optional.';
+  if (S.wake || S.follow) note.textContent = 'Before testing, turn off wake listening and follow-ups in Hands-free.';
+  else if (S.hands || S.screen) note.textContent = 'Use a separate test account without Accessibility or screen recording access.';
+  else if (S.micDenied) note.textContent = 'Typing still works. You can skip the voice tasks.';
+  else if (!S.voiceOn) note.textContent = 'Speak Answers is off. Turn it on before testing spoken replies.';
+}
 function updateAccess() {
   const wake = S.wake && S.mic;
   let status = 'Wake word off';
