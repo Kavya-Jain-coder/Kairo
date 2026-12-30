@@ -22,6 +22,18 @@ Open **Commands** in the sidebar. In a smaller window, use the books icon beside
 - Search and browsing stay inside Kairo. With a draft open, you can browse and press Escape to go back. Finish the draft or clear it before choosing a command.
 - Attachments, listening and active requests temporarily disable insertion. Incoming approval and workspace reviews take precedence over the command list.
 
+## Voice practice
+
+If Kairo understands a typed phrase but seems to miss it out loud, compare the two in **Commands → Practice**. In a small window, open Commands with the books icon. The practice sheet keeps your existing chat draft separate.
+
+1. Finish any ongoing task or review. Pick a language in Commands to change the two example buttons. Open **Practice** and wait for **Wake paused**.
+2. Type **Kya time ho rha h** and press Return or choose **Check**. You should see **Read time**. Try **Save my current workspace as Coding** for a workspace example. No app, file or workspace is opened or saved.
+3. To try speech, use a quiet room and record only yourself. Stick to sample phrases. If needed, first turn on microphone access in **Settings → Mac**. Choose **Record for 5 seconds**. The first time, Apple may need to download language files. Wait for **Speak now** and say the phrase once. The five seconds include silence. The selected command language does not change the Mac's speech recognizer.
+4. Read the final words and meaning. If the words differ, check Sound → Input and try again. If the words are right but the meaning is wrong, try a shorter command from the library. If a refusal or stop is missed, keep testing in Practice. Do not rely on live voice for that action.
+5. **Clear** removes both examples. **Cancel recording** discards the take. Press Escape or close the sheet to clear the session and return to your previous wake setting. Moving focus to another window cancels an active take. Locking or hiding the window ends practice.
+
+Practice uses a fixed recording window and the same on-device speech engine as Kairo. It does not exercise live wake timing, turn detection, speech output, app availability or control. It recognizes a subset of built-in meanings. A matching result says nothing about whether a task will finish. The app does not run these commands, approve requests, contact an AI provider or add practice words to history or beta reports. It keeps the current take in memory and displays words on screen. Practice and the separate volunteer form are independent.
+
 ## Choose what opens at launch
 
 The first manual launch opens **Quick start**. Later launches can start with just the floating icon. To see the window as well, choose **Show Kairo** in the menu bar and enable **Settings → Hands-free → Show window on launch**. Quit and open Kairo again to test it. With the floating icon off, manual launches always show a window. Automatic launch at login stays in the background. Your listening preferences are independent of this choice.

@@ -35,7 +35,7 @@ final class Web: WKWebView {
 
     func on(_ e: [String: Any]) {
         #if PROBE
-        tap(e)
+        if e["t"] as? String != "practice" { tap(e) }
         #endif
         guard live, let d = try? JSONSerialization.data(withJSONObject: e) else { return }
         web.evaluateJavaScript("KairoUI.on(\(String(decoding: d, as: UTF8.self)))", completionHandler: nil)
@@ -53,7 +53,7 @@ final class Web: WKWebView {
     }
     func webView(_ w: WKWebView, stop task: WKURLSchemeTask) {}
     func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) { decisionHandler(a.request.url == Self.page ? .allow : .cancel) }
-    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { live = false; w.reload() } // macOS may reclaim it under memory pressure; Kairo redraws the conversation
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { live = false; receive(["t": "pageLost"]); w.reload() } // macOS may reclaim it under memory pressure; Kairo redraws the conversation
 }
 
 /// WebKit keeps its handlers alive, so this holds the bridge weakly.

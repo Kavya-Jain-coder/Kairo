@@ -8,6 +8,8 @@ import UserNotifications
     var ui: ([String: Any]) -> Void = { _ in }
     var present: () -> Void = {}, onScreen: () -> Bool = { true }
     let store = Store.shared, voice = Voice(), ears = Ears(), tools = MacTools()
+    let practice = PracticeSession()
+    private var talkGeneration = 0
     let desks = DeskLibrary(url: Store.dir.appendingPathComponent("workspaces.json"))
     var revealDesk: () -> Void = {}
     private var desk: DeskReview?
@@ -96,7 +98,34 @@ import UserNotifications
         } else if !Ears.authorized, !listening { ears.stop() }
         pushSettings()
     }
+    func handlePractice(_ request: [String: Any], foreground: Bool) {
+        guard let id = request["id"] as? String, let action = request["action"] as? String else { return }
+        if action == "close" {
+            if practice.id == id { closePractice() }
+            return
+        }
+        guard foreground, !locked else {
+            closePractice()
+            return practice.send(["t": "practice", "id": id, "step": "busy"])
+        }
+        if action != "open" { return practice.request(request) }
+        guard !id.isEmpty, id.utf8.count <= 64, !practice.active else { return }
+        guard !busy, !listening, !voice.active, cards.isEmpty, files.isEmpty, desk == nil else {
+            return practice.send(["t": "practice", "id": id, "step": "busy"])
+        }
+        talkGeneration &+= 1
+        ears.stop()
+        practice.open(id)
+    }
+
+    func closePractice() {
+        guard practice.active else { return }
+        practice.close()
+        if !locked, !busy, !listening { rest() }
+    }
+
     func tryClock(_ language: String) {
+        guard !practice.active else { return }
         // Only a predefined example can reach the clock. No text, tools or AI dispatch.
         guard let example = Speech.ClockExample(rawValue: language),
               !locked, !busy, !listening, cards.isEmpty, files.isEmpty else { return }
@@ -105,12 +134,12 @@ import UserNotifications
         voice.hindi = example != .en
         announce(example.answer())
     }
-    func quit() { cancelWork(); dismissCards(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
+    func quit() { practice.close(); cancelWork(); dismissCards(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
 
     // MARK: Conversation
 
     func ask(_ raw: String, spoken s: Bool = false, loose: Bool = false, selectedRoutine: Routine? = nil) {
-        let text = raw.trimmed; guard !locked, !text.isEmpty else { return }
+        let text = raw.trimmed; guard !locked, !practice.active, !text.isEmpty else { return }
         if Speech.isHush(text) { return stop() }
         let reply = Speech.consent(text)
         // A text entry cannot substitute for clicking a specific card. Do
@@ -557,7 +586,7 @@ import UserNotifications
 
     /// Everything has gone quiet: announce what was waiting, keep the conversation open, or rest.
     private func settle() {
-        guard !voice.active, !listening else { return refresh() }
+        guard !practice.active, !voice.active, !listening else { return refresh() }
         if spoken, !cards.isEmpty { return hearAnswer() }
         guard !busy else { return refresh() }
         ui(["t": "quiet"]); refresh()
@@ -592,8 +621,8 @@ import UserNotifications
         replySource = nil
         speechBuffer = ""
     }
-    func stop() { clearReferences(); lastCloudReply = nil; hindi = false; stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
-    func hush() { clearReferences(); lastCloudReply = nil; stopListening(); voice.stop(); spoken = false; ui(["t": "quiet"]); refresh(); rest() }
+    func stop() { practice.close(); clearReferences(); lastCloudReply = nil; hindi = false; stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
+    func hush() { practice.close(); clearReferences(); lastCloudReply = nil; stopListening(); voice.stop(); spoken = false; ui(["t": "quiet"]); refresh(); rest() }
     func fresh() { stop(); attachedKeys.removeAll(); turn += 1; busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
 
     private func level(_ l: Float, _ b: [Float]) { ui(["t": "level", "l": Double(l), "b": b.map { (Double($0) * 100).rounded() / 100 }]) }
@@ -616,11 +645,12 @@ import UserNotifications
         return words
     }
     func talk() {
-        guard !locked else { return }
+        guard !locked, !practice.active else { return }
+        let generation = talkGeneration
         if listening { return ears.finishNow() }
         Task {
             let allowed = await Ears.allowed()
-            guard !locked else { return }
+            guard !locked, !practice.active, generation == talkGeneration else { return }
             pushSettings()
             guard allowed else { return micHelp() }
             if !cards.isEmpty { spoken = true; voice.stop(); return hearAnswer() }
@@ -640,11 +670,11 @@ import UserNotifications
         ears.listen(patience: 12, hints: hints, deaf: 0.2)
     }
     /// Waiting for its name. Never behind a locked screen: whoever is in the room then may not be the person.
-    private var awaits: Bool { store.settings.wake && !locked && Ears.authorized }
+    private var awaits: Bool { !practice.active && store.settings.wake && !locked && Ears.authorized }
     private func lock(_ on: Bool) { locked = on; if on { stop(); ears.stop() } else if !busy, !listening { rest() } }
     private func stopListening() { answeringCardID = nil; followUp = nil; if listening { listening = false; ears.stop() } }
     private func finished(_ transcript: String) {
-        guard listening else { return }
+        guard listening, !practice.active else { return }
         listening = false
         let expected = answeringCardID
         answeringCardID = nil
@@ -685,7 +715,7 @@ import UserNotifications
         voice.chime(.heard); ask(s, spoken: true, loose: loose)
     }
     private func woken(_ alone: Bool) {
-        guard !locked else { ears.stop(); return }
+        guard !locked, !practice.active else { ears.stop(); return }
         if alone { voice.chime(.listen); return }
         guard awaits else { ears.stop(); return }
         answeringCardID = cards.first?.id
@@ -865,6 +895,7 @@ import UserNotifications
         let t = DispatchSource.makeTimerSource(queue: .main); t.schedule(wallDeadline: .now() + max(0.5, a.at.timeIntervalSinceNow)); t.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.ring(a) } }; clocks[a.id] = t; t.resume()
     }
     private func ring(_ a: Alarm) {
+        practice.cancelTake()
         cancelAlarm(a.id); let late = -a.at.timeIntervalSinceNow > 90, what = a.label.isEmpty ? "timer" : a.label.has("(timer|alarm)$") ? a.label : "\(a.label) timer"
         let text = late ? "Your \(what) ended at \(a.at.formatted(date: .omitted, time: .shortened)), while I was off." : "Your \(what) is done."
         voice.chime(.alarm); ui(["t": "notice", "text": text])
@@ -965,6 +996,7 @@ import UserNotifications
     // MARK: The HUD has (re)loaded
 
     func ready() {
+        closePractice()
         let h = Calendar.current.component(.hour, from: Date()), name = store.settings.name, hi = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
         let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). What would you like to do?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty && !busy && !listening && !voice.active && !locked
         greetAloud = false; phase = ""; ui(["t": "init", "greet": history.isEmpty && !shouldWelcome ? greet : "", "speaking": aloud, "settings": payload()])

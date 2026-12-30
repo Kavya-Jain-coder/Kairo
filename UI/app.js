@@ -634,6 +634,11 @@ $('#nav-home').onclick = () => { show('core'); input.focus(); };
 $('#nav-chat').onclick = () => show('dossier');
 $('#nav-start').onclick = () => displayGuide(true);
 $('#nav-library').onclick = openLibrary;
+$('#library-practice').onclick = () => {
+  if (!CommandLibrary.visible) return;
+  CommandLibrary.close();
+  VoicePractice.open(CommandLibrary.examples());
+};
 $('#compact-library').onclick = openLibrary;
 $('#nav-desks').onclick = deskHome;
 $('#nav-memory').onclick = () => { toggleSettings(true); memoryPage(true); };
@@ -661,6 +666,7 @@ function notice(e) {
 
 /* ---------- events from Swift ---------- */
 const H = {
+  practice: VoicePractice.on,
   deskReview: reviewDesk,
   deskGone: clearDesk,
   deskError(e) { $('#desk-note').textContent = e.text; },
@@ -757,10 +763,12 @@ window.KairoUI = {
     if (!f) return;
     try {
       // A pending approval, new turn or attachment must never sit behind the library.
-      if (CommandLibrary.visible && (['init', 'approve', 'ask', 'cleared', 'deskReview', 'line'].includes(e.t)
-        || (e.t === 'files' && e.list.length) || (e.t === 'state' && (e.busy || e.s === 'listening')))) {
+      if (['init', 'approve', 'ask', 'cleared', 'deskReview', 'line'].includes(e.t)
+        || (e.t === 'files' && e.list.length) || (e.t === 'state' && (e.busy || e.s === 'listening'))) {
         CommandLibrary.close();
+        VoicePractice.close();
       }
+      if ((e.t === 'visible' && !e.on) || (e.t === 'view' && e.v !== 'focus')) VoicePractice.close();
       f(e);
     } catch (x) {
       console.error(e.t, x);
@@ -791,6 +799,7 @@ $('#deep').onclick = () => send({ t: 'set', k: 'deep', v: !S.deep }); $('#mute')
 for (const b of document.querySelectorAll('#approve button')) b.onclick = () => { if (!approval || (b.dataset.d !== 'deny' && performance.now() - approval.at < 450)) return; send({ t: 'approve', id: approval.id, d: b.dataset.d }); };
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; e.preventDefault();
+  if (VoicePractice.visible) return VoicePractice.close();
   if (CommandLibrary.visible) return CommandLibrary.close();
   if (deskDialog.open) return cancelDesk();
   if (approval) return send({ t: 'approve', id: approval.id, d: 'deny' });

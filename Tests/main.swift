@@ -1530,4 +1530,35 @@ func checkWorkspaces() throws {
 }
 try checkWorkspaces()
 
+func checkPractice() {
+    let clock = PracticePreview.read("What time is it?")
+    check(clock.comparable && clock.label == "Read time", "Practice shows parsed intent and never reads the clock")
+    for text in ["Kairo what is the time right now", "Samay batao", "समय बताओ", "Kya time ho rha h"] {
+        check(PracticePreview.read(text) == clock, "Equivalent practice clock phrases")
+    }
+    for text in ["Open Notes", "Notes kholo", "नोट्स खोलो"] {
+        let result = PracticePreview.read(text)
+        check(result.comparable && result.label == "Open Notes", "Preview Notes across languages")
+    }
+    for text in ["Kairo, save my current workspace as Coding.", "Save workspace Coding"] {
+        check(PracticePreview.read(text).label == "Save workspace · Coding", "Preview workspace without capturing it")
+    }
+    for text in ["Stop listening", "Kairo, stop", "Baad mei baat karte hai"] {
+        check(PracticePreview.read(text).label == "Stop listening", "Practice stop")
+    }
+    for text in ["No", "Message mat bhejo", "करो मत"] {
+        check(PracticePreview.read(text).label == "Refusal", "Practice refusal")
+    }
+    for text in ["Don't open Safari", "Safari mat kholo", "Message mat bhejo", "Baad mei baat karte hai"] {
+        check(PracticePreview.read(text).protective, "Identify a safety-critical difference in practice")
+    }
+    check(!PracticePreview.read("Open Safari").protective, "Catch a lost refusal")
+    for text in ["Open Notes then open Safari", "Safari mat kholo", "Yes, go ahead", "Kairo",
+                 "Ask Groq, open Notes", "No, Kairo, open Notes", "Open\nNotes", "type the words open Notes",
+                 "Save workspace Coding and delete it", "Kairo, time in London?", String(repeating: "a", count: 641)] {
+        check(!PracticePreview.read(text).comparable, "No positive practice match for \(text.prefix(50))")
+    }
+}
+checkPractice()
+
 print("Passed \(checks) checks")

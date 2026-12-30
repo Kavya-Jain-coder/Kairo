@@ -63,7 +63,7 @@
 </section>
 
 <dialog id="library" aria-labelledby="library-title" aria-describedby="library-tip">
-  <header><h2 id="library-title">Commands</h2><button type="button" id="library-close" aria-label="Close commands"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+  <header><h2 id="library-title">Commands</h2><button type="button" id="library-practice" aria-haspopup="dialog" aria-controls="practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg>Practice</button><button type="button" id="library-close" aria-label="Close commands"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
   <label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
     <input id="library-search" type="search" maxlength="80" aria-label="Search commands" placeholder="Search commands in any language" autocomplete="off" spellcheck="false">
   </label>
@@ -74,6 +74,39 @@
   </div>
   <div id="matches"></div>
   <footer><p id="library-tip" role="status"></p><span id="match-count" role="status" aria-atomic="true"></span></footer>
+</dialog>
+
+<dialog id="practice" aria-labelledby="practice-title" aria-describedby="practice-privacy">
+  <header>
+    <div><span class="pr-tag">ON THIS MAC</span><h2 id="practice-title">Voice practice</h2></div>
+    <button id="practice-close" type="button" aria-label="Close practice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </header>
+  <div class="pr-body">
+    <p id="practice-privacy">Try a short command without running it. Use sample words only. Closing clears this practice.</p>
+    <form id="practice-form" autocomplete="off">
+      <label for="practice-input">1 &nbsp; Type a phrase</label>
+      <div class="pr-line">
+        <input type="text" id="practice-input" maxlength="160" spellcheck="false" autocorrect="off" placeholder="Try your own wording" disabled>
+        <button id="practice-check" type="submit" disabled>Check</button>
+      </div>
+      <div id="practice-examples" aria-label="Practice examples" role="group"></div>
+      <p id="practice-typed" class="pr-result" aria-live="polite" hidden></p>
+    </form>
+    <section class="pr-record" aria-labelledby="record-title">
+      <h3 id="record-title">2 &nbsp; Say the same phrase</h3>
+      <p>Optional. Apple Speech may download language files. Wait for “Speak now”.</p>
+      <button type="button" id="practice-record" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg><span>Record for 5 seconds</span>
+      </button>
+      <div aria-live="polite" aria-atomic="true">
+        <p id="practice-progress"></p>
+        <p id="practice-transcript" dir="auto" hidden></p>
+        <p id="practice-heard" class="pr-result" hidden></p>
+      </div>
+    </section>
+    <p id="practice-comparison" role="status" hidden></p>
+  </div>
+  <footer><span id="practice-state" role="status">Starting…</span><button type="button" id="practice-clear" disabled>Clear</button></footer>
 </dialog>
 
 <section id="voice">
@@ -255,6 +288,7 @@
 <script src="core.js"></script>
 <script src="doc.js"></script>
 <script src="library.js"></script>
+<script src="practice.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ cd "$work/repo"
 mkdir -p UI/vendor Sources Vendor/{lib,include,models} signing
 echo content > Kairo.icns
 echo test > Sources/main.swift
-for file in UI/{app.js,core.js,doc.js,library.js,index.html,style.css} UI/vendor/test.js Vendor/lib/test.dylib Vendor/include/test.h Vendor/models/silero_vad.onnx; do echo test > "$file"; done
+for file in UI/{app.js,core.js,doc.js,library.js,practice.js,index.html,style.css} UI/vendor/test.js Vendor/lib/test.dylib Vendor/include/test.h Vendor/models/silero_vad.onnx; do echo test > "$file"; done
 shasum -a 256 UI/vendor/test.js Vendor/lib/test.dylib Vendor/include/test.h Vendor/models/silero_vad.onnx > Distribution/dependencies.sha256
 cat > build.sh <<'BUILD'
 #!/bin/zsh
@@ -88,7 +88,7 @@ kit="$work/Kairo-Setup"
 [[ $(cat "$kit/SOURCE.txt") == "$(git rev-parse HEAD)" && -s "$kit/Start Here.html" ]]
 grep -Fq 'Downloads/Kairo-Setup' "$kit/Start Here.html"
 if grep -Fq '/Volumes/Kairo Setup' "$kit/Start Here.html"; then exit 1; fi
-[[ -s "$kit/UI/library.js" && ! -e "$kit/Kairo-Pilot.html" ]]
+[[ -s "$kit/UI/practice.js" && -s "$kit/UI/library.js" && ! -e "$kit/Kairo-Pilot.html" ]]
 run beta beta ok
 unzip -q build/distribution/*/*-Beta.zip -d "$work/beta"
 beta="$work/beta/Kairo-Setup"

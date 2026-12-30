@@ -31,6 +31,7 @@ final class Strip: NSView {
         NSApp.mainMenu = menu(); makeStatusItem(); makeHotKey()
         kairo.greetAloud = !login && !kairo.shouldWelcome && !CommandLine.arguments.contains("--quiet")
         bridge = Bridge { [weak self] m in self?.receive(m) }; kairo.ui = { [weak self] e in guard let self else { return }; self.widget.on(e); if e["t"] as? String != "level" || self.seen { self.bridge.on(e) }; if e["t"] as? String == "settings" { self.floating(self.kairo.store.settings.widget) } }
+        kairo.practice.send = { [weak self] event in self?.bridge.on(event) }
         // The ordinary window can be on another Space. Use the same
         // all-Spaces panel as the user-initiated Review action when hidden.
         kairo.revealDesk = { [weak self] in self?.appear(key: true) }
@@ -128,12 +129,16 @@ final class Strip: NSView {
     func windowDidChangeOcclusionState(_ n: Notification) { if n.object as? NSWindow === window { shown() } }
     private func floating(_ on: Bool) { if on, !widget.isOn { widget.show(); widget.covered = seen } else if !on, widget.isOn { widget.hide() } }
     func windowDidBecomeKey(_ n: Notification) { bridge.on(["t": "away", "on": false]) }
-    func windowDidResignKey(_ n: Notification) { bridge.on(["t": "away", "on": true]) }
+    func windowDidResignKey(_ n: Notification) {
+        if n.object as? NSWindow === window { kairo.practice.cancelTake() }
+        bridge.on(["t": "away", "on": true])
+    }
     private func shown() {
         let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
         widget.orb.lowPower = saving
         kairo.ears.setLowPower(saving)
         bridge.on(["t": "power", "saving": saving])
+        if !seen { kairo.closePractice() }
         let on = seen; widget.covered = on; bridge.on(["t": "visible", "on": on]); bridge.on(["t": "away", "on": !window.isKeyWindow]); tick?.invalidate(); tick = nil; guard on else { return }
         measure(); let t = Timer(timeInterval: saving ? 6 : 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.measure() } }; t.tolerance = 0.3; RunLoop.main.add(t, forMode: .common); tick = t
     }
@@ -152,6 +157,8 @@ final class Strip: NSView {
         switch m["t"] as? String {
         case "ready": kairo.ready(); shown()
         case "ask": kairo.ask(m["text"] as? String ?? "")
+        case "pageLost": kairo.closePractice()
+        case "practice": kairo.handlePractice(m, foreground: seen && window.isKeyWindow)
         case "tryClock": kairo.tryClock(id)
         case "talk": kairo.talk()
         case "stop": kairo.stop()

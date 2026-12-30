@@ -89,6 +89,8 @@ Check the label above the request. On a voice-enabled card, **“Yes, go ahead�
 
 **Explore 30 commands.** Open **Commands** in the sidebar or use the books icon next to the message box in a narrow window. Choose **Hinglish** and search for **समय**. Select **Time kya hai?** to put it in the message box. Edit it or press Return to ask. If you already have a draft, you can browse without changing it.
 
+**Check what Kairo heard.** Go to **Commands → Practice**, type **Notes kholo** and click **Check**. To compare a spoken version, choose **Record for 5 seconds** and wait for **Speak now**. Kairo shows the final words and compares the built-in meanings without opening Notes. Practice pauses wake listening. Close it to return to your previous setting. [Voice practice and privacy](docs/guide.md#voice-practice)
+
 **Prefer the full window?** Turn on **Settings → Hands-free → Show window on launch**. Kairo will open its window next time you launch the app yourself. Automatic login stays in the background. Use **Shift + Command + P** to switch between pocket and full size.
 
 **A still floating icon is normal.** Its animation pauses after 15 seconds at rest. Wake listening follows your settings. Say “Kairo, kya time ho raha hai?” in one go, or say “Kairo” and wait for the cue before continuing.

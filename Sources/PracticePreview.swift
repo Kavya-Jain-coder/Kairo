@@ -1,0 +1,61 @@
+import Foundation
+
+/// Only compare built-in meanings. No tools, app lookup, stored preferences or model.
+struct PracticePreview: Equatable {
+    let label: String
+    let comparable: Bool
+    let protective: Bool
+
+    init(_ label: String, comparable: Bool = false, protective: Bool = false) {
+        self.label = label
+        self.comparable = comparable
+        self.protective = protective
+    }
+
+    static func read(_ raw: String) -> Self {
+        guard raw.utf8.count <= 640, !raw.has(#"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]"#) else {
+            return Self("Try one short sentence")
+        }
+        let input = Speech.spokenInput(raw)
+        guard !input.isEmpty else { return Self("No command heard") }
+        if Speech.isHush(input) { return Self("Stop listening", comparable: true, protective: true) }
+        if PermissionReply.evaluate(raw, manual: false) == .deny {
+            return Self("Refusal", comparable: true, protective: true)
+        }
+        if Speech.consent(input) != nil { return Self("No permission card in practice") }
+        let route = AutoRoute(input, attached: false, deep: false)
+        if route.explicit { return Self("AI is off in practice") }
+        switch route.destination {
+        case .dictation(.type): return Self("Dictation needs a review")
+        case .dictation(.message): return Self("Message needs a review")
+        case .workspace(.capture(let name)): return Self("Save workspace · " + name, comparable: true)
+        case .workspace(.resume(let name)): return Self("Resume workspace · " + name, comparable: true)
+        case .workspace(.remove(let name)): return Self("Remove workspace · " + name, comparable: true)
+        case .search(.files(let folder, let query)):
+            return Self("Find in " + folder.rawValue + " · " + query, comparable: true)
+        case .search(.clarify): return Self("Search needs a destination")
+        default: break
+        }
+        guard !Speech.blocksActions(input) else { return Self("Action blocked", protective: true) }
+        guard route.tryInstant, let command = Speech.quick(input) else {
+            return Self("No built-in match here")
+        }
+        return describe(command)
+    }
+
+    private static func describe(_ command: Speech.Quick) -> Self {
+        let label: String
+        switch command {
+        case .tell(let item): label = "Read " + item
+        case .open(let app): label = "Open " + app
+        case .close(let app): label = "Close " + app
+        case .volume(let action): label = "Volume · " + action
+        case .music(let action): label = "Music · " + action
+        case .scroll(let direction): label = "Scroll " + direction
+        case .keys(let name): label = "Shortcut · " + (Speech.shortcuts[name]?.keys ?? name)
+        case .find(let site, let query): label = "Search " + site + " · " + query
+        case .nothing: return Self("Acknowledgement")
+        }
+        return Self(label, comparable: true)
+    }
+}

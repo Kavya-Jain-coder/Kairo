@@ -6,19 +6,119 @@ import os
 import sys
 
 
+def check_practice(page):
+    def event(t, **args):
+        page.evaluate("e => KairoUI.on(e)", {"t": t, **args})
+
+    def last():
+        return page.evaluate("events.filter(e => e.t === 'practice').at(-1)")
+
+    def response(step, **args):
+        event("practice", id=key, step=step, **args)
+
+    def begin():
+        launch.click()
+        page.locator("#library-practice").click()
+        expect(dialog).to_be_visible()
+        expect(record).to_be_disabled()
+        assert last()["action"] == "open"
+        return last()["id"]
+
+    dialog = page.locator("#practice")
+    record = page.locator("#practice-record")
+    phrase = page.locator("#practice-input")
+    compare = page.locator("#practice-comparison")
+    launch = page.locator("#nav-library" if page.viewport_size["width"] > 900 else "#compact-library")
+    event("cleared")
+    page.locator("#input").fill("Unsent draft")
+    start = page.evaluate("events.length")
+    key = begin()
+    response("ready")
+    expect(phrase).to_be_focused()
+    assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight")
+    assert page.locator(".pr-body").evaluate("d => d.scrollWidth <= d.clientWidth")
+    phrase.fill("Notes kholo")
+    phrase.press("Enter")
+    assert last() == dict(t="practice", action="type", text="Notes kholo", id=key)
+    response("typed", text="Notes kholo", label="Open Notes", comparable=True)
+    expect(page.locator("#practice-typed")).to_have_text("Open Notes")
+    record.click()
+    assert last()["action"] == "record"
+    response("preparing")
+    expect(phrase).to_be_disabled()
+    response("listening")
+    expect(page.locator("#practice-progress")).to_contain_text("Speak now")
+    response("reading")
+    response("heard", text="नोट्स खोलो", label="Open Notes", comparable=True)
+    expect(compare).to_contain_text("Same built-in")
+    phrase.fill("Open Safari")
+    expect(compare).to_be_hidden()
+    response("typed", text="Notes kholo", label="Open Notes", comparable=True)
+    expect(compare).to_be_hidden()
+    phrase.press("Enter")
+    response("typed", text="Open Safari", label="Open Safari", comparable=True)
+    expect(compare).to_contain_text("Different")
+    phrase.fill("Notes mat kholo")
+    phrase.press("Enter")
+    response("typed", text="Notes mat kholo", label="Action blocked", comparable=False, protective=True)
+    expect(compare).to_contain_text("missed a stop or refusal")
+    record.click()
+    record.click()
+    assert last()["action"] == "cancel"
+    response("cancelled")
+    response("heard", text="Stale", label="Stale", comparable=True)
+    expect(page.locator("#practice-heard")).to_be_hidden()
+    record.click()
+    response("problem", text="Microphone access is off.")
+    expect(page.locator("#practice-progress")).to_contain_text("Microphone")
+    expect(phrase).to_be_enabled()
+    record.click()
+    response("heard", text="<b>literal</b>", label="No built-in match here", comparable=False)
+    expect(page.locator("#practice-transcript")).to_have_text("<b>literal</b>")
+    expect(page.locator("#practice-transcript b")).to_have_count(0)
+    page.locator("#practice-clear").click()
+    expect(phrase).to_have_value("")
+    page.locator("#practice-examples button").first.click()
+    assert last()["action"] == "type" and last()["text"] == phrase.input_value()
+    page.keyboard.press("Escape")
+    assert last()["action"] == "close"
+    expect(dialog).to_be_hidden()
+    expect(phrase).to_have_value("")
+    expect(page.locator("#input")).to_have_value("Unsent draft")
+    first = key
+    key = begin()
+    assert first != key
+    event("practice", id=first, step="ready")
+    expect(record).to_be_disabled()
+    response("busy")
+    expect(record).to_be_disabled()
+    page.locator("#practice-close").click()
+    key = begin()
+    response("ready")
+    record.click()
+    event("approve", id="other", title="Unrelated", manual=True)
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#approve")).to_be_visible()
+    assert last()["action"] == "close"
+    event("approveGone", id="other")
+    assert page.evaluate("n => events.slice(n).every(e => e.t === 'practice' || e.t === 'hole')", start)
+    page.locator("#input").fill("")
+    print("Passed private practice, typed and voice comparison, stale responses, consent priority and draft protection")
+
+
 def check_quick_start(page):
     def event(t, **args):
         page.evaluate("e => KairoUI.on(e)", {"t": t, **args})
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 20")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 21")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "20", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "21", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -408,6 +508,7 @@ with sync_playwright() as pw:
         page.evaluate("KairoUI.on({t:'visible', on:false})")
         check_quick_start(page)
         check_commands(page)
+        check_practice(page)
         check_personal(page)
         check_workspace(page)
         page.evaluate("""() => {

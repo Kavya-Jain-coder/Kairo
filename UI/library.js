@@ -107,6 +107,9 @@ const CommandLibrary = (() => {
   dialog.oncancel = e => { e.preventDefault(); close(); };
   document.getElementById('library-close').onclick = close;
   return {
+    examples() {
+      return [sections[0][1][0], sections[1][1][0]].map(row => row[selected]);
+    },
     suggestions(language) {
       return [sections[0][1][0], sections[1][1][0], sections[0][1][2]].map(row => row[language]);
     },
