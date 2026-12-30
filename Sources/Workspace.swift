@@ -240,6 +240,18 @@ struct DeskReview {
         token == id && !loading && (0.45...180).contains(now - shownAt)
     }
 
+    // Never read names, file paths or browser links aloud during review.
+    func prompt(hindi: Bool) -> String {
+        switch mode {
+        case .capture where original == nil:
+            return hindi ? "ऐप्स चुनिए और सेव सिलेक्टेड पर क्लिक कीजिए।" : "Choose your apps, then click Save selected."
+        case .resume:
+            return hindi ? "ऐप्स जाँचिए और रिज़्यूम सिलेक्टेड पर क्लिक कीजिए।" : "Review the apps, then click Resume selected."
+        default:
+            return hindi ? "वर्कस्पेस जाँचिए और आगे बढ़ने के लिए कंटिन्यू पर क्लिक कीजिए।" : "Review the workspace, then click Continue."
+        }
+    }
+
     var payload: [String: Any] {
         let rows = snapshot.apps.enumerated().map { i, app -> [String: Any] in
             var items = [[String: String]]()

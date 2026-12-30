@@ -175,7 +175,18 @@ def check_workspace(page):
         dict(id="a1", name="Google Chrome", chrome=True, browser=True, path="/Applications/Google Chrome.app",
              items=[dict(id="t1-0", kind="Tab", value="https://example.org/tutorial")])]
     request = dict(name="Coding", rows=rows, selected=["a0", "w0", "a1"])
+    # The voice path starts with a live request, from the main view or a
+    # hidden window, and waits for the separate screen-only review.
+    event("ask", text="Workspace")
+    event("state", s="thinking", busy=True)
     event("deskReview", mode="capture", id="first", **request)
+    assert latest() == dict(t="deskPresented", id="first")
+    expect(page.locator("#desk-title")).to_have_text("Save “Coding”")
+    expect(page.locator("#desk-dialog")).to_be_visible()
+    expect(page.locator("body")).to_have_attribute("data-state", "waiting")
+    event("state", s="speaking", busy=True)
+    expect(page.locator("#desk-cancel")).to_be_focused()
+    expect(page.locator("body")).to_have_attribute("data-state", "waiting")
     confirm = page.locator("#desk-confirm")
     expect(confirm).to_be_disabled()
     assert page.locator("#desk-list img").count() == 0
@@ -184,6 +195,7 @@ def check_workspace(page):
     page.locator("#desk-windows").click()
     assert latest() == dict(t="deskAction", id="first", action="windows", selected=["a0","w0","d0","a1"])
     event("deskReview", mode="capture", id="wait", loading=True, **request)
+    assert latest() == dict(t="deskPresented", id="wait")
     page.wait_for_timeout(520)
     expect(confirm).to_be_disabled()
     event("deskReview", mode="capture", id="second", **request)
@@ -213,6 +225,10 @@ def check_workspace(page):
     page.keyboard.press("Escape")
     assert latest() == dict(t="deskAction", id="last", action="cancel")
     expect(page.locator("#desk-dialog")).to_be_hidden()
+    event("deskGone")
+    event("end", ms=120, stopped=True)
+    event("state", s="idle", busy=False)
+    expect(page.locator("body")).to_have_attribute("data-state", "idle")
     print("Passed workspace library, locked review, import, selection, cancellation and privacy")
 
 

@@ -242,6 +242,8 @@ enum Speech {
     }
     /// The speaker probably has not finished: wait a little longer before answering.
     static func trailsOff(_ s: String) -> Bool {
+        // Leave a beat for the workspace name after a natural pause.
+        s.has(#"\b(?:save|capture) (?:my |this |the )?(?:current )?work[ ‐‑-]?space(?: (?:as|called|named))?[,.:]?$"#) ||
         s.has(#"\b(?:saying|type the words|भेजो कि|लिखो कि)[,:]?$"#) ||
         s.has("(?:,|\\b(?:and|or|but|the|a|an|to|of|in|on|at|for|with|from|by|is|are|was|if|so|because|that|which|my|your|then|than|like|about|between|into|um|uh|aur|ya|lekin|magar|ki|ke|ka|ko|se|mein|par|pe|phir|agar|jab|kyunki|taaki|mera|meri|mere|uska|uski|iska|iski|ek))\\s*$|\\b(?:and|or|then|aur|ya|phir|ki|that)\\s+\\S+\\s*$")
     }

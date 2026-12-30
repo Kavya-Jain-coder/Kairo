@@ -98,7 +98,7 @@ The [120 routing checks](Benchmarks/README.md#phase-16-routing-check) matched 91
 
 ### Save a workspace
 
-1. Open Calculator and TextEdit. Say **“Kairo, save my current workspace as Coding”** or choose **Settings → Workspaces** and enter **Coding**.
+1. Open Calculator and TextEdit. Press **Control + Option + K** and say **“Save workspace Coding”**. With wake listening enabled, you can also say **“Kairo, save my current workspace as Coding”**. To type a name instead, open **Settings → Workspaces**.
 2. Keep just those two apps checked. Choose **Save selected**. Quit Calculator.
 3. Say **“Kairo, resume my Coding workspace”** or **“Coding workspace kholo”**. Review the list and choose **Resume selected**. Calculator should reopen.
 

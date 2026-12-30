@@ -21,7 +21,7 @@ function show(v) { if (view === v) return; view = v; body.dataset.view = v; plac
 const LABEL = { idle: '', listening: 'Listening', thinking: 'Thinking', speaking: '', working: 'Working', waiting: 'Needs your OK', error: '' };
 function setMode(s) {
   state = s; const running = [...tools.values()].pop();
-  const shown = approval ? 'waiting' : s === 'thinking' && running ? 'working' : s;
+  const shown = approval || deskDraft ? 'waiting' : s === 'thinking' && running ? 'working' : s;
   body.dataset.state = shown; Core.mode(shown);
   const m = $('#mode'), t = shown === 'listening' && followUp ? 'Listening · No wake word' : shown === 'working' ? running.label : LABEL[shown]; m.textContent = t || '';
   // while a tool runs, say what it is doing where the question was, so nothing jumps
@@ -317,6 +317,7 @@ function clearDesk() {
   deskDraft = null;
   deskReady = false;
   deskDialog.close();
+  setMode(state);
   deskList.replaceChildren();
   deskActions.replaceChildren();
   for (const id of ['title', 'hint', 'note', 'stat']) $('#desk-' + id).textContent = '';
@@ -486,7 +487,14 @@ function reviewDesk(draft) {
   if (!deskDialog.open) deskDialog.showModal();
   deskCancel.focus({preventScroll:true});
   $('#desk-scroll').scrollTop = 0;
-  if (!draft.loading) deskTimer = setTimeout(() => { deskReady = true; updateDesk(); }, 500);
+  setMode(state);
+  if (!deskDialog.open || !deskDialog.getClientRects().length) return;
+  send({ t:'deskPresented', id:draft.id });
+  if (!draft.loading) deskTimer = setTimeout(() => {
+    if (deskDraft?.id !== draft.id) return;
+    deskReady = true;
+    updateDesk();
+  }, 550);
 }
 
 function settings(s) {

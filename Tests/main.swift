@@ -1294,6 +1294,16 @@ try checkPersonalMemory()
 func checkWorkspaces() throws {
     let requests: [(String,WorkspaceIntent)] = [
         ("Kairo, save my current workspace as Coding", .capture("Coding")),
+        ("Kairo, save my current workspace as Coding.", .capture("Coding")),
+        ("Kairo, save my current work space, as Coding.", .capture("Coding")),
+        ("Save my current work-space as Coding.", .capture("Coding")),
+        ("Save my current work‑space as: Coding.", .capture("Coding")),
+        ("Save my current work\u{00a0}space as Coding.", .capture("Coding")),
+        ("Save my current work  space named Coding.", .capture("Coding")),
+        ("Save workspace Coding.", .capture("Coding")),
+        ("Don’t save workspace Coding", .blocked),
+        ("Save workspace Coding and delete it", .clarify),
+        ("Save my current work space, as Coding?", .blocked),
         ("Save this work space as Study Group.", .capture("Study Group")),
         ("Capture workspace called Project-2", .capture("Project-2")),
         ("Mera workspace Coding naam se save karo", .capture("Coding")),
@@ -1403,7 +1413,16 @@ func checkWorkspaces() throws {
     check(!review.matches(review.id,now:review.shownAt+1), "busy review")
     review.renew("Ready")
     check(!review.matches(first,now:review.shownAt+1), "rotated token")
+    check(review.prompt(hindi:false).contains("Save selected"), "name the save button")
+    check(!review.prompt(hindi:false).contains("Coding"), "never speak a private workspace in a prompt")
+    let replace = DeskReview(mode:.capture,snapshot:snap,original:snap)
+    check(replace.prompt(hindi:false).contains("Continue"), "replacement needs a second decision")
     let full = DeskReview(mode:.resume,snapshot:snap,original:snap)
+    check(full.prompt(hindi:false).contains("Resume selected"), "name the resume button")
+    check(Speech.trailsOff("Kairo, save my current workspace as"), "allow a pause before the workspace name")
+    check(Speech.trailsOff("Save my current work space."), "allow a pause after workspace")
+    check(!Speech.trailsOff("Save my current workspace as Coding."), "finish after the name")
+    check(Speech.afterWake("Cairo is in Egypt") == nil, "keep city references asleep")
     check(try snap.chosen(full.selected) == snap, "resume reproduces selection")
     check(JSONSerialization.isValidJSONObject(full.payload), "bridge JSON")
     let library = DeskLibrary(url:url)

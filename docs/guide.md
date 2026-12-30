@@ -119,6 +119,12 @@ A workspace is a named list you can reopen. It takes a snapshot only when asked.
 
 Choose a short name such as **Coding** or **Study Group**. Names can contain letters, numbers, spaces and hyphens, up to 36 characters. Avoid command words. Names match exactly, ignoring case and extra spaces. Use the same script each time. If speech recognition changes the name, open the saved list in Settings.
 
+### If a spoken workspace request seems silent
+
+Open Calculator. Press **Control + Option + K**, wait for Listening and say **“Save workspace Coding”**. With **Speak Answers** enabled, you should hear a prompt to choose apps when the review appears. If another window covers the review, use **Review** in the floating bubble. Click **Save selected** to save, or **Cancel** to leave everything unchanged.
+
+If push-to-talk works but speaking from idle does not, check **Settings → Wake on “Kairo”** and microphone access. If neither works, type **“Save my current workspace as Coding”** in the main window. If typing works, the workspace feature is available and you can use **Settings → Workspaces** while troubleshooting speech input. If the review fails to display, Kairo cancels it and reports the problem.
+
 ### Choose what to keep
 
 - **Apps** starts with up to 16 non-hidden apps selected. Uncheck any you want left out. Apps must be installed in a supported Applications folder or be Finder. Kairo skips itself, known communication apps and its restricted apps, including terminals and password managers.

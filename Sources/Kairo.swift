@@ -12,6 +12,9 @@ import UserNotifications
     var revealDesk: () -> Void = {}
     private var desk: DeskReview?
     private var deskTimer: DispatchWorkItem?
+    private var deskPresentationTimer: DispatchWorkItem?
+    private var deskPresentedID: String?
+    private var deskPrompted = false
     let personal = PersonalLibrary(url: Store.dir.appendingPathComponent("personal.json"))
     private(set) var brain: Thinking = Brain() // replaced at once by whichever service the person chose
     private var scope = ActionScope()
@@ -605,7 +608,11 @@ import UserNotifications
 
     private var hints: [String] {
         let routes = store.settings.automatic ? ["Ask locally", "Ask Groq"] : []
-        return ["Kairo", "काइरो", store.settings.name].filter { !$0.isEmpty } + routes + store.settings.routines.prefix(20).map(\.name)
+        var words = ["Kairo", "काइरो", store.settings.name].filter { !$0.isEmpty }
+        words += routes
+        words += WorkspaceIntent.speechHints
+        words += store.settings.routines.prefix(20).map(\.name)
+        return words
     }
     func talk() {
         guard !locked else { return }
@@ -1085,6 +1092,7 @@ extension Kairo {
                 guard let saved = desks.book.entry(name) else { throw DeskIssue.unknown }
                 preview = DeskReview(mode: request == .remove(name) ? .remove : .resume, snapshot: saved, original: saved)
             }
+            Trace.note("workspace", "review requested")
             revealDesk()
             showDesk(preview)
         } catch { deskFailure(error) }
@@ -1100,13 +1108,49 @@ extension Kairo {
         }
         deskTimer = timeout
         DispatchQueue.main.asyncAfter(deadline: .now() + 180, execute: timeout)
+        deskPresentedID = nil
+        deskPresentationTimer?.cancel()
+        let missing = DispatchWorkItem { [weak self] in
+            guard let self, self.desk?.id == token, self.deskPresentedID == nil else { return }
+            Trace.note("workspace", "review unavailable")
+            self.closeDesk()
+            self.finishLocal("I couldn’t display the workspace review. Nothing changed. Try Settings → Workspaces.", failed: true)
+        }
+        deskPresentationTimer = missing
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: missing)
         ui(draft.payload)
+    }
+
+    // A rendered preview is not approval. Wait for the separate one-time
+    // click and measure the click delay from presentation, not dispatch.
+    func deskPresented(_ id: String) {
+        guard !locked, busy, !scope.stopped, deskPresentedID == nil,
+              var draft = desk, draft.id == id else { return }
+        deskPresentationTimer?.cancel()
+        deskPresentationTimer = nil
+        deskPresentedID = id
+        draft.shownAt = uptime
+        desk = draft
+        Trace.note("workspace", "review displayed")
+        guard !deskPrompted, !draft.loading else { return }
+        deskPrompted = true
+        if spoken && store.settings.voiceOn {
+            voice.say(draft.prompt(hindi: hindi))
+        } else {
+            voice.chime(.listen)
+        }
     }
 
     private func closeDesk() {
         guard desk != nil else { return }
         deskTimer?.cancel()
         deskTimer = nil
+        deskPresentationTimer?.cancel()
+        deskPresentationTimer = nil
+        deskPresentedID = nil
+        deskPrompted = false
+        voice.stop()
+        ears.speaking(nil)
         desk = nil
         ui(["t": "deskGone"])
     }
@@ -1124,7 +1168,7 @@ extension Kairo {
               let id = message["id"] as? String, id == draft.id,
               let action = message["action"] as? String else { return }
         if action == "cancel" { stop(); return }
-        guard draft.matches(id, now: uptime), let choices = message["selected"] as? [String] else { return }
+        guard deskPresentedID == id, draft.matches(id, now: uptime), let choices = message["selected"] as? [String] else { return }
         do {
             try desks.verify()
             if draft.mode == .remove {

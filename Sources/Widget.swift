@@ -178,7 +178,7 @@ final class Pane: NSPanel {
     /// The full interface is on screen and shows everything itself.
     var covered = false { didSet { if covered != oldValue { covered ? fold() : refresh() } } }
 
-    private var followUp = false
+    private var followUp = false, reviewingDesk = false
     private var state = "idle", running: [String: (String, String)] = [:], card: (id: String, title: String, detail: String, manual: Bool)?, failing = false, aloud = false
     private var said = "", asked = "", hearing = "", more = false, words: [String] = [], lit = 0, timed: [(Double, Int)] = [], glow: Timer?, voiceOn = true
     private var up = false, inside = false, tray = false, writing = false, leaving: DispatchWorkItem?, coming: DispatchWorkItem?, mic = true, hands = true, wake = true, queued = false
@@ -257,7 +257,7 @@ final class Pane: NSPanel {
         guard state == "idle", card == nil else { return }; if up { return refresh() }
         let w = DispatchWorkItem { [weak self] in guard let self, self.inside, self.state == "idle", !self.up else { return }; self.tray = true; self.refresh() }; coming = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
     }
-    private func tapped() { if writing { endWriting() }; tray = false; if card != nil || state == "idle" || state == "listening" { act(.talk) } else { act(.stop) } }
+    private func tapped() { if reviewingDesk { act(.open); return }; if writing { endWriting() }; tray = false; if card != nil || state == "idle" || state == "listening" { act(.talk) } else { act(.stop) } }
 
     // MARK: What Kairo reports
 
@@ -279,6 +279,8 @@ final class Pane: NSPanel {
         case "end": running = [:]; if e["stopped"] as? Bool == true { lit = words.count }; asked = ""; if said.trimmed.isEmpty, !more, !failing { said = ""; if state != "listening" { fold() }; return }
         case "line": aloud = false; tray = false; failing = false; said = s("text"); words = said.split(whereSeparator: { $0.isWhitespace }).map(String.init); lit = e["speaking"] as? Bool == true ? 0 : words.count; asked = ""; hearing = ""; more = false
         case "notice": guard e["caption"] as? Bool == true || e["bad"] as? Bool == true || state == "idle" else { return }; aloud = false; tray = false; said = s("text"); words = said.split(whereSeparator: { $0.isWhitespace }).map(String.init); lit = words.count; failing = e["bad"] as? Bool ?? false; asked = ""
+        case "deskReview": reviewingDesk = true; tray = false
+        case "deskGone": reviewingDesk = false
         case "approve": card = (s("id"), s("title"), s("detail"), e["manual"] as? Bool ?? false); tray = false
         case "approveGone": if card?.id == s("id") { card = nil }
         case "settings": settings(e["settings"] as? [String: Any] ?? [:]); if !tray { return }
@@ -293,7 +295,7 @@ final class Pane: NSPanel {
     private func settings(_ s: [String: Any]) { voiceOn = s["voiceOn"] as? Bool ?? true; mic = s["mic"] as? Bool ?? true; hands = s["hands"] as? Bool ?? true; wake = s["wake"] as? Bool ?? true }
 
     private func refresh() {
-        orb.mode = card != nil && state != "listening" ? "waiting" : failing && ["idle", "speaking"].contains(state) ? "error" : state == "thinking" && !running.isEmpty ? "working" : state
+        orb.mode = (reviewingDesk || card != nil) && state != "listening" ? "waiting" : failing && ["idle", "speaking"].contains(state) ? "error" : state == "thinking" && !running.isEmpty ? "working" : state
         guard isOn, !covered else { return }
         if card != nil || tray || writing || state != "idle" || !said.isEmpty { unfold() } else { fold() }
         if state == "idle", card == nil, !writing { leave(after: tray ? 3 : aloud && !failing ? 4 : min(14, 3 + Double(words.count) * 0.32)) }
@@ -316,14 +318,20 @@ final class Pane: NSPanel {
     }
     private func light() {
         let now = CACurrentMediaTime(), was = lit; while let f = timed.first, f.0 <= now { lit = f.1; timed.removeFirst() }
-        if timed.isEmpty { glow?.invalidate(); glow = nil }; if lit != was, up, card == nil, !tray { body.attributedStringValue = caption }
+        if timed.isEmpty { glow?.invalidate(); glow = nil }; if lit != was, up, card == nil, !reviewingDesk, !tray { body.attributedStringValue = caption }
     }
 
     private func layout() { if queued { return }; queued = true; DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.queued = false; self?.fill() } } }
     func fill() {
         var top = "", tint = Tint.beam, text = NSAttributedString(), under = NSAttributedString(), chips: [Chip] = []
         if writing { top = "Command" }
-        else if let c = card {
+        else if reviewingDesk {
+            top = "Workspace review"
+            tint = Tint.amber
+            text = line("Check the list in Kairo before continuing.", 15, Tint.ice)
+            chips = [Chip("Review", strong: true) { [weak self] in self?.act(.open) },
+                     Chip("Cancel") { [weak self] in if self?.reviewingDesk == true { self?.act(.stop) } }]
+        } else if let c = card {
             top = state == "listening" ? "Say yes or no" : "Needs your OK"; tint = Tint.amber; text = line(c.title, 15, Tint.ice, .semibold); if !c.detail.isEmpty { under = line(c.detail, 13, Tint.mid) }
             if state == "listening", !hearing.isEmpty { let both = NSMutableAttributedString(attributedString: under); both.append(line((under.length > 0 ? "\n" : "") + "You: \(hearing)", 13, Tint.amber)); under = both } // what is being agreed to stays in sight
             if c.manual {
