@@ -8,6 +8,7 @@ import UserNotifications
     var ui: ([String: Any]) -> Void = { _ in }
     var present: () -> Void = {}, onScreen: () -> Bool = { true }
     let store = Store.shared, voice = Voice(), ears = Ears(), tools = MacTools()
+    let personal = PersonalLibrary(url: Store.dir.appendingPathComponent("personal.json"))
     private(set) var brain: Thinking = Brain() // replaced at once by whichever service the person chose
     private var scope = ActionScope()
     private var localJob: Task<Void, Never>?
@@ -23,6 +24,7 @@ import UserNotifications
     }
     private var localChat = LocalChat()
     private var lastCloudReply: Date?
+    private var recentPreference: RecentPreference?
     private var lastApp: OpenedApp?
     private var lastAnswer: LastAnswer?
     private var replySource: LastAnswer.Source?
@@ -109,7 +111,8 @@ import UserNotifications
             return ui(["t": "notice", "text": "Review the request and use the on-screen buttons."])
         }
         let plan = selectedRoutine.map { AutoRoute(routine: $0) } ?? AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
-            continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60)
+            continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60,
+            personalKeys: Set(personal.snapshot.entries.map(\.label)))
         let route = store.settings.automatic || plan.handledOnDevice ? plan : nil
         let spokenCommand = !plan.handledOnDevice && files.isEmpty && s ? Speech.quick(text) : nil
         if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() }
@@ -134,7 +137,7 @@ import UserNotifications
             quick = tools.instant(candidate)
             missing = quick == nil ? candidate?.missingRequirement : nil
         }
-        let app = lastApp, answer = lastAnswer
+        let app = lastApp, answer = lastAnswer, preference = recentPreference
         clearReferences()
         let kind = plan.handledOnDevice || missing != nil ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? "model"
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
@@ -146,8 +149,11 @@ import UserNotifications
             recent = recent.filter { $0.1.timeIntervalSinceNow > -600 }.suffix(3) + [(text, Date())]
         }
         facing = Hands.target?.bundleIdentifier ?? ""
-        history.append(Exchange(q: text)); if history.count > 40 { history.removeFirst() }
-        ui(["t": "ask", "text": text]); refresh(); if awaits { ears.standby(hints: hints) }
+        // Keep the proposed value on the review card, out of the conversation log.
+        let display: String
+        if case .personal = plan.destination { display = "Personal memory" } else { display = text }
+        history.append(Exchange(q: display)); if history.count > 40 { history.removeFirst() }
+        ui(["t": "ask", "text": display]); refresh(); if awaits { ears.standby(hints: hints) }
         ActionScope.$current.withValue(scope) {
             if route != nil {
                 lastCloudReply = nil
@@ -162,6 +168,9 @@ import UserNotifications
                 explainMissing(missing)
             } else if let route {
                 switch route.destination {
+                case .personal(let request):
+                    showRoute("On Mac · Personal memory")
+                    handlePersonal(request, previous: preference)
                 case .routine(let request):
                     showRoute("On Mac · Routine")
                     startRoutine(request)
@@ -561,6 +570,7 @@ import UserNotifications
         spoken = false
     }
     private func clearReferences() {
+        recentPreference = nil
         lastApp = nil
         lastAnswer = nil
         replySource = nil
@@ -642,7 +652,8 @@ import UserNotifications
             let model = store.settings.automatic && s.has(#"^ask (?:locally|groq)\b"#)
             let question = history.last?.say.trimmed.hasSuffix("?") == true
             switch window.next(s, now: uptime, answeringQuestion: question,
-                               explicit: model || Routine.invocation(s) != nil) {
+                               explicit: model || Routine.invocation(s) != nil ||
+                                PersonalIntent.parse(s, saved: Set(personal.snapshot.entries.map(\.label))) != nil) {
             case .stop: return stop()
             case .resume(let remaining):
                 Trace.note("follow", "ignored, \(Int(remaining))s left")
@@ -942,3 +953,82 @@ import UserNotifications
 }
 
 extension Settings { func sayErrors(_ spoken: Bool) -> Bool { spoken && voiceOn } }
+
+// MARK: Personal memory
+
+extension Kairo {
+    /// The Settings editor is already on screen. Keep edits bound to the
+    /// snapshot the user saw, even if a new request arrived while typing.
+    func editPersonal(_ message: [String: Any]) {
+        do {
+            guard !locked, !busy, cards.isEmpty else { throw MemoryIssue.stale }
+            let change = try personal.snapshot.editorChange(message)
+            try personal.commit(change)
+            pushSettings()
+            ui(["t": "personalResult", "message": change.after == nil ? "Forgotten." : "Saved on this Mac."])
+        } catch {
+            pushSettings()
+            ui(["t": "personalResult", "error": ((error as? MemoryIssue) ?? .write).rawValue])
+        }
+    }
+
+    private func handlePersonal(_ request: PersonalIntent, previous: RecentPreference?) {
+        guard !personal.unavailable else { return finishLocal(MemoryIssue.unreadable.rawValue, failed: true) }
+        let book = personal.snapshot
+        switch request {
+        case .blocked:
+            finishLocal("I left your memory unchanged. Ask directly without a model prefix.", failed: true)
+        case .attachment:
+            finishLocal("Remove attachments before using personal memory. No files were sent.", failed: true)
+        case .clarify:
+            finishLocal("Try “Remember my project as Kairo” or open Settings → Personal memory.", failed: false)
+        case .recall(let label):
+            guard let entry = book.entry(label) else { return finishLocal(MemoryIssue.missing.rawValue, failed: false) }
+            // Only a direct recall reads the value. Use the plain caption path,
+            // never Markdown, tool arguments, AI context or the replay buffer.
+            finishLocal(hindi ? "आपका \(entry.label) — \(entry.value)।" : "Your \(entry.label) is \(entry.value).", failed: false)
+        case .open(let role):
+            guard let entry = book.entry(role), let app = PreferredApp.find(role, entry.value) else {
+                return finishLocal("Choose your \(role) in Settings → Personal memory first.", failed: false)
+            }
+            guard let job = tools.preferred(app) else {
+                return finishLocal("I couldn't find \(app.name). Check Applications or update Personal memory.", failed: true)
+            }
+            act(job, "Personal memory", remember: false)
+        case .instead(let name):
+            guard let correction = previous?.correction(name, in: book, now: uptime) else {
+                return finishLocal("Name the app and role together, like “Use Safari as my browser”.", failed: false)
+            }
+            handlePersonal(correction, previous: nil)
+        case .save, .correct, .forget, .note:
+            do {
+                let proposal = try request.proposal(in: book)
+                let card = Ask(key: "memory", title: proposal.title, detail: proposal.detail, always: false)
+                let id = turn
+                localJob = Task {
+                    guard id == turn, busy, !ActionScope.stopped else { return }
+                    let decision = await approval(card)
+                    guard id == turn, busy, !locked, !ActionScope.stopped else { return }
+                    guard decision == .yes else {
+                        return finishLocal(hindi ? "कुछ नहीं बदला।" : "Nothing changed.", failed: true)
+                    }
+                    do {
+                        try personal.commit(proposal)
+                        pushSettings()
+                        if let item = proposal.after {
+                            recentPreference = RecentPreference(item, in: personal.snapshot, at: uptime)
+                            finishLocal(hindi ? "इस मैक पर सेव कर लिया।" : "Saved on this Mac. Ask “Recall my \(item.label)”.", failed: false)
+                        } else {
+                            finishLocal(hindi ? "हटा दिया।" : "Forgotten.", failed: false)
+                        }
+                    } catch {
+                        pushSettings()
+                        finishLocal(((error as? MemoryIssue) ?? .write).rawValue, failed: true)
+                    }
+                }
+            } catch {
+                finishLocal(((error as? MemoryIssue) ?? .invalid).rawValue, failed: true)
+            }
+        }
+    }
+}

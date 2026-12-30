@@ -106,7 +106,31 @@ Wait for the listening indicator between spoken steps. These shortcuts also work
 
 **Settings → Replies** lets you choose Match me, English, Hindi or Hinglish and request shorter AI answers. Kairo saves those choices on the Mac and includes selected preferences in AI requests. Built-in replies use the English or Hindi version available for that command. Choose **Match me** and turn off **Prefer short answers** to restore defaults.
 
-**Saved memories** are separate from these shortcuts. Review the proposed text on screen before allowing an AI to save it. A manual AI service may receive saved memories in later prompts. Automatic mode omits that list. Use **Settings → What Kairo remembers → Forget** to remove an entry, then start a new conversation. This cannot retract information already sent to a provider.
+## Personal memory
+
+**Settings → Personal memory** has two local sections, **Preferred apps** and **Saved facts**, followed by the separate **AI chat memories** list. Personal entries work offline with typed commands. Voice input uses the usual microphone and Apple Speech setup. Kairo learns from requests you confirm. It does not build a profile by watching your activity.
+
+| Try typing or saying | What happens |
+| --- | --- |
+| “Use Safari as my browser” | A screen-only card proposes a preference for Kairo. Saving it does not launch the app. |
+| “Actually, use Chrome instead” | Immediately after saving an app by command, the next turn can correct the same role for 60 seconds. Compare the old and new values. Choose **Not now** to keep Safari. |
+| “Change my browser to Firefox” | Requests an update to an existing preference by name. |
+| “Open my browser”, “Mera editor kholo”, “मेरा ब्राउज़र खोलो” | Opens the preferred installed app for that role. |
+| “Remember my project as Kairo”, “Yaad rakho mera project Kairo hai”, “याद रखो मेरा प्रोजेक्ट काइरो है” | Proposes a fact named project. |
+| “Recall my project”, “Mera project kya hai?”, “मेरा प्रोजेक्ट क्या है?” | Returns the saved value. Use **Recall my** with a label to stay local even if there is no match. |
+| “Actually, my project is Atlas” | Proposes replacing an existing value. |
+| “Remember that I like board games” | Proposes a numbered note. You can rename it in Settings. |
+| “Forget my project” | Shows the current entry before removal. |
+
+**Review and control.** For typed or spoken changes, check the exact value and click **Allow once**. Voice approval is disabled. Declining, timing out or stopping leaves the entry unchanged. In Settings use **Set**, **Edit**, **Save** or **Forget → Confirm forget**. If a newer edit arrives first, cancel and reopen the editor. Starting a new conversation clears the short correction window and leaves saved entries in place. Hands-free follow-ups have a separate timer. Use push-to-talk again or type when listening ends.
+
+**App choices.** Choose an installed application. The list includes Safari, Chrome, Firefox, Edge, Brave and Arc for the browser, VS Code, Cursor, TextEdit, Xcode and Zed for the editor, and Notes, Obsidian, Notion and Bear for the notes app. These roles do not change macOS defaults, website links, explicit app names or existing routines. If the chosen app cannot be resolved by its bundle ID, Kairo asks you to check the installation. No other app is substituted. Saved fact values never run as commands.
+
+**Storage and privacy.** Up to 32 entries including app choices live in `~/Library/Application Support/Kairo/personal.json`. It is an owner-only, unencrypted file. Labels can contain up to 32 characters and values up to 120 on one line. The app rejects common secret patterns but cannot detect every secret. Do not store passwords, account numbers or confidential information. Anyone using the unlocked app can open Settings or request a spoken answer. A recalled value may remain visible in the current conversation until you start a new one with **Command + N**. Screenshots, manually shared files and backups can contain information you see on the Mac.
+
+Recognized personal commands skip AI calls. Remove attachments and leave off the AI prefix. Other wording can still go through ordinary chat, so use the examples or Settings. When the file is unreadable, Kairo leaves it in place. Quit the app before restoring a known good copy.
+
+**AI chat memories** retain the existing `memory.json` data. These notes can be included in manual AI prompts. Automatic mode omits the list. Review any AI request to save or delete a note on screen. To remove one yourself, use **Settings → Personal memory → AI chat memories → Forget → Confirm forget**, then start a new conversation. This cannot retract information already sent to a provider.
 
 ## Voice routines
 

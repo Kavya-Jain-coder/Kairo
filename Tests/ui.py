@@ -11,13 +11,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 15")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 16")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "15", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "16", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -83,6 +83,71 @@ def check_quick_start(page):
     print("Passed first launch, local clock, attachment, approval and recovery checks")
 
 
+def check_personal(page):
+    def event(t, **data):
+        page.evaluate("e => KairoUI.on(e)", dict(t=t, **data))
+
+    def latest():
+        return page.evaluate("events.filter(e => e.t === 'personalEdit').at(-1)")
+
+    apps = [dict(role="browser", name="Safari"), dict(role="browser", name="Chrome"),
+            dict(role="editor", name="VS Code"), dict(role="notes app", name="Notes")]
+    book = dict(revision="start", entries=[], apps=apps)
+    event("settings", settings=dict(personal=book, memory=[dict(id="m1", text="An old AI note")]))
+    page.locator("#open-settings").click()
+    page.locator("#memory-link").click()
+    expect(page.locator("#personal")).to_be_visible()
+    expect(page.locator("#settings-main")).to_be_hidden()
+    expect(page.locator("#memory-back")).to_be_focused()
+    page.locator("#personal-apps button").first.click()
+    page.locator("#memory-app").select_option("Safari")
+    page.locator("#save-fact").click()
+    assert latest() == dict(t="personalEdit", action="saveApp", revision="start", id="", label="browser", value="Safari")
+    book.update(revision="next", entries=[dict(label="browser", value="Safari"), dict(label="project", value="Kairo")])
+    event("settings", settings=dict(personal=book))
+    event("personalResult", message="Saved on this Mac.")
+    expect(page.locator("#memory-editor")).to_be_hidden()
+    expect(page.locator("#personal-apps")).to_contain_text("Safari")
+    expect(page.locator("#s-memory")).to_contain_text("An old AI note")
+    page.locator("#personal-facts button").click()
+    page.locator("#memory-value").fill("Atlas")
+    event("settings", settings=dict(personal={**book, "revision": "newer"}))
+    page.locator("#save-fact").click()
+    assert latest() == dict(t="personalEdit", action="save", revision="next", id="project", label="project", value="Atlas")
+    event("personalResult", error="Memory changed.")
+    expect(page.locator("#memory-feedback")).to_have_text("Memory changed.")
+    expect(page.locator("#memory-value")).to_have_value("Atlas")
+    page.keyboard.press("Escape")
+    page.locator("#personal-facts button").click()
+    page.locator("#forget-fact").click()
+    assert latest()["action"] == "save"
+    page.locator("#forget-fact").click()
+    assert latest() == dict(t="personalEdit", id="project", revision="newer", action="forget")
+    book.update(revision="last", entries=book["entries"][:1])
+    event("settings", settings=dict(personal=book))
+    event("personalResult", message="Forgotten.")
+    expect(page.locator("#personal-facts button")).to_have_count(0)
+    page.locator("#new-fact").click()
+    page.locator("#memory-label").fill("course")
+    page.locator("#memory-value").fill("Linear algebra")
+    expect(page.locator("#memory-example")).to_contain_text("Recall my course")
+    page.locator("#save-fact").click()
+    assert latest() == dict(t="personalEdit", action="save", revision="last", id="", label="course", value="Linear algebra")
+    page.locator("#cancel-fact").click()
+    book["entries"].append(dict(label="demo", value="<b>unsafe</b>" + "x" * 100))
+    event("settings", settings=dict(personal=book))
+    assert page.locator("#personal-facts b").count() == 0
+    assert page.locator("#personal").evaluate("p => p.scrollWidth <= p.clientWidth")
+    page.locator("#s-memory button").click()
+    assert not page.evaluate("events.some(e => e.t === 'forget')")
+    page.locator("#s-memory button").click()
+    assert page.evaluate("events.at(-1)") == dict(t="forget", id="m1")
+    page.keyboard.press("Escape")
+    expect(page.locator("#memory-link")).to_be_focused()
+    page.keyboard.press("Escape")
+    print("Passed personal memory, stale edits, literal rendering and confirmed deletion")
+
+
 def check_drawing_and_styles(page):
     # Decorative layers must stay out of keyboard navigation while still painting.
     assert page.locator("canvas[inert]").count() == 2
@@ -136,6 +201,7 @@ with sync_playwright() as pw:
         assert page.evaluate("typeof window.KairoUI.on") == "function"
         assert page.evaluate("events.some(e => e.t === 'ready')")
         check_quick_start(page)
+        check_personal(page)
         page.evaluate("""() => {
             KairoUI.on({t:'init',settings:{name:'Test',routines:[],voiceOn:false}});
             KairoUI.on({t:'view',v:'settings'});

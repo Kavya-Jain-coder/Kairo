@@ -15,9 +15,12 @@ From a clean commit, use one of these commands.
 
 Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
 
-For a download in the current folder, run `shasum -a 256 Kairo-2.5-15-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-16-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
 
-## Build 15 preflight
+## Build 16 preflight
+
+- In a test account, save a project name, verify recall after relaunch and decline a correction. Check that editing or forgetting a fact from Settings persists after another relaunch. Confirm the older AI chat list is unchanged.
+- Choose an installed browser, approve the preference, then decline “Actually, use Chrome instead”. Check that “Open my browser” opens the approved app. Try a missing app and a stale correction. Check that no fallback app opens.
 
 - Verify the app and probe with strict Swift builds. Run the offline checks, interface tests and the written benchmarks. Require 300/300, 90/90 and 120/120 written matches. To check microphone input separately, quit Kairo and run the [12 fixed prompts](../Benchmarks/README.md#phase-18-voice-recheck) with a consenting speaker.
 - On a new macOS account, check that Quick start opens without microphone, Accessibility or screen recording requests. Compare each example with the menu bar clock, including the first spoken response. Deny the microphone once and verify that typing still works. Review **Voice settings** and try push-to-talk.

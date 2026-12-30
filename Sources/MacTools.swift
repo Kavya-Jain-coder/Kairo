@@ -192,13 +192,17 @@ final class MacTools {
     @MainActor private func remember(_ a: Args) async throws -> [Out] {
         try ActionScope.check()
         let t = str(a, "text").clipped(300); guard let host, !t.isEmpty else { throw Fail("Nothing to remember.") }
-        try await need("memory", "Save for future chats?", t, always: false)
+        try await need("memory", "Save for manual AI chats?", t + "\nYour selected AI can receive this in future manual chats.", always: false)
         try ActionScope.check()
         return [.text("Stored as \(host.addMemory(t)).")]
     }
     @MainActor private func forget(_ a: Args) async throws -> [Out] {
         try ActionScope.check()
-        guard let host, host.dropMemory(str(a, "id")) else { throw Fail("No memory has that id.") }
+        let id = str(a, "id")
+        guard let host, let entry = host.store.memory.first(where: { $0.id == id }) else { throw Fail("No memory has that id.") }
+        try await need("memory", "Forget this AI chat memory?", entry.text, always: false)
+        try ActionScope.check()
+        guard host.dropMemory(id) else { throw Fail("This memory changed.") }
         return [.text("Forgotten.")]
     }
     @MainActor private func adjust(_ a: Args) async throws -> [Out] {

@@ -96,6 +96,17 @@ Kairo also recognizes common commands in Devanagari, including **“समय �
 
 The [120 routing checks](Benchmarks/README.md#phase-16-routing-check) matched 91/120 on the first run, 111/120 in Phase 16 and 120/120 in Phase 18. These are repeated written tests. [Recheck 12 fixed phrases](Benchmarks/README.md#phase-18-voice-recheck) to measure how your Mac hears the latest commands and safety examples. To [compare typing with your own voice](Benchmarks/README.md#compare-typing-with-your-own-voice), quit Kairo and run `./Benchmarks/run.sh pair mix quiet` in the repository. The benchmark cannot perform Mac actions.
 
+### Teach Kairo a preference
+
+Open **Settings → Personal memory**, or try this short conversation by typing or speaking. No AI account is needed.
+
+1. Say **“Use Safari as my browser.”** Check the app and click **Allow once**. This sets a Kairo preference. Your Mac’s default browser stays the same.
+2. To change your mind, say **“Actually, use Chrome instead”** as the very next request within a minute. Compare both choices and click **Not now** to keep Safari.
+3. Say **“Mera browser kholo”** or **“Open my browser.”** Kairo looks for your chosen app on this Mac.
+4. Try **“Remember my project as Kairo”** and **“Recall my project.”** Use **“Actually, my project is Atlas”** to propose a correction. Edit or forget the entry in Settings.
+
+Kairo saves these personal entries locally and leaves them out of AI prompts. Anyone using your unlocked assistant can ask for a saved value. Keep secrets out. The separate **AI chat memories** section shows notes that can be shared in manual mode. [Details and supported apps](docs/guide.md#personal-memory).
+
 ### Dictate a line
 
 Click in a new TextEdit document. Say **“Kairo, type the words do not disturb”** and check the app and the exact words on screen. Choose **Allow once** to insert the text. Kairo leaves Return to you.

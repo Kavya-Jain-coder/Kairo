@@ -85,11 +85,16 @@
 </footer>
 
 <aside id="settings" aria-label="Settings" inert>
-  <header><h2>Settings</h2><button type="button" id="set-close" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
-  <div class="body">
+  <header><button id="memory-back" aria-label="Back to settings" type="button" hidden><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg></button><h2 id="settings-title">Settings</h2><button type="button" id="set-close" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <div class="body" id="settings-main">
     <div id="about-build"><span>Kairo <span id="build"></span></span><button id="quick-start" type="button">Quick start</button></div>
     <label class="row"><span>Call me<small>Optional</small></span><input id="s-name" maxlength="40" autocomplete="off" placeholder="Your name"></label>
     <label class="row"><span>Say it like<small>Only if the voice gets your name wrong</small></span><input id="s-sound" maxlength="60" autocomplete="off" placeholder="e.g. Shiv-awn"></label>
+    <button id="memory-link" type="button" aria-controls="personal" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17l-6-4-6 4z"/></svg>
+      <span>Personal memory<small>Preferred apps, facts and AI chat memories</small></span>
+      <svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+    </button>
     <h3>Voice</h3>
     <div id="s-voices" role="radiogroup" aria-label="Voice"></div>
     <label class="row"><span>Pace</span><input id="s-speed" type="range" min="0.8" max="1.3" step="0.05"></label>
@@ -140,11 +145,39 @@
     <div class="row perm" id="p-screen"><span>Seeing the screen<small>For apps and pages it cannot read any other way: one picture of the screen goes to your chosen AI service. After you turn it on, macOS reopens Kairo.</small></span><button type="button">Turn on</button></div>
     <label class="row sw"><span>Open at login</span><input type="checkbox" id="s-login"></label>
     <div id="s-allow"></div>
-    <h3>What Kairo remembers</h3>
-    <p class="fine">Review new memories before saving. In manual mode, saved memories can go to your chosen AI. Automatic mode leaves them out.</p>
-    <ul id="s-memory"></ul>
     <p class="fine" id="s-about"></p>
   </div>
+  <section class="body" id="personal" aria-label="Personal memory" hidden>
+    <div id="memory-home">
+      <div class="local-info">
+        <strong>Only on this Mac</strong>
+        <p>These entries stay out of AI prompts. Anyone using Kairo can ask it to read them aloud. Keep secrets out.</p>
+      </div>
+      <h3>Preferred apps</h3>
+      <p>Try “Open my browser” or “Mera editor kholo”. These choices apply only to Kairo.</p>
+      <ul id="personal-apps"></ul>
+      <div class="memory-actions"><h3>Saved facts <span id="fact-count"></span></h3><button type="button" id="new-fact">+ Add fact</button></div>
+      <p id="fact-tip">Try “Remember my project as Kairo”, then “Recall my project”.</p>
+      <ul id="personal-facts"></ul>
+      <h3>AI chat memories</h3>
+      <p>Separate from your personal entries. Manual mode can send these to the selected AI. Automatic mode leaves them out.</p>
+      <ul id="s-memory"></ul>
+    </div>
+    <form id="memory-editor" hidden>
+      <h3 id="edit-heading">New fact</h3>
+      <label id="label-field">Label<input id="memory-label" required autocomplete="off" placeholder="project" maxlength="32"></label>
+      <label id="value-field">Value<input id="memory-value" required autocomplete="off" placeholder="Kairo" maxlength="120"></label>
+      <label id="app-field">Application<select id="memory-app" required></select></label>
+      <p id="memory-example"></p>
+      <p>Saved only on this Mac. Changes here do not run commands.</p>
+      <div class="memory-actions">
+        <button id="forget-fact" type="button">Forget</button>
+        <button id="cancel-fact" type="button">Cancel</button>
+        <button id="save-fact" type="submit">Save</button>
+      </div>
+    </form>
+    <p role="status" id="memory-feedback"></p>
+  </section>
 </aside>
 
 <script src="vendor/marked.umd.js"></script>

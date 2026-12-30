@@ -11,6 +11,7 @@ extension Example {
             return details == parts ? label : "wrong.details"
         }
         switch route.destination {
+        case .personal: return "personal"
         case .search(.files(let folder, let term)): return match("search", "files", folder.rawValue, term)
         case .search(.unsupported): return match("search", "unsupported")
         case .search(.clarify): return match("search", "clarify")

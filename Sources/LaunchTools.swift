@@ -22,6 +22,23 @@ extension MacTools {
     }
     func openApp(_ a: Args) async throws -> [Out] {
         guard let u = Self.findApp(str(a, "name")) else { throw Fail("There is no app called \"\(str(a, "name"))\" on this Mac.") }
+        return try await launch(u)
+    }
+
+    @MainActor func preferred(_ choice: PreferredApp) -> Instant? {
+        guard !Hands.isClosed(choice.bundleID),
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: choice.bundleID),
+              Bundle(url: url)?.bundleIdentifier == choice.bundleID else { return nil }
+        return Instant(now: "Opening", what: choice.name, exactApp: url) { [self] in
+            do {
+                _ = try await launch(url, expected: choice.bundleID)
+                return (true, "Opened \(choice.name).", "\(choice.name) खोल दिया।")
+            } catch { return (false, "", "") }
+        }
+    }
+
+    private func launch(_ u: URL, expected: String? = nil) async throws -> [Out] {
+        if let expected, Bundle(url: u)?.bundleIdentifier != expected { throw Fail("App changed.") }
         #if PROBE
         if Self.dry { return [.text("Opened \(u.deletingPathExtension().lastPathComponent).")] }
         #endif
@@ -31,6 +48,10 @@ extension MacTools {
         try ActionScope.check()
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
             throw Fail("The requested app did not come to the front. Stop and ask the person to select it.")
+        }
+        if let expected {
+            guard app.bundleIdentifier == expected, app.bundleURL?.standardizedFileURL == u.standardizedFileURL
+                else { throw Fail("Could not verify the preferred app.") }
         }
         ActionScope.current?.opened(app.processIdentifier)
         return [.text("Opened \(u.deletingPathExtension().lastPathComponent).")]

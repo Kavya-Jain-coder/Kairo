@@ -2,7 +2,7 @@
 /* HUD behaviour. Swift owns the truth and pushes events into KairoUI.on(); this file only draws them. */
 const $ = s => document.querySelector(s), body = document.body;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const send = m => { try { webkit.messageHandlers.kairo.postMessage(m); } catch { console.log('→', JSON.stringify(m)); } };
+const send = m => { try { webkit.messageHandlers.kairo.postMessage(m); } catch { console.warn('Kairo bridge unavailable'); } };
 
 let S = { name: '', voiceOn: true }, state = 'idle', followUp = false, busy = false, ex = null, approval = null, timers = [], tools = new Map(), view = 'core', pinned = false;
 
@@ -150,6 +150,126 @@ $('#quick-start').onclick = () => {
   displayGuide(true);
 };
 
+/* Personal memory. The native side validates each typed change against the
+   revision opened by this editor. Never render saved text as Markdown. */
+const panel = $('#personal'), editor = $('#memory-editor');
+const memoryLabel = $('#memory-label'), memoryValue = $('#memory-value'), appMenu = $('#memory-app');
+const memoryStatus = $('#memory-feedback');
+function memoryPage(open) {
+  panel.hidden = !open;
+  $('#settings-main').hidden = open;
+  $('#memory-back').hidden = !open;
+  $('#settings-title').textContent = open ? 'Personal memory' : 'Settings';
+  $('#memory-link').setAttribute('aria-expanded', String(open));
+  memoryHome();
+  if (open) {
+    panel.scrollTop = 0;
+    $('#memory-back').focus();
+  }
+}
+function memoryHome() {
+  editor.hidden = true;
+  panel.prepend(memoryStatus);
+  editor.reset();
+  $('#memory-home').hidden = false;
+  memoryStatus.textContent = S.personal?.unavailable ? 'Cannot read local memory safely. Check personal.json before trying again.' : '';
+  memoryStatus.classList.toggle('error', !!S.personal?.unavailable);
+}
+function memoryRow(label, entry, role) {
+  const li = el('li'), button = el('button', 'memory-row');
+  button.type = 'button';
+  const words = el('span');
+  words.append(el('strong', '', label), el('small', '', entry?.value || 'Choose an app'));
+  button.append(words, el('span', '', entry ? 'Edit' : 'Set'));
+  button.disabled = !!S.personal.unavailable;
+  button.onclick = () => editMemory(entry, role);
+  li.append(button);
+  return li;
+}
+function drawMemory(book) {
+  const roles = new Set(book.apps.map(app => app.role));
+  const facts = book.entries.filter(entry => !roles.has(entry.label));
+  $('#personal-apps').replaceChildren(...Array.from(roles, role =>
+    memoryRow(role[0].toUpperCase() + role.slice(1), book.entries.find(e => e.label === role), role)));
+  $('#personal-facts').replaceChildren(...facts.map(entry => memoryRow(entry.label, entry, '')));
+  $('#fact-count').textContent = String(facts.length);
+  $('#new-fact').disabled = !!book.unavailable;
+  if (book.unavailable) memoryHome();
+}
+function editMemory(entry, role) {
+  const isApp = !!role;
+  editor.reset();
+  editor.dataset.revision = S.personal.revision;
+  editor.dataset.id = entry?.label || '';
+  editor.dataset.role = role;
+  editor.hidden = false;
+  editor.append(memoryStatus);
+  $('#memory-home').hidden = true;
+  $('#edit-heading').textContent = isApp ? 'My ' + role : entry ? 'Edit fact' : 'New fact';
+  $('#label-field').hidden = $('#value-field').hidden = isApp;
+  memoryLabel.disabled = memoryValue.disabled = isApp;
+  $('#app-field').hidden = appMenu.disabled = !isApp;
+  memoryLabel.value = entry?.label || '';
+  memoryValue.value = entry?.value || '';
+  appMenu.replaceChildren(new Option('Choose an installed app', ''),
+    ...S.personal.apps.filter(app => app.role === role).map(app => new Option(app.name, app.name)));
+  if (isApp) appMenu.value = entry?.value || '';
+  $('#forget-fact').hidden = !entry;
+  $('#forget-fact').textContent = 'Forget';
+  memoryStatus.textContent = '';
+  memoryExample();
+  panel.scrollTop = 0;
+  (isApp ? appMenu : memoryLabel).focus();
+}
+function memoryExample() {
+  const role = editor.dataset.role;
+  $('#memory-example').textContent = role ? 'Say “Open my ' + role + '”.' :
+    'Say “Recall my ' + (memoryLabel.value.trim() || 'project') + '”.';
+}
+function submitMemory(action) {
+  const {id, role, revision} = editor.dataset;
+  const edit = {t: 'personalEdit', id, revision, action};
+  if (action === 'save') {
+    if (role) edit.action = 'saveApp';
+    edit.label = role || memoryLabel.value.trim();
+    edit.value = role ? appMenu.value : memoryValue.value.trim();
+  }
+  send(edit);
+}
+$('#memory-link').onclick = () => memoryPage(true);
+$('#memory-back').onclick = () => {
+  memoryPage(false);
+  $('#memory-link').focus();
+};
+$('#new-fact').onclick = () => editMemory(null, '');
+$('#cancel-fact').onclick = () => {
+  memoryHome();
+  $('#new-fact').focus();
+};
+editor.oninput = () => {
+  $('#forget-fact').textContent = 'Forget';
+  memoryExample();
+};
+editor.onsubmit = event => {
+  event.preventDefault();
+  submitMemory('save');
+};
+$('#forget-fact').onclick = event => {
+  const button = event.currentTarget;
+  if (button.textContent === 'Forget') { button.textContent = 'Confirm forget'; return; }
+  submitMemory('forget');
+};
+function aiMemoryRow(memory) {
+  const row = el('li'), button = el('button', '', 'Forget');
+  button.type = 'button';
+  button.onclick = () => {
+    if (button.textContent === 'Forget') { button.textContent = 'Confirm forget'; return; }
+    send({t: 'forget', id: memory.id});
+  };
+  row.append(el('span', '', memory.text), button);
+  return row;
+}
+
 /* ---------- settings ---------- */
 const routineForm = $('#routine-form'), routineStatus = $('#routine-status');
 function editRoutine(r) {
@@ -209,13 +329,15 @@ function settings(s) {
   $('#s-followSeconds').disabled = !S.follow;
   $('#s-speed').value = S.speed || 1; $('#s-wake').checked = !!S.wake; $('#s-follow').checked = !!S.follow; $('#s-widget').checked = !!S.widget; for (const k of ['mic', 'hands', 'screen']) { $('#p-' + k).classList.toggle('on', !!S[k]); $('#p-' + k + ' button').textContent = S[k] ? 'On' : 'Turn on'; $('#p-' + k + ' button').disabled = !!S[k]; } $('#s-login').checked = !!S.login; $('#brain-now').textContent = S.brain || '';
   if (S.voices) $('#s-voices').replaceChildren(...S.voices.map(v => { const b = el('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', v.id === S.voice); b.append(el('span', '', v.name), el('small', '', v.note)); b.onclick = () => send({ t: 'set', k: 'voice', v: v.id }); return b; }));
-  if (S.memory) $('#s-memory').replaceChildren(...(S.memory.length ? S.memory.map(m => { const li = el('li'), b = el('button', '', 'Forget'); b.onclick = () => send({ t: 'forget', id: m.id }); li.append(el('span', '', m.text), b); return li; }) : [el('li', 'none', 'Nothing yet. Say “remember that…” and review the request.')]));
+  if (s.personal) drawMemory(s.personal);
+  if (s.memory) $('#s-memory').replaceChildren(...(s.memory.length ? s.memory.map(aiMemoryRow) : [el('li', 'none', 'No AI chat memories.')]));
   if (S.allowed) { const box = $('#s-allow'); box.replaceChildren(); if (S.allowed.length) { const ul = el('ul'); for (const a of S.allowed) { const li = el('li'), b = el('button', '', 'Ask again'); b.onclick = () => send({ t: 'revoke', id: a.id }); li.append(el('span', '', 'Always allowed: ' + a.title), b); ul.append(li); } box.append(ul); } }
   if (S.about) $('#s-about').textContent = S.about;
 }
 function toggleSettings(on, target) {
   const p = $('#settings'), open = on ?? !p.classList.contains('open');
   if (open && approval) return;
+  memoryPage(false);
   p.classList.toggle('open', open);
   p.inert = !open;
   for (const node of [guide, $('#dock'), $('#dossier'), $('#top')]) node.inert = open;
@@ -250,6 +372,16 @@ function notice(e) {
 
 /* ---------- events from Swift ---------- */
 const H = {
+  personalResult(e) {
+    if (!e.error) {
+      memoryHome();
+      $('#memory-back').focus();
+      panel.scrollTop = 0;
+    }
+    memoryStatus.classList.toggle('error', !!e.error);
+    memoryStatus.textContent = e.error || e.message;
+    if (e.error) memoryStatus.scrollIntoView({block: 'nearest'});
+  },
   routineResult(e) {
     if (e.saved) editRoutine(null);
     routineStatus.classList.toggle('error', !!e.error);
@@ -345,7 +477,9 @@ $('#deep').onclick = () => send({ t: 'set', k: 'deep', v: !S.deep }); $('#mute')
 for (const b of document.querySelectorAll('#approve button')) b.onclick = () => { if (!approval || (b.dataset.d !== 'deny' && performance.now() - approval.at < 450)) return; send({ t: 'approve', id: approval.id, d: b.dataset.d }); };
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; e.preventDefault();
-  if (approval) return send({ t: 'approve', id: approval.id, d: 'deny' }); if ($('#settings').classList.contains('open')) return toggleSettings(false);
+  if (approval) return send({ t: 'approve', id: approval.id, d: 'deny' });
+  if (!panel.hidden) return (editor.hidden ? $('#memory-back') : $('#cancel-fact')).click();
+  if ($('#settings').classList.contains('open')) return toggleSettings(false);
   if (!guide.hidden) return leaveGuide();
   if (active()) return send({ t: 'stop' }); if (view === 'dossier') return show('core'); send({ t: 'hide' });
 });

@@ -1130,4 +1130,165 @@ check(ReplyLanguage.auto.usesHindi("Continue", previous: true), "neutral continu
 check(ReplyLanguage.english.usesHindi("समय बताओ", previous: true) == false, "English preference")
 check(ReplyLanguage.hinglish.usesHindi("Time", previous: false), "Hinglish preference")
 
+// Personal commands, including unknowns and explicit model overrides, must
+// stay separate from legacy AI memory, approval, search and dictation paths.
+func checkPersonalMemory() throws {
+    let labels: Set<String> = ["project", "course"]
+    let examples: [(String, PersonalIntent)] = [
+        ("Remember my project as Kairo", .save("project", "Kairo")),
+        ("Kairo, remember that my project is Kairo.", .save("project", "Kairo")),
+        ("Actually, my project is Atlas", .correct("project", "Atlas")),
+        ("Yaad rakho mera project Kairo hai", .save("project", "Kairo")),
+        ("याद रखो मेरा प्रोजेक्ट काइरो है।", .save("प्रोजेक्ट", "काइरो")),
+        ("Remember that I like board games", .note("I like board games")),
+        ("Recall my project", .recall("project")),
+        ("What's my project?", .recall("project")),
+        ("Mera project kya hai?", .recall("project")),
+        ("मेरा प्रोजेक्ट क्या है?", .recall("project")),
+        ("What is my saved course?", .recall("course")),
+        ("Forget my project", .forget("project")),
+        ("Use Chrome as my browser", .save("browser", "Chrome")),
+        ("Actually, use Safari as my browser", .save("browser", "Safari")),
+        ("Actually, use Chrome instead.", .instead("Chrome")),
+        ("Actually use Safari instead?", .blocked),
+        ("Change my editor to VS Code", .correct("editor", "VS Code")),
+        ("Use Notes as my notes app", .save("notes app", "Notes")),
+        ("Open my notes app", .open("notes app")),
+        ("Kairo, open my browser.", .open("browser")),
+        ("Mera editor kholo", .open("editor")),
+        ("मेरा ब्राउज़र खोलो।", .open("browser")),
+        ("What is my browser?", .recall("browser")),
+        ("Recall my missing label", .recall("missing label")),
+        ("Remember my project as Kairo?", .blocked),
+        ("Forget my project?", .blocked),
+        ("Open my editor and then send", .clarify)
+    ]
+    for (line, expected) in examples {
+        for input in [line, Speech.spokenInput(line)] {
+            let local = AutoRoute(input, attached: false, deep: true, continuingTask: true, personalKeys: labels)
+            check(local.destination == .personal(expected), "personal decision \(line) got \(local.destination)")
+            check(local.handledOnDevice && !local.tryInstant && local.text.isEmpty, "no prompt or implicit action")
+            let file = AutoRoute(input, attached: true, deep: false, personalKeys: labels)
+            check(file.destination == .personal(.attachment) && file.text.isEmpty, "no file sent")
+            for prefix in ["Ask Groq ", "Ask locally "] {
+                let model = AutoRoute(prefix + input, attached: false, deep: false, personalKeys: labels)
+                check(model.destination == .personal(.blocked) && model.text.isEmpty, "no override for personal data \(line)")
+            }
+        }
+    }
+    for text in ["Never open my browser", "No, Kairo, open my editor", "Kairo, mera editor mat kholo",
+                 "What if I open my browser?", "Open my editor?", "Open my editor and paste",
+                 "Forget my browser and then open Chrome", "Tell me how to open my browser",
+                 "मेरा एडिटर मत खोलो", "Maybe use Safari as my browser"] {
+        let route = AutoRoute(text, attached: false, deep: false)
+        if case .personal(.open) = route.destination { check(false, "unsafe launch \(text)") }
+        check(!route.tryInstant || Speech.quick(text) == nil, "no immediate execution \(text)")
+    }
+    let dictate = AutoRoute("type the words remember my project as Kairo", attached: false, deep: true)
+    check(dictate.destination == .dictation(.type("remember my project as Kairo")), "preserve literal")
+    check(PersonalIntent.parse("Open Safari") == nil, "named app stays explicit")
+    check(PersonalIntent.parse("What is my battery level?") == nil, "unrelated status question")
+    check(PersonalIntent.parse("What time is it?") == nil, "clock unchanged")
+    check(PermissionReply.evaluate("Yes", manual: true) == .pending, "no spoken memory approval")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appendingPathComponent("personal.json")
+    let library = PersonalLibrary(url: url)
+    let start = library.snapshot
+    var edit = ["revision": start.revision, "action": "save", "label": "browser", "value": "Safari", "id": ""]
+    check((try? start.editorChange(edit)) == nil, "facts cannot create shortcuts")
+    edit["action"] = "saveApp"
+    let appEdit = try start.editorChange(edit)
+    check(appEdit.after?.label == "browser" && appEdit.detail.contains("Open my browser"), "explicit app review")
+    edit["value"] = "Terminal"
+    check((try? start.editorChange(edit)) == nil, "unlisted app denied")
+    edit["label"] = "project"
+    check((try? start.editorChange(edit)) == nil, "shortcut cannot become a fact")
+    edit["action"] = "save"
+    edit["value"] = "Kairo"
+    let save = try PersonalIntent.save("Project", "Kairo").proposal(in: start)
+    check(try start.editorChange(edit).after == save.after, "same edit from settings and voice")
+    check(!FileManager.default.fileExists(atPath: url.path), "proposal alone writes nothing")
+    check(save.before == nil && save.detail.contains("Kairo"), "show the value")
+    try library.commit(save)
+    let permissions = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
+    check(permissions?.intValue == 0o600, "owner-only memory file")
+    let restored = PersonalLibrary(url: url)
+    check((try? restored.snapshot.editorChange(edit)) == nil, "old editor cannot write over changes")
+    edit["revision"] = restored.snapshot.revision
+    edit["action"] = "forget"
+    check((try? restored.snapshot.editorChange(edit)) == nil, "blank deletion denied")
+    edit["id"] = "project"
+    check(try restored.snapshot.editorChange(edit).before == save.after, "forget requires known ID")
+    check(restored.snapshot.entry("PROJECT")?.value == "Kairo", "memory survives restart")
+    let update = try PersonalIntent.correct("project", "Atlas").proposal(in: restored.snapshot)
+    check(update.detail.contains("Kairo") && update.detail.contains("Atlas"), "review replacement")
+    try restored.commit(update)
+    check(restored.snapshot.entries.count == 1 && restored.snapshot.entry("project")?.value == "Atlas", "replaced")
+    check((try? restored.commit(update)) == nil, "no replay of old revision")
+    let stale = try PersonalIntent.forget("project").proposal(in: library.snapshot)
+    check((try? library.commit(stale)) == nil, "detect another writer")
+    check(library.unavailable && PersonalLibrary(url: url).snapshot == restored.snapshot, "external update retained")
+    let role = try PersonalIntent.save("browser", "Google Chrome").proposal(in: restored.snapshot)
+    try restored.commit(role)
+    check(restored.snapshot.entry("browser")?.value == "Chrome", "canonical app")
+    let active = restored.snapshot
+    guard let context = RecentPreference(active.entries[0], in: active, at: 50) else {
+        return check(false, "saved app role has correction context")
+    }
+    let correction = context.correction("Safari", in: active, now: 110)
+    check(correction == .correct("browser", "Safari"), "only change the saved role")
+    let review = try correction?.proposal(in: active)
+    check(review?.before?.value == "Chrome" && review?.after?.value == "Safari", "correction needs new review")
+    check(restored.snapshot == active, "suggested correction has no side effects")
+    check(context.correction("Safari", in: active, now: 111) == nil, "expire reference after one minute")
+    check(context.correction("Safari", in: active, now: 40) == nil, "negative age cannot correct")
+    check(context.correction("VS Code", in: active, now: 60) == nil, "never switch categories")
+    check(context.correction("Safari and paste", in: active, now: 60) == nil, "no compound replacement")
+    check(context.correction("Safari", in: start, now: 60) == nil, "stale reference cannot correct")
+    check(RecentPreference(active.entry("project")!, in: active, at: 50) == nil, "a fact never establishes a launch role")
+    let collision = try PersonalEntry.validated("browser", "Safari")
+    check((try? restored.snapshot.change("project", to: collision)) == nil, "no overwrite on rename")
+    check((try? restored.snapshot.change(nil, to: collision)) == nil, "no replacement by new item")
+    let literal = try PersonalEntry.validated("idea", "Open Notes")
+    try restored.commit(restored.snapshot.change("project", to: literal))
+    check(restored.snapshot.entry("project") == nil && restored.snapshot.entry("idea") == literal, "rename fact")
+    check(!PreferredApp.isRole(literal.label), "fact cannot open an app")
+    for choice in PreferredApp.catalog {
+        let item = try PersonalEntry.validated(choice.role, choice.name.lowercased())
+        check(PreferredApp.find(item.label, item.value) == choice, "preserve approved bundle")
+        check((try? PersonalEntry.validated(choice.role, choice.name + " and paste")) == nil, "do not expand app")
+    }
+    for (label, value) in [("password", "secret"), ("WiFi", "pin 1234"), ("api key", "example"),
+                           ("test", "1234 5678 9123 4567"), ("browser", "Terminal"), ("editor", "Notes"),
+                           ("browser", "/Applications/Safari.app"), ("browser", "https://example.com"),
+                           ("test", "A\nB"), ("name\u{202e}", "value"), ("", "test"), ("name", ""),
+                           ("project", String(repeating: "a", count: 121))] {
+        check((try? PersonalEntry.validated(label, value)) == nil, "reject invalid personal item")
+    }
+    try restored.commit(PersonalIntent.forget("idea").proposal(in: restored.snapshot))
+    check(PersonalLibrary(url: url).snapshot.entry("idea") == nil, "forget persists")
+    let current = restored.snapshot
+    check((try? PersonalIntent.correct("project", "New").proposal(in: current)) == nil, "correction requires prior label")
+    let note = try PersonalIntent.note("Piano").proposal(in: current)
+    check(note.after?.label == "note 1", "new note label")
+    var filled = PersonalBook()
+    for i in 1...PersonalBook.limit { filled = try filled.applying(PersonalIntent.note("Demo \(i)").proposal(in: filled)) }
+    check((try? PersonalIntent.note("Overflow").proposal(in: filled)) == nil, "cap without eviction")
+    let other = folder.appendingPathComponent("damaged.json")
+    let bytes = Data("damaged".utf8)
+    try bytes.write(to: other)
+    let damaged = PersonalLibrary(url: other)
+    check(damaged.unavailable && (try? damaged.commit(save)) == nil, "fail closed on corrupt memory")
+    check(try Data(contentsOf: other) == bytes, "corrupt file untouched")
+    let link = folder.appendingPathComponent("link.json")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+    check(PersonalLibrary(url: link).unavailable, "no symlink reads")
+    let impossible = PersonalLibrary(url: folder.appendingPathComponent("missing/file.json"))
+    let draft = try PersonalIntent.note("No write").proposal(in: impossible.snapshot)
+    check((try? impossible.commit(draft)) == nil && impossible.snapshot.entries.isEmpty, "failed write keeps snapshot")
+}
+try checkPersonalMemory()
+
 print("Passed \(checks) checks")

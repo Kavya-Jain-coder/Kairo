@@ -15,7 +15,13 @@ extension Kairo {
     func pushSettings() { ui(["t": "settings", "settings": payload()]) }
     func payload() -> [String: Any] {
         let s = store.settings
-        return ["welcomePending": shouldWelcome,
+        let book = personal.snapshot
+        let memoryPanel: [String: Any] = [
+            "revision": book.revision, "unavailable": personal.unavailable,
+            "entries": book.entries.map { ["label": $0.label, "value": $0.value] },
+            "apps": PreferredApp.catalog.map { ["role": $0.role, "name": $0.name] }
+        ]
+        return ["welcomePending": shouldWelcome, "personal": memoryPanel,
                 "micDenied": AVCaptureDevice.authorizationStatus(for: .audio) == .denied,
                 "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                 "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
