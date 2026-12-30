@@ -12,6 +12,12 @@ enum PerformanceCheck {
         print("Synthetic operations only · median of 7 rounds · lower is better")
         compare("Wake history · 50000 writes", old: { history(false) }, new: { history(true) })
         compare("Voice command parsing · 240 requests", old: { parse(false) }, new: { parse(true) })
+        let blocks = 1875 // 60 seconds of 512-sample input at 16 kHz.
+        var normal = MeterCadence(), saving = MeterCadence()
+        let full = (0..<blocks).reduce(0) { n, _ in n + (normal.due(samples: 512, lowPower: false) ? 1 : 0) }
+        let low = (0..<blocks).reduce(0) { n, _ in n + (saving.due(samples: 512, lowPower: true) ? 1 : 0) }
+        precondition(full == 1440 && low == 720)
+        print("Listening meter · 60 s synthetic · previous \(blocks) · normal \(full) · low power \(low) visual updates")
     }
 
     static func compare<T: Equatable>(_ label: String, old: () -> T, new: () -> T) {

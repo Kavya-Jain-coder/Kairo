@@ -156,9 +156,22 @@ Each run writes a separate folder under `build/bench`. The summary includes aver
 
 For a rough battery comparison, use longer equal runs such as 1800 seconds, unplug throughout, match brightness and background load, and compare with an equally long interval with Kairo quit. Read the battery percentage manually for that last interval. The percentage covers the whole Mac, has coarse resolution and cannot isolate Kairo’s energy use. Repeat before drawing conclusions.
 
+## Phase 21 idle and listening checks
+
+For a repeatable idle comparison, use the same Mac, microphone, display brightness, power mode and wake setting. Open the installed app, leave only the floating icon visible and let the greeting finish. Move the pointer off the icon and leave the Mac quiet. In the Phase 21 download, run the first command while the old version is open, and the second after updating and repeating the same setup.
+
+```bash
+bash "$HOME/Downloads/Kairo-Phase21/measure.sh" before
+bash "$HOME/Downloads/Kairo-Phase21/measure.sh" after
+```
+
+Each command samples for 120 seconds. The updater folder keeps both summaries under `build/bench`. In a development checkout you can also run `./Benchmarks/profile.sh 120 after`. For recordings of at least 90 seconds, compare **Ending** (roughly the last minute) separately from **Beginning** (up to 30 seconds). Each row shows the actual sample interval, CPU time as a percentage of one core, mean resident memory and the largest observed memory sample. Use multiple runs. Battery percentage describes the whole computer.
+
+The visual meter check in `./Benchmarks/performance.sh` simulates 60 seconds of continuous command input at 16 kHz with 512-sample buffers. It counts display updates under each policy. All buffers still reach the audio pipeline. This is a scheduling check. Measure energy use separately on a real Mac.
+
 ## Phase 10 performance checks
 
-Run the two isolated comparisons from the repository root.
+Run the synthetic comparisons from the repository root.
 
 ```bash
 ./Benchmarks/performance.sh

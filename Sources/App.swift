@@ -132,6 +132,7 @@ final class Strip: NSView {
     private func shown() {
         let saving = ProcessInfo.processInfo.isLowPowerModeEnabled
         widget.orb.lowPower = saving
+        kairo.ears.setLowPower(saving)
         bridge.on(["t": "power", "saving": saving])
         let on = seen; widget.covered = on; bridge.on(["t": "visible", "on": on]); bridge.on(["t": "away", "on": !window.isKeyWindow]); tick?.invalidate(); tick = nil; guard on else { return }
         measure(); let t = Timer(timeInterval: saving ? 6 : 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.measure() } }; t.tolerance = 0.3; RunLoop.main.add(t, forMode: .common); tick = t

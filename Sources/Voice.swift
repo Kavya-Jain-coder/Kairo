@@ -28,6 +28,8 @@ final class Voice {
     enum Chime { case listen, heard, done, alarm, fail }
 
     var onChunk: @MainActor (String, Double) -> Void = { _, _ in }, onQuiet: @MainActor () -> Void = {}, onLevel: @MainActor (Float, [Float]) -> Void = { _, _ in }
+    // Cancellation ends echo suppression without triggering a follow-up.
+    var onStop: () -> Void = {}
     var onOutputFailure: @MainActor () -> Void = {}
     var persona = "george", speed = 1.0, name = "", sound = "", hindi = false // Hindi replies use a voice that was trained on Hindi
 
@@ -75,6 +77,7 @@ final class Voice {
     func say(_ text: String) { begin(); feed(text); flush() }
 
     func stop() {
+        onStop()
         generation.stop(); playback.resetClip(); chunker = Chunker(); open = false; making = 0; letters = 0; let was = sounding; clips = []; meter?.invalidate(); meter = nil
         if was { player.volume = 0; player.stop(); player.volume = 1; onMain { self.onLevel(0, [Float](repeating: 0, count: 32)) } }
         doze()

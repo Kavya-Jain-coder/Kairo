@@ -11,13 +11,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 17")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 18")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "17", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "18", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -179,16 +179,21 @@ def check_workspace(page):
     # hidden window, and waits for the separate screen-only review.
     event("ask", text="Workspace")
     event("state", s="thinking", busy=True)
-    event("deskReview", mode="capture", id="first", **request)
+    # Read in the event's own task. Layout checks can outlast the 550 ms guard.
+    assert page.evaluate("""draft => {
+        KairoUI.on(draft);
+        return document.getElementById("desk-confirm").disabled;
+    }""", dict(t="deskReview", mode="capture", id="first", **request))
     assert latest() == dict(t="deskPresented", id="first")
     expect(page.locator("#desk-title")).to_have_text("Save “Coding”")
+    assert page.locator(".desk-top").bounding_box()["y"] >= 44
+    assert page.locator("#desk-confirm").evaluate("e => e.getBoundingClientRect().bottom <= innerHeight")
     expect(page.locator("#desk-dialog")).to_be_visible()
     expect(page.locator("body")).to_have_attribute("data-state", "waiting")
     event("state", s="speaking", busy=True)
     expect(page.locator("#desk-cancel")).to_be_focused()
     expect(page.locator("body")).to_have_attribute("data-state", "waiting")
     confirm = page.locator("#desk-confirm")
-    expect(confirm).to_be_disabled()
     assert page.locator("#desk-list img").count() == 0
     assert page.locator("#desk-scroll").evaluate("e => e.scrollWidth <= e.clientWidth")
     page.locator('#desk-list input[value="d0"]').check()
@@ -196,7 +201,7 @@ def check_workspace(page):
     assert latest() == dict(t="deskAction", id="first", action="windows", selected=["a0","w0","d0","a1"])
     event("deskReview", mode="capture", id="wait", loading=True, **request)
     assert latest() == dict(t="deskPresented", id="wait")
-    page.wait_for_timeout(520)
+    page.wait_for_timeout(650)
     expect(confirm).to_be_disabled()
     event("deskReview", mode="capture", id="second", **request)
     page.locator("#desk-chrome").click()

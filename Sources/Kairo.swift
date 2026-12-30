@@ -70,6 +70,7 @@ import UserNotifications
         voice.onOutputFailure = { [weak self] in
             self?.ui(["t": "notice", "bad": true, "text": "Could not play the reply. Check Sound → Output or run Kairo --check-voice."])
         }
+        voice.onStop = { [weak ears = self.ears] in ears?.speaking(nil) }
         voice.onQuiet = { [weak self] in self?.ears.speaking(nil); self?.settle() }
         voice.onLevel = { [weak self] l, b in if self?.listening == false { self?.level(l, b) } }
         ears.onLevel = { [weak self] l, b in if self?.listening == true { self?.level(l, b) } }
@@ -626,7 +627,7 @@ import UserNotifications
             cutIn(); followUp = nil; tools.hands.prepare(); listen(patience: 8, chime: true)
         }
     }
-    private func cutIn() { voice.stop(); ears.speaking(nil); interruptWork(); later = nil }
+    private func cutIn() { voice.stop(); interruptWork(); later = nil }
     private func listen(patience: Double, chime: Bool) {
         if locked { return rest() }
         listening = true; refresh(); if chime { voice.chime(.listen) }
@@ -685,9 +686,11 @@ import UserNotifications
     }
     private func woken(_ alone: Bool) {
         guard !locked else { ears.stop(); return }
+        if alone { voice.chime(.listen); return }
+        guard awaits else { ears.stop(); return }
         answeringCardID = cards.first?.id
-        tools.hands.prepare(); if alone { voice.chime(.listen); return }
-        if cards.isEmpty { cutIn(); followUp = nil; if !onScreen() { present() } } else { voice.stop(); ears.speaking(nil) }
+        tools.hands.prepare()
+        if cards.isEmpty { cutIn(); followUp = nil; if !onScreen() { present() } } else { voice.stop() }
         listening = true; refresh(); if store.settings.voiceOn { voice.preload() }; brain.warm()
     }
 
@@ -1150,7 +1153,6 @@ extension Kairo {
         deskPresentedID = nil
         deskPrompted = false
         voice.stop()
-        ears.speaking(nil)
         desk = nil
         ui(["t": "deskGone"])
     }

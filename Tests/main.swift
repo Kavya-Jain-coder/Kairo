@@ -802,6 +802,65 @@ check(Performance.orbFPS(visible: true, calm: false, reduceMotion: false, lowPow
 check(Performance.orbFPS(visible: false, calm: false, reduceMotion: false, lowPower: false) == 0, "covered orb sleeps")
 check(Performance.orbFPS(visible: true, calm: true, reduceMotion: true, lowPower: false) == 0, "preserve reduced motion")
 
+// A provisional wake word is never authority for an action or an open mic.
+do {
+    var idle = WakeReview(echo: .quiet)
+    check(!idle.preview("Kairo, save my current workspace as"), "partial can extend a pause without opening the app")
+    check(idle.candidate && !idle.interrupted, "a candidate is still in standby")
+    for final in ["", "  ", "yes", "open Safari", "Cairo is in Egypt", "I like Kairo", "Save workspace Coding"] {
+        check(idle.decide(final) == .ignore, "retracted wake must stay asleep")
+    }
+    for name in ["Kairo.", "Hey Kairo", "काइरो", "Kai-ro!"] {
+        check(idle.decide(name) == .listen, "confirmed name alone prompts once")
+    }
+    for final in ["Kairo, save my current workspace as Coding.", "काइरो, समय बताओ", "Kairo kya time ho raha hai?",
+                  "Kairo, message mat bhejo", "No, Kairo, yes"] {
+        check(idle.decide(final) == .submit, "retain complete final for existing command and permission checks")
+    }
+    check(idle.decide("Other conversation. Kairo, open Safari") == .listen, "discard speech before a later call")
+    check(WakeReview(echo: .quiet).decide("Kairo, Notes kholo") == .submit, "accept final-only call")
+    var playing = WakeReview(echo: .playing)
+    check(playing.preview("Kairo, stop"), "interrupt a speaker once")
+    check(!playing.preview("Kairo, stop"), "avoid duplicate interruption")
+    check(playing.decide("Kairo, stop") == .submit, "keep confirmed stop")
+    check(playing.decide("stop") == .ignore && playing.decide("") == .ignore, "no command after a withdrawn interruption")
+    playing.overlap(.named)
+    check(playing.decide("Kairo, stop") == .ignore, "ignore own name even when the audio has ended")
+    var mixed = WakeReview(echo: .playing)
+    check(mixed.preview("Speaking over Kairo"), "stop a possible overlap")
+    check(mixed.decide("Speaking over Kairo") == .ignore, "a mention cannot open a new command")
+    check(mixed.decide("Kairo, yes") == .listen, "never act on overlapping speech")
+    var playbackEcho = PlaybackEcho()
+    playbackEcho.update("I am Kairo", now: 10)
+    playbackEcho.update("Here to help", now: 11)
+    check(playbackEcho.state(at: 13) == .named, "preserve previous spoken name")
+    var own = WakeReview(echo: playbackEcho.state(at: 13))
+    check(!own.preview("Kairo") && own.decide("Kairo") == .ignore, "do not wake on the speaker")
+    playbackEcho.update(nil, now: 13)
+    playbackEcho.update(nil, now: 14)
+    check(playbackEcho.state(at: 14.49) == .named && playbackEcho.state(at: 14.5) == .quiet, "end echo after cancellation, even with no mic input")
+    playbackEcho.update("The time is noon", now: 25)
+    check(playbackEcho.state(at: 25.1) == .playing, "forget the name across separate replies")
+}
+
+// Playback, recognition and the wake detector do not depend on the display rate.
+for saving in [false, true] {
+    for chunk in [128, 160, 341, 512, 1024] {
+        var meter = MeterCadence(), frames = 0, samples = 0
+        check(!meter.due(samples: 0, lowPower: saving), "no empty meter frame")
+        while samples < 160000 {
+            let next = min(chunk, 160000 - samples)
+            if meter.due(samples: next, lowPower: saving) { frames += 1 }
+            samples += next
+        }
+        let budget = saving ? 120 : 240
+        check((min(160000 / chunk, budget) - 1...budget + 1).contains(frames), "bounded visual feedback over ten seconds")
+    }
+}
+check(Performance.orbFPS(visible: true, calm: true, reduceMotion: false, lowPower: false, calmSeconds: 14) == 8, "orb breathes briefly")
+check(Performance.orbFPS(visible: true, calm: true, reduceMotion: false, lowPower: false, calmSeconds: 15) == 0, "long-idle orb stops scheduling draws")
+check(Performance.orbFPS(visible: true, calm: false, reduceMotion: false, lowPower: false, calmSeconds: 30) == 30, "instant feedback after a long idle")
+
 // A cancelled recognizer can finish after the next command has already started.
 var recognition = RecognitionTurn()
 check(recognition.finish() == nil, "cannot finish before listening")

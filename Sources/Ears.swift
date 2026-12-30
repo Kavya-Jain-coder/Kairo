@@ -15,9 +15,10 @@ final class Ears: @unchecked Sendable {
     private var mode = Mode.off, mic: Mic?, arrived = Date.distantPast, misses = 0, told = false, again: DispatchWorkItem?, guardian: DispatchSourceTimer?, seer: NSObjectProtocol?, vad: OpaquePointer?, session: Hearing?
     private var turn = RecognitionTurn()
     private var ring = AudioHistory(), queue: [Float] = [], clock = 0.0, lastVoice = 0.0, began = 0.0, patience = 8.0
-    private var deaf = 0.0, loose = false, speech = false, voiced = false, heard = false, woke = false, text = "", hints: [String] = ["Kairo"]
-    private var kit: (Locale, AVAudioFormat)?, preparing = false, judged = ("", 1.0)
-    private var mine: [String] = [], mineUntil = 0.0 // what Kairo is saying, so its own voice is not taken for the person's
+    private var deaf = 0.0, loose = false, speech = false, voiced = false, heard = false, text = "", hints: [String] = ["Kairo"]
+    private var kit: (Locale, AVAudioFormat)?, preparing = false, judged = ("", 1.6)
+    private var echo = PlaybackEcho(), wakeReview: WakeReview?
+    private var meter = MeterCadence(), lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     // MARK: Called from the main thread
 
@@ -34,14 +35,21 @@ final class Ears: @unchecked Sendable {
     /// Listen for one question. `patience` is how long to wait for the first word.
     /// `deaf`: seconds to ignore first, so that the last sound of Kairo's own question is not taken for an answer.
     /// `loose`: nobody asked for it to listen just now, so it takes more than a quiet murmur to count as a question.
-    func listen(patience p: Double, hints h: [String], loose l: Bool = false, deaf: Double = 0) { q.async { self.hints = h; self.command(p, woke: false); self.loose = l; self.deaf = self.clock + deaf } }
+    func listen(patience p: Double, hints h: [String], loose l: Bool = false, deaf: Double = 0) { q.async { self.hints = h; self.command(p); self.loose = l; self.deaf = self.clock + deaf } }
     /// Wait for "Kairo".
     func standby(hints h: [String]) { q.async { guard self.mode != .wake else { return }; self.hints = h; self.drop(); self.mode = .wake; self.openMic() } }
     func stop() { q.async { self.drop(); self.mode = .off; self.closeMic() } }
     /// The person pressed the button again: take what was said so far.
     func finishNow() { q.async { if self.mode == .command { self.conclude() } } }
     /// Kairo is saying this out loud now; nil when it has finished.
-    func speaking(_ s: String?) { q.async { if let s { self.mine = self.mine.suffix(1) + [s]; self.mineUntil = .infinity } else if self.mineUntil == .infinity { self.mineUntil = self.clock + 1.5 } } }
+    func speaking(_ s: String?) {
+        q.async {
+            let now = ProcessInfo.processInfo.systemUptime
+            self.echo.update(s, now: now)
+            if s != nil { self.wakeReview?.overlap(self.echo.state(at: now)) }
+        }
+    }
+    func setLowPower(_ saving: Bool) { q.async { self.lowPower = saving } }
     /// Look for the recogniser early, so a missing one is fetched before it is needed.
     func warm() { q.async { if self.kit == nil { self.prepare() } } }
 
@@ -49,13 +57,35 @@ final class Ears: @unchecked Sendable {
 
     private func drop() {
         dispatchPrecondition(condition: .onQueue(q))
-        turn.invalidate(); session?.cancel(); session = nil; text = ""; heard = false; voiced = false; woke = false; if let vad { SherpaOnnxVoiceActivityDetectorReset(vad) }; speech = false; queue = [] }
+        turn.invalidate()
+        session?.cancel()
+        session = nil
+        wakeReview = nil
+        text = ""
+        judged = ("", 1.6)
+        heard = false
+        voiced = false
+        meter = MeterCadence()
+        if let vad { SherpaOnnxVoiceActivityDetectorReset(vad) }
+        speech = false
+        queue = []
+    }
 
-    private func command(_ p: Double, woke w: Bool) {
-        drop(); patience = p; loose = false; woke = w; mode = .command; misses = 0; began = clock; lastVoice = clock; openMic(); if mode == .command { hear() }
+    private func command(_ p: Double) {
+        drop()
+        patience = p
+        loose = false
+        deaf = clock
+        mode = .command
+        misses = 0
+        began = clock
+        lastVoice = clock
+        openMic()
+        if mode == .command { hear() }
     }
     private func hear() {
         guard let (locale, format) = kit else { return prepare() }
+        if mode == .wake { wakeReview = WakeReview(echo: echo.state(at: ProcessInfo.processInfo.systemUptime)) }
         let id = turn.start()
         session = Hearing(locale, format, hints: hints) { [weak self] text in
             self?.q.async { [weak self] in
@@ -78,24 +108,27 @@ final class Ears: @unchecked Sendable {
     }
     private func fail(_ why: String) { drop(); mode = .off; closeMic(); onMain { self.onTrouble(why) } }
 
-    private enum Call { case none, clear, over }
-    /// Was Kairo called? While it is talking, its own voice is in the microphone too, so more care is needed.
-    private func call(in t: String) -> Call {
-        guard clock < mineUntil else { return Speech.afterWake(t) == nil ? .none : .clear }
-        if Speech.isNamed(mine.joined(separator: " ")) { return .none } // it is saying its own name
-        return Speech.afterWake(t, first: true) != nil ? .clear : Speech.isNamed(t) ? .over : .none
-    }
-    /// Called over its own voice. Only the name can be trusted then, so Kairo falls silent and listens afresh.
-    private func interrupted() { mineUntil = 0; command(7, woke: false); onMain { self.onWake(false); self.onWake(true) } }
-
     private func got(_ t: String) {
         text = t
         switch mode {
-        case .wake: switch call(in: t) {
-            case .clear: let rest = Speech.afterWake(t) ?? ""; mode = .command; woke = true; heard = true; voiced = true; began = clock; patience = 8; onMain { self.onWake(false); self.onPartial(rest) }
-            case .over: interrupted()
-            case .none: break }
-        case .command: let s = Speech.spokenInput(t); if voiced, !s.isEmpty || !woke { onMain { self.onPartial(s) } }
+        case .wake:
+            // In standby wait for the final name before opening the app or warming AI.
+            // During playback we still need to cut the speaker to hear the person.
+            if wakeReview?.preview(t) == true {
+                mode = .command
+                heard = true
+                voiced = true
+                loose = false
+                deaf = clock
+                began = clock
+                patience = 8
+                onMain { self.onWake(false) }
+            }
+        case .command:
+            if voiced, wakeReview == nil {
+                let s = Speech.spokenInput(t)
+                onMain { self.onPartial(s) }
+            }
         default: break
         }
     }
@@ -104,6 +137,7 @@ final class Ears: @unchecked Sendable {
         dispatchPrecondition(condition: .onQueue(q))
         guard mode != .off else { return }
         clock += Double(s.count) / 16000; ring.append(s)
+        guard mode != .closing else { return }
         if mode == .command, clock < deaf { lastVoice = clock; return }
         if vad == nil { vad = Self.detector() }
         queue.append(contentsOf: s)
@@ -112,32 +146,47 @@ final class Ears: @unchecked Sendable {
         let quiet = clock - lastVoice
         switch mode {
         case .command:
-            session?.feed(s); let (l, b) = bands.read(ring.suffix(1024), gain: 3); onMain { self.onLevel(l, b) }
-            if voiced { heard = true } // the recogniser can read a word into plain noise, so only a real voice counts
+            session?.feed(s)
+            if meter.due(samples: s.count, lowPower: lowPower) {
+                let (l, b) = bands.read(ring.suffix(1024), gain: 3)
+                onMain { self.onLevel(l, b) }
+            }
+            if voiced { heard = true }
+            // Some short utterances produce only a final result. Finalize once,
+            // without extending the listening deadline after a cough.
             if heard, quiet > pause() {
-                if text.trimmed.isEmpty {
-                    if quiet > 1.6 {
-                        // A cough must not keep rearming the follow-up microphone.
-                        heard = false; voiced = false
-                        if !loose { began = clock }
-                    }
-                } else { conclude() }
-            } else if !heard, clock - began > patience { text.trimmed.contains(" ") && patience < 9 && !loose ? conclude() : deliver("") } else if clock - began > 90 { conclude() }
+                conclude()
+            } else if !heard, clock - began > patience {
+                text.trimmed.contains(" ") && patience < 9 && !loose ? conclude() : deliver("")
+            } else if clock - began > 90 { conclude() }
         case .wake:
-            if let session { session.feed(s); if quiet > 0.7 || clock - began > 25 { conclude() } }
-            else if speech { began = clock; hear(); session?.feed(ring.ordered) }
+            if let session {
+                session.feed(s)
+                let candidate = wakeReview?.candidate == true
+                if quiet > (candidate ? pause() : 0.7) || clock - began > (candidate ? 90 : 25) { conclude() }
+            } else if speech {
+                began = clock
+                hear()
+                session?.feed(ring.ordered)
+            }
         default: break
         }
     }
 
     /// How long a silence ends the sentence: wait longer when more is plainly coming.
-    private func pause() -> Double { if judged.0 != text { judged = (text, Speech.trailsOff(text) ? 1.8 : 1.0) }; return judged.1 }
+    private func pause() -> Double {
+        if judged.0 != text {
+            let delay = text.trimmed.isEmpty ? 1.6 : (Speech.trailsOff(text) ? 1.8 : 1.0)
+            judged = (text, delay)
+        }
+        return judged.1
+    }
     /// Wake detection and spoken commands must both wait for the final recognition result.
     private func conclude() {
         dispatchPrecondition(condition: .onQueue(q))
-        let checkingWake = mode == .wake
+        let checkingWake = wakeReview != nil
         guard let recognition = session, let id = turn.finish() else {
-            if !checkingWake { deliver("") }
+            if checkingWake { finishWake("") } else { deliver("") }
             return
         }
         session = nil
@@ -157,18 +206,24 @@ final class Ears: @unchecked Sendable {
             onMain { Probe.say("[test clip read as “\(text)”]") }
         }
         #endif
-        switch call(in: text) {
-        case .clear:
-            woke = true
-            onMain { self.onWake(false) }
+        guard let review = wakeReview else { return }
+        let decision = review.decide(text)
+        if decision == .ignore {
+            if review.interrupted { return deliver("") }
+            drop()
+            mode = .wake
+            return
+        }
+        if !review.interrupted { onMain { self.onWake(false) } }
+        if decision == .listen {
+            command(7)
+            onMain { self.onWake(true) }
+        } else {
             deliver(text)
-        case .over: interrupted()
-        case .none: drop(); mode = .wake
         }
     }
+
     private func deliver(_ t: String) {
-        let s = Speech.spokenInput(t)
-        if woke, s.isEmpty { command(7, woke: false); onMain { self.onWake(true) }; return } // only "Kairo": now the question
         drop(); mode = .off; closeMic()
         // The active permission card needs the complete transcript, including any refusal before the wake word.
         onMain { self.onFinal(t) }
@@ -194,6 +249,7 @@ final class Ears: @unchecked Sendable {
     }
     /// It did not open, or it went silent. A person who is waiting to speak hears about it soon; while it only waits for "Kairo", it keeps trying.
     private func missed(_ why: String) {
+        if mic != nil, !discardInput() { return }
         closeMic(); misses += 1
         if mode == .command || mode == .closing, misses > 3 { misses = 0; told = true; return fail(why) }
         if mode == .wake, misses == 6, !told { told = true; onMain { self.onTrouble(why) } }
@@ -214,7 +270,23 @@ final class Ears: @unchecked Sendable {
         guard seer == nil else { return }; _ = Mic.watch
         seer = NotificationCenter.default.addObserver(forName: Mic.changed, object: nil, queue: nil) { [weak self] _ in self?.q.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.change() } }
     }
-    private func change() { if let m = mic, let b = Mic.best(), b != m.device { closeMic(); openMic() } }
+    /// Never join audio from two devices or deliver a pending result from the old one.
+    /// An active command ends empty. Kairo decides whether to return to standby.
+    private func discardInput() -> Bool {
+        if mode == .wake || (mode == .closing && wakeReview?.interrupted == false) {
+            drop()
+            mode = .wake
+            return true
+        }
+        deliver("")
+        return false
+    }
+
+    private func change() {
+        guard let m = mic, Mic.best() != m.device, discardInput() else { return }
+        closeMic()
+        openMic()
+    }
     private func closeMic() {
         #if PROBE
         fake?.cancel(); fake = nil

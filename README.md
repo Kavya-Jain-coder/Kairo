@@ -86,6 +86,8 @@ Check the label above the request. On a voice-enabled card, **“Yes, go ahead�
 3. For voice, press **Control + Option + K** and allow microphone access if prompted. Wait for **Listening**, then say **“Time kya hai?”** Try **“Kairo, Notes kholo”** after enabling wake listening.
 4. To reopen the guide, choose **Show Kairo** from the menu bar, then **Settings → Quick start**. Set an optional name with **Call me**. The settings button is next to Send.
 
+**A still floating icon is normal.** Its animation pauses after 15 seconds at rest. Wake listening follows your settings. Say “Kairo, kya time ho raha hai?” in one go, or say “Kairo” and wait for the cue before continuing.
+
 **To keep talking**, turn on **Settings → Hands-free → Keep listening after each answer**. When you see **Listening · No wake word**, say the next command directly. You have 20 seconds by default after each successful spoken turn. Say **“stop listening”** to end follow-ups.
 
 Try **“Kairo, Calculator start kar dena”** followed by **“Usko close karo.”** Check the app name on the confirmation card. Say **“No”** to leave it open. After an AI answer, try **“Hindi mein samjhao”**, **“Ek aur example de sakte ho?”** or **“आगे समझाते रहो”**. Choose a default language in **Settings → Replies**. [How follow-ups and memory work](docs/guide.md#conversation-context).

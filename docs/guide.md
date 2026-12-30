@@ -26,6 +26,12 @@ A failed automatic local chat stays local. For a connection error, start Ollama.
 | Show or hide answers | Command + L |
 | Settings | Command + Comma |
 
+With **Wake on Kairo** enabled, say the name and request together, for example “Kairo, kya time ho raha hai?” When waiting in the background, Kairo checks the final recognition result before accepting the request. If you say only “Kairo”, wait for the cue and then ask your question. **Control + Option + K** still lets you speak without a wake word.
+
+If audio overlaps a spoken reply, the speaker may stop early. A revised transcript that loses the wake word cannot submit the request. If Kairo hears a call after another sentence, it discards the mixed audio and listens for a fresh question. When the active microphone changes, repeat an interrupted request on the new input.
+
+The floating icon becomes still after 15 seconds of settled idle time. Hover over it or press the talk shortcut to see it move again. The orange microphone indicator in macOS shows when the microphone is active.
+
 Under **Settings → Hands-free**, turn on **Keep listening after each answer**. When you see **Listening · No wake word**, give the next command directly. Try “Kairo, Notes kholo”, then “What time is it?” and then “What day is it?” Wait for the listening indicator between steps.
 
 **Follow-up time** gives you 8, 20 (default), or 30 seconds to start speaking. Each successful spoken turn starts a fresh window. A filler like “okay” uses the time left. Say “stop listening” or “bas” to end the conversation. Kairo returns to waiting for its name if **Wake on Kairo** is enabled. Switch both settings off for push-to-talk only.

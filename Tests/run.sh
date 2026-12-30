@@ -12,6 +12,7 @@ bash -n Distribution/source.sh
 ./Tests/setup.sh
 bash -n Benchmarks/run.sh
 bash -n Benchmarks/profile.sh
+bash Tests/profile.sh
 bash -n Benchmarks/performance.sh
 swiftc -frontend -parse Benchmarks/*.swift
 swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -typecheck Sources/{Performance,RecognitionTurn,VoiceGeneration,SingleUse,ActionScope,LocalSearch,Routine,PermissionReply,Dictation,SearchIntent,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,AutoRoute,Text,Commands}.swift

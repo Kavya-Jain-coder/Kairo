@@ -44,18 +44,7 @@ if ! /usr/bin/log show --start "$start" --end "$end" --style compact \
 fi
 {
   echo "Kairo app · $start to $end"
-  awk -F, '
-    function sec(s,  part,n,d) {
-      d=0; if(split(s,part,"-")==2){d=part[1]; s=part[2]}
-      n=split(s,part,":")
-      return d*86400 + (n==3?part[1]*3600:0) + part[n-1]*60 + part[n]
-    }
-    NR==2 {t0=$1;c0=sec($2)}
-    NR>1 {rss+=$3;if($3>peak) peak=$3}
-    END {
-      if($1>t0) printf "Average CPU %.1f%% (100%% is one core)\n",100*(sec($2)-c0)/($1-t0)
-      printf "Resident memory %.1f MiB average, %.1f MiB sampled peak\n",rss/(NR-1)/1024,peak/1024
-    }' "$out/samples.csv"
+  awk -f Benchmarks/profile.awk "$out/samples.csv"
   if [[ $initial == "battery "* && $final == "battery "* ]]; then
     echo "Whole Mac battery ${initial#* }% to ${final#* }% (keep unplugged throughout)"
   else

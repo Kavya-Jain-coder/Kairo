@@ -15,9 +15,12 @@ From a clean commit, use one of these commands.
 
 Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
 
-For a download in the current folder, run `shasum -a 256 Kairo-2.5-17-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-18-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
 
-## Build 17 preflight
+## Build 18 preflight
+
+- With wake listening on, ask for the time, then say just “Kairo” and wait for the cue before asking again. Stop a spoken answer, wait two seconds and try another question. Test the keyboard shortcut with wake listening off.
+- Switch inputs mid-question. Confirm that the interrupted request is discarded and the next request works. Verify the floating icon settles while idle and wakes on hover. Repeat with Low Power Mode enabled.
 
 - With AI and Accessibility off, save Calculator and TextEdit as Coding. Quit Calculator, relaunch Kairo and cancel a resume. Check that Calculator stays closed. Resume again and approve just Calculator. Confirm that a declined replacement and a declined deletion leave the saved list intact.
 - With Accessibility enabled, try one saved TextEdit document and a window position. Check a missing display, two open windows and a replaced file. Verify the results for skipped items. Test Stop while resuming several apps.

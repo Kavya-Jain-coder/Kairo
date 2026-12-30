@@ -38,10 +38,26 @@ enum Performance {
         return memory <= 8 * 1024 * 1024 * 1024 ? 45 : 120
     }
 
-    static func orbFPS(visible: Bool, calm: Bool, reduceMotion: Bool, lowPower: Bool) -> Double {
+    static func orbFPS(visible: Bool, calm: Bool, reduceMotion: Bool, lowPower: Bool, calmSeconds: Double = 0) -> Double {
         guard visible else { return 0 }
         if !calm { return 30 }
-        if reduceMotion || lowPower { return 0 }
+        if reduceMotion || lowPower || calmSeconds >= 15 { return 0 }
         return 8
+    }
+}
+
+/// Meter work only. All microphone samples still go to speech detection and recognition.
+/// Carry fractional frames across irregular input buffers without queuing catch-up work.
+struct MeterCadence {
+    private var credit = 0
+    private var first = true
+
+    mutating func due(samples: Int, lowPower: Bool) -> Bool {
+        guard samples > 0 else { return false }
+        if first { first = false; return true }
+        credit += samples * (lowPower ? 12 : 24)
+        guard credit >= 16000 else { return false }
+        credit %= 16000
+        return true
     }
 }
