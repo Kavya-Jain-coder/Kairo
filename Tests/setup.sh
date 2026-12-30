@@ -11,7 +11,7 @@ cd "$work/repo"
 mkdir -p UI/vendor Sources Vendor/{lib,include,models} signing
 echo content > Kairo.icns
 echo test > Sources/main.swift
-for file in UI/{app.js,index.html,style.css} UI/vendor/test.js Vendor/lib/test.dylib Vendor/include/test.h Vendor/models/silero_vad.onnx; do echo test > "$file"; done
+for file in UI/{app.js,core.js,doc.js,library.js,index.html,style.css} UI/vendor/test.js Vendor/lib/test.dylib Vendor/include/test.h Vendor/models/silero_vad.onnx; do echo test > "$file"; done
 shasum -a 256 UI/vendor/test.js Vendor/lib/test.dylib Vendor/include/test.h Vendor/models/silero_vad.onnx > Distribution/dependencies.sha256
 cat > build.sh <<'BUILD'
 #!/bin/zsh
@@ -43,7 +43,10 @@ case "$tool" in
   codesign) [[ $CASE != bad-signature && $1 == --verify ]] ;;
   hdiutil)
     case "$1" in
-      create) echo "fake" > "${!#}"; echo "$6" > "$LOG.image" ;;
+      create)
+        grep -Fq '/Volumes/Kairo Setup' "$6/Start Here.html"
+        if grep -Fq 'Downloads/Kairo-Setup' "$6/Start Here.html"; then exit 1; fi
+        echo "fake" > "${!#}"; echo "$6" > "$LOG.image" ;;
       verify) [[ $CASE != bad-image ]] ;;
       attach) cp -R "$(cat "$LOG.image")/." "$6/"; if [[ $CASE == tamper ]]; then echo edit > "$6"/Vendor/lib/test.dylib; fi ;;
       detach) case "$3" in */.source.*/mount) rm -rf -- "$3" ;; *) exit 1 ;; esac ;;
@@ -81,6 +84,9 @@ unzip -q build/distribution/*/*.zip -d "$work"
 kit="$work/Kairo-Setup"
 [[ ! -e "$kit/signing" && ! -e "$kit/UI/private" && ! -e "$kit/Vendor/lib/extra.dylib" ]]
 [[ $(cat "$kit/SOURCE.txt") == "$(git rev-parse HEAD)" && -s "$kit/Start Here.html" ]]
+grep -Fq 'Downloads/Kairo-Setup' "$kit/Start Here.html"
+if grep -Fq '/Volumes/Kairo Setup' "$kit/Start Here.html"; then exit 1; fi
+[[ -s "$kit/UI/library.js" ]]
 echo dirty >> Sources/main.swift
 run dirty source stop
 echo test > Sources/main.swift

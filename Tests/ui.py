@@ -1,6 +1,7 @@
 """Exercise the actual local settings page with an in-memory Swift bridge."""
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
+import csv
 import os
 import sys
 
@@ -11,13 +12,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 18")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 19")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "18", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "19", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -81,6 +82,99 @@ def check_quick_start(page):
     page.keyboard.press("Escape")
     assert not page.evaluate("events.some(e => e.t === 'approve' || e.t === 'permit')")
     print("Passed first launch, local clock, attachment, approval and recovery checks")
+
+
+def check_commands(page):
+    def event(t, **data):
+        page.evaluate("e => KairoUI.on(e)", dict(t=t, **data))
+
+    # Check all three translations against the same task in the routing suites.
+    known = {}
+    for filename in ("commands.tsv", "field.tsv"):
+        path = Path(__file__).resolve().parents[1] / "Benchmarks" / filename
+        with path.open(encoding="utf-8") as f:
+            for row in csv.DictReader(f, delimiter="\t"):
+                if row["mode"] in ("command", "search"):
+                    known.setdefault((row["language"], row["text"]), set()).add(row["id"].split("-")[1])
+
+    wide = page.viewport_size["width"] >= 980
+    launch = page.locator("#nav-library" if wide else "#compact-library")
+    message = page.locator("#input")
+    library = page.locator("#library")
+    search = page.locator("#library-search")
+    rows = page.locator("#matches button")
+    event("cleared")
+    event("settings", settings={"widget": True})
+    expect(launch).to_be_visible()
+    start = page.evaluate("events.length")
+    launch.click()
+    expect(search).to_be_focused()
+    assert library.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
+    translations = []
+    for code in ("en", "hi", "mix"):
+        page.locator(f'#library [data-lang="{code}"]').click()
+        texts = rows.all_text_contents()
+        assert len(texts) == len(set(texts)) == 30
+        translations.append([known[code, text] for text in texts])
+    assert all(a & b & c for a, b, c in zip(*translations))
+    search.fill("not a command")
+    expect(rows).to_have_count(0)
+    search.fill("समय")
+    expect(rows).to_have_count(1)
+    expect(page.locator("#match-count")).to_have_text("1 match")
+    rows.first.click()
+    expect(library).to_be_hidden()
+    expect(message).to_be_focused()
+    expect(message).to_have_value("Time kya hai?")
+    launch.click()
+    expect(page.locator("#matches button:disabled")).to_have_count(30)
+    expect(page.locator("#library-tip")).to_contain_text("Browse only")
+    page.keyboard.press("Escape")
+    expect(message).to_have_value("Time kya hai?")
+    assert page.evaluate("i => events.slice(i).every(e => e.t === 'hole')", start)
+    message.press("Enter")
+    assert page.evaluate("events.at(-1)") == {"t": "ask", "text": "Time kya hai?"}
+    event("ask", text="Time kya hai?")
+    expect(launch).to_be_disabled()
+    event("end", ms=2, stopped=False)
+    if wide:
+        page.locator("#nav-chat").click()
+        expect(page.locator("body")).to_have_attribute("data-view", "dossier")
+        page.locator("#nav-start").click()
+        page.locator("#try-clock").click()
+        expect(page.locator("body")).to_have_attribute("data-view", "core")
+        page.locator("#nav-desks").click()
+        expect(page.locator("#desk-dialog")).to_be_visible()
+        page.keyboard.press("Escape")
+        page.locator("#nav-memory").click()
+        expect(page.locator("#personal")).to_be_visible()
+        page.locator("#set-close").click()
+        page.locator("#nav-routines").click()
+        expect(page.locator("#routine-add")).to_be_focused()
+        page.keyboard.press("Escape")
+    launch.click()
+    event("approve", id="interrupt", title="Review action", manual=True)
+    expect(library).to_be_hidden()
+    expect(page.locator("#approve")).to_be_visible()
+    expect(launch).to_be_disabled()
+    event("approveGone", id="interrupt")
+    event("files", list=["example.txt"])
+    expect(launch).to_be_disabled()
+    event("files", list=[])
+    expect(launch).to_be_enabled()
+    page.locator("#open-settings").click()
+    window = page.locator("#s-showWindowOnLaunch")
+    expect(window).not_to_be_checked()
+    window.click()
+    assert page.evaluate("events.at(-1)") == {"t": "set", "k": "showWindowOnLaunch", "v": True}
+    event("settings", settings={"widget": False, "showWindowOnLaunch": False})
+    expect(window).to_be_checked()
+    expect(window).to_be_disabled()
+    event("settings", settings={"widget": True})
+    expect(window).not_to_be_checked()
+    page.keyboard.press("Escape")
+    event("cleared")
+    print("Passed 90 library phrases, draft protection, interruptions and launch preference")
 
 
 def check_personal(page):
@@ -238,6 +332,11 @@ def check_workspace(page):
 
 
 def check_drawing_and_styles(page):
+    # A GL compiler error should fail even when the 2D gauges still work.
+    assert page.evaluate("""() => {
+        const gl = document.querySelector('#gl').getContext('webgl2');
+        return gl ? Core.ok : document.body.classList.contains('no-webgl');
+    }""")
     # Decorative layers must stay out of keyboard navigation while still painting.
     assert page.locator("canvas[inert]").count() == 2
     assert page.evaluate("""() => {
@@ -289,7 +388,10 @@ with sync_playwright() as pw:
         assert "⌃⌥K" in page.locator("#mic").get_attribute("title")
         assert page.evaluate("typeof window.KairoUI.on") == "function"
         assert page.evaluate("events.some(e => e.t === 'ready')")
+        # Suspend the GPU while exercising controls, just like a hidden app.
+        page.evaluate("KairoUI.on({t:'visible', on:false})")
         check_quick_start(page)
+        check_commands(page)
         check_personal(page)
         check_workspace(page)
         page.evaluate("""() => {
@@ -431,6 +533,7 @@ with sync_playwright() as pw:
         page.keyboard.press("Escape")
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"send","d":"deny"}
         page.evaluate("KairoUI.on({t:'approveGone',id:'send'})")
+        page.evaluate("KairoUI.on({t:'visible', on:true})")
         check_drawing_and_styles(page)
         page.evaluate("""() => {
             KairoUI.on({t:'power', saving:true});
@@ -471,7 +574,7 @@ with sync_playwright() as pw:
     print("Passed offline setup guide style policy checks")
     setup = browser.new_page(viewport={"width": 360, "height": 720})
     setup.set_content((ui.parent / "Distribution" / "Free Setup.html").read_text())
-    assert setup.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(8, 23, 32)"
+    assert setup.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(8, 11, 20)"
     assert setup.locator("code").all_text_contents() == [
         "xcode-select --install",
         'cd "$HOME/Downloads/Kairo-Setup" && bash setup.sh',

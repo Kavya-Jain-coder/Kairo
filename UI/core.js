@@ -24,7 +24,7 @@ const Core = (() => {
 
   const PALETTE = `
   vec3 tint(float h,float warm,float red){
-    vec3 ice=mix(vec3(.10,.40,.88),mix(vec3(.34,.78,1.),vec3(.74,.945,1.),smoothstep(.55,1.,h)),smoothstep(0.,.62,h));
+    vec3 ice=mix(vec3(.22,.34,.91),mix(vec3(.36,.82,1.),vec3(.81,.98,1.),smoothstep(.55,1.,h)),smoothstep(0.,.62,h));
     vec3 amb=mix(vec3(.84,.27,.04),mix(vec3(1.,.58,.18),vec3(1.,.83,.52),smoothstep(.55,1.,h)),smoothstep(0.,.62,h));
     vec3 al=mix(vec3(.60,.07,.05),vec3(1.,.46,.36),h);
     return mix(mix(ice,amb,warm),al,red);}`;
@@ -84,7 +84,12 @@ const Core = (() => {
     float face=mix(mix(.13,1.,dep),.85,w.y);
     float size=(.95+1.65*s.y*s.y)*q*SZ*(1.+LVL*.35);
     gl_PointSize=DPR*mix(size,size*15.,GLOW);
-    col=vec4(tint(clamp(h*HOT+dep*.14,0.,1.),WARM,RED),al*face*b*mix(.78+.30*smoothstep(.5,1.,h),.034,GLOW));
+    // A cool rim follows the sphere's actual surface. Keep listening amber and errors red.
+    float crest=smoothstep(.16,.79,p.y-.38*p.x+n1*.5);
+    vec3 colour=tint(clamp(h*HOT+dep*.14,0.,1.),WARM,RED);
+    vec3 rimColour=mix(vec3(.56,.36,1.),vec3(.35,1.,.98),crest);
+    colour=mix(colour,rimColour,(1.-WARM)*(1.-RED)*W.x*(.38+.45*abs(p.x)));
+    col=vec4(colour,al*face*b*mix(1.05+.30*smoothstep(.5,1.,h),.047,GLOW));
   }`;
   const FS = `#version 300 es
   precision highp float; in vec4 col; out vec4 o;
@@ -103,8 +108,11 @@ const Core = (() => {
     float n=sn(vec3(u*2.6,T*.28))+.5*sn(vec3(u*5.4+3.,T*.42));
     float fil=pow(max(0.,1.-abs(n)),10.)*smoothstep(.66,.08,r)*(.30+LVL*.55)*(1.-quiet)*(1.-W.z*.85);
     float ring=smoothstep(.010,0.,abs(r-.285-LVL*.05))*.34*(1.-W.z)*(1.-W.w);
-    float i=(heart+air+fil+ring)*BOOT;
+    float ridge=exp(-abs(r-.79-n*.064)*24.)*.24*W.x;
+    float i=(heart+air+fil+ring*.45+ridge)*BOOT;
     vec3 c=mix(tint(clamp(.30+heart*1.2+fil*.55+ring*.8,0.,1.),WARM,RED),vec3(1.),smoothstep(.55,1.5,heart)*.8);
+    vec3 sky=mix(vec3(.48,.27,1.),vec3(.12,.93,1.),smoothstep(-.78,.78,u.y-u.x*.48+n*.27));
+    c=mix(c,sky,smoothstep(.05,.60,r)*W.x*(1.-WARM)*(1.-RED)*.90);
     vec3 e=1.-exp(-c*i*1.25); o=vec4(e,max(e.r,max(e.g,e.b))*.55);
   }`;
 
@@ -115,7 +123,10 @@ const Core = (() => {
   float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
   void main(){float d=length((gl_FragCoord.xy-C)/vec2(1.25,1.))/R;
     float g=(exp(-d*d*.34)*.075+exp(-d*d*.06)*.048)*(1.+LVL*.5)*BOOT; vec3 c=tint(.42,WARM,RED)*g;
-    c+=(hash(gl_FragCoord.xy)+hash(gl_FragCoord.xy+71.7)-1.)/255.; o=vec4(max(vec3(.0118,.0275,.0431)+c,0.),1.);}`;
+    vec2 pos=(gl_FragCoord.xy-C)/R;
+    c+=vec3(.038,.014,.076)*exp(-dot(pos-vec2(.82,-.9),pos-vec2(.82,-.9))*.34);
+    c+=vec3(.006,.038,.05)*exp(-dot(pos+vec2(.6,-1.),pos+vec2(.6,-1.))*.41);
+    c+=(hash(gl_FragCoord.xy)+hash(gl_FragCoord.xy+71.7)-1.)/255.; o=vec4(max(vec3(.027,.037,.072)+c,0.),1.);}`;
 
   const MODES = { // sphere, iris, disk, globe
     idle:      { w: [1, 0, 0, 0], warm: 0,   spin: .10, hot: .80, turn: .12 },
@@ -160,11 +171,16 @@ const Core = (() => {
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, seed, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      cv.addEventListener('webglcontextlost', e => { e.preventDefault(); failed = true; });
-      cv.addEventListener('webglcontextrestored', () => { failed = false; init(cv, bz); });
+      cv.onwebglcontextlost = e => {
+        e.preventDefault();
+        failed = true;
+        document.body.classList.add('no-webgl');
+      };
+      cv.onwebglcontextrestored = () => { failed = false; init(cv, bz); };
     } catch (e) { failed = true; console.error(e.message); }
+    document.body.classList.toggle('no-webgl', failed);
     calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    addEventListener('pointermove', e => { tilt.tx = (e.clientX / innerWidth - .5) * .34; tilt.ty = (e.clientY / innerHeight - .5) * .26; });
+    if (!running) addEventListener('pointermove', e => { tilt.tx = (e.clientX / innerWidth - .5) * .34; tilt.ty = (e.clientY / innerHeight - .5) * .26; });
     size();
     if (!running) { running = true; again(); }
   }

@@ -4,6 +4,10 @@ struct Settings: Codable {
     var name = "", sound = "", voice = "george", speed = 1.0
     var voiceOn = true, deep = false, wake = false, follow = false, widget = true
     var welcomePending = true
+    var showWindowOnLaunch = false
+    func opensWindow(login: Bool, floating: Bool, welcome: Bool) -> Bool {
+        !login && (!floating || welcome || showWindowOnLaunch)
+    }
     var replyLanguage = ReplyLanguage.auto, briefReplies = false
     var followSeconds = FollowUpWindow.standard
     var routines: [Routine] = []
@@ -30,6 +34,7 @@ struct Settings: Codable {
         routines = get(.routines, [])
         automatic = get(.automatic, false) && canSwitch
         widget = get(.widget, widget)
+        showWindowOnLaunch = get(.showWindowOnLaunch, false)
         // An existing settings file predates Quick start. Never opt it into wake listening.
         welcomePending = get(.welcomePending, false)
     }

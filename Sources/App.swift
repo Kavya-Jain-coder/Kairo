@@ -50,7 +50,7 @@ final class Strip: NSView {
             MainActor.assumeIsolated { self?.shown() }
         }
         move(to: pocket ? small : roomy); floating(kairo.store.settings.widget); kairo.start()
-        if !login, !widget.isOn || kairo.shouldWelcome { show() }
+        if kairo.store.settings.opensWindow(login: login, floating: widget.isOn, welcome: kairo.shouldWelcome) { show() }
         #if PROBE
         Probe.run(self)
         #endif

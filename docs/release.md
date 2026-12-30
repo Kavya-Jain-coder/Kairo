@@ -15,9 +15,13 @@ From a clean commit, use one of these commands.
 
 Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
 
-For a download in the current folder, run `shasum -a 256 Kairo-2.5-18-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-19-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
 
-## Build 18 preflight
+## Build 19 preflight
+
+- Open **Start Here.html** in each free kit. Check that the ZIP points to Downloads and the mounted DMG points to its volume. Confirm the command library works after installation.
+- In the full window and pocket mode, choose Hinglish in Commands and search for “समय”. Select “Time kya hai?” and confirm Kairo waits for Return. Reopen Commands with the draft intact. Test Escape and an incoming permission review.
+- Quit and relaunch manually with **Show window on launch** both off and on. Verify that a login launch stays in the background. Check Voice settings with microphone access denied.
 
 - With wake listening on, ask for the time, then say just “Kairo” and wait for the cue before asking again. Stop a spoken answer, wait two seconds and try another question. Test the keyboard shortcut with wake listening off.
 - Switch inputs mid-question. Confirm that the interrupted request is discarded and the next request works. Verify the floating icon settles while idle and wakes on hover. Repeat with Low Power Mode enabled.

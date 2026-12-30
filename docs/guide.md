@@ -12,6 +12,20 @@ Wake and follow-up listening are off on fresh installations. Press **Control + O
 
 A failed automatic local chat stays local. For a connection error, start Ollama. For a missing model, run `ollama pull qwen3:1.7b`. After a timeout, wait for the model to load. **AI settings** lets you inspect the selected service before sending a new question.
 
+## Find a command
+
+In a wide window, use **Assistant** for the main view or **Conversation** to revisit an exchange. **Workspaces**, **Voice routines** and **Memory** open the same controls you can reach in Settings. **Voice settings** shows the current microphone or wake-word status.
+
+Open **Commands** in the sidebar. In a smaller window, use the books icon beside the message box. Search by category or by words in English, Hindi or Hinglish. The language buttons change the examples you see. For instance, choose **English** and search for **नोट्स** to find **Open Notes**.
+
+- Select a phrase to copy it into the empty message box. Edit it, then use Return or Send when ready. Normal permission checks apply.
+- Search and browsing stay inside Kairo. With a draft open, you can browse and press Escape to go back. Finish the draft or clear it before choosing a command.
+- Attachments, listening and active requests temporarily disable insertion. Incoming approval and workspace reviews take precedence over the command list.
+
+## Choose what opens at launch
+
+The first manual launch opens **Quick start**. Later launches can start with just the floating icon. To see the window as well, choose **Show Kairo** in the menu bar and enable **Settings → Hands-free → Show window on launch**. Quit and open Kairo again to test it. With the floating icon off, manual launches always show a window. Automatic launch at login stays in the background. Your listening preferences are independent of this choice.
+
 ## Everyday controls
 
 | Action | How |

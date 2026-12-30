@@ -21,5 +21,5 @@ swiftc -frontend -parse -D PROBE Sources/*.swift
 swiftc -swift-version 5 Sources/{Conversation,Performance,RecognitionTurn,VoiceGeneration,SingleUse,TargetPolicy,RecipientPolicy,ActivityLabel,LocalSearch,ActionScope,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,AutoRoute,LocalChat,PermissionReply,Dictation,SearchIntent,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/main.swift -o build/tests/core
 ./build/tests/core
 if [[ ${1:-} != --swift-only ]]; then
-  for file in UI/{app,core,doc}.js; do node --check "$file"; done
+  for file in UI/{app,core,doc,library}.js; do node --check "$file"; done
 fi

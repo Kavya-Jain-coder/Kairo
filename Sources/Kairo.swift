@@ -943,6 +943,7 @@ import UserNotifications
                 store.settings.followSeconds = seconds
             }
         case "widget": store.settings.widget = on
+        case "showWindowOnLaunch": store.settings.showWindowOnLaunch = on
         case "wake":
             if on, !locked {
                 Task {

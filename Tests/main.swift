@@ -137,6 +137,20 @@ check(Speech.ClockExample(rawValue: "open Notes") == nil, "example selectors are
 let freshInstall = Settings()
 check(freshInstall.welcomePending && !freshInstall.wake && !freshInstall.follow, "new installations start without background listening")
 check(!previous.welcomePending && previous.follow, "existing users keep their original follow-up default")
+check(!previous.showWindowOnLaunch && !freshInstall.showWindowOnLaunch, "keep the floating-only launch default")
+check(!previous.opensWindow(login: false, floating: true, welcome: false), "normal launch honours existing widget users")
+check(freshInstall.opensWindow(login: false, floating: true, welcome: true), "show Quick start on first launch")
+check(previous.opensWindow(login: false, floating: false, welcome: false), "show the window without the widget")
+var withWindow = previous
+withWindow.showWindowOnLaunch = true
+let windowSetting = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(withWindow))
+check(windowSetting.opensWindow(login: false, floating: true, welcome: false), "save and restore window preference")
+check(!windowSetting.wake && windowSetting.widget, "window preference never changes listening or widget")
+for floating in [false, true] {
+    for welcome in [false, true] {
+        check(!windowSetting.opensWindow(login: true, floating: floating, welcome: welcome), "login stays quiet")
+    }
+}
 let oldOff = try JSONDecoder().decode(Settings.self, from: Data(#"{"wake":false,"follow":false}"#.utf8))
 check(!oldOff.wake && !oldOff.follow, "missing legacy widget flag never overrides opt-out")
 let oldOn = try JSONDecoder().decode(Settings.self, from: Data(#"{"wake":true,"follow":true,"widget":false}"#.utf8))

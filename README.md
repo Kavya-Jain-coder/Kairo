@@ -6,8 +6,9 @@ Ask **“Kya time ho raha hai?”**, open Notes or start a 25-minute study sessi
 
 [Install](#install-kairo) · [Try it](#your-first-command) · [Workspaces](#save-a-workspace) · [Add AI](#add-ai) · [Study routine](#study-time) · [Troubleshooting](#troubleshooting) · [Developer guide](docs/guide.md)
 
-![Kairo listening for “Run routine Study time” in the full window](docs/study-time.png)
-*Interface preview with a sample voice command.*
+![Kairo’s assistant window with Commands, Workspaces, Voice routines and Memory in the sidebar](docs/assistant.jpg)
+
+*Interface preview with a sample greeting and simulated Mac readings.*
 
 ## Install Kairo
 
@@ -85,6 +86,10 @@ Check the label above the request. On a voice-enabled card, **“Yes, go ahead�
 2. To try your own wording, type **Kya time ho raha hai?** and press Return. The suggestions above the input fill in a question for you to edit.
 3. For voice, press **Control + Option + K** and allow microphone access if prompted. Wait for **Listening**, then say **“Time kya hai?”** Try **“Kairo, Notes kholo”** after enabling wake listening.
 4. To reopen the guide, choose **Show Kairo** from the menu bar, then **Settings → Quick start**. Set an optional name with **Call me**. The settings button is next to Send.
+
+**Explore 30 commands.** Open **Commands** in the sidebar or use the books icon next to the message box in a narrow window. Choose **Hinglish** and search for **समय**. Select **Time kya hai?** to put it in the message box. Edit it or press Return to ask. If you already have a draft, you can browse without changing it.
+
+**Prefer the full window?** Turn on **Settings → Hands-free → Show window on launch**. Kairo will open its window next time you launch the app yourself. Automatic login stays in the background. Use **Shift + Command + P** to switch between pocket and full size.
 
 **A still floating icon is normal.** Its animation pauses after 15 seconds at rest. Wake listening follows your settings. Say “Kairo, kya time ho raha hai?” in one go, or say “Kairo” and wait for the cue before continuing.
 
@@ -218,7 +223,7 @@ You may need to grant permissions again after rebuilding. If Git reports conflic
 | `destination path ... already exists` | If it's your Kairo checkout, use [Update Kairo](#update-kairo). Keep any unrelated folder intact. |
 | `xcrun` or SDK errors | Finish the Command Line Tools installer and check the SDK version in step 1. |
 | Can't write to `/Applications` | From `~/Kairo`, run `./build.sh && open build/Kairo.app` to run a local copy instead. |
-| No window appears | Choose **Show Kairo** from the menu bar. Look for the floating icon. |
+| No window appears | Choose **Show Kairo** from the menu bar. For future launches, enable **Settings → Hands-free → Show window on launch**. |
 | Kairo asks for Claude Code | Choose Ollama or Groq under **AI Service…** for AI questions. |
 | Ollama doesn't answer | Open Ollama and run `ollama list`. If the local chat model is missing, run `ollama pull qwen3:1.7b`. For a timeout, wait for the model to load and try a shorter question. Failed local chats are never retried on Groq. |
 | Voice is off | Press **Control + Option + K**. If you previously denied access, use **Microphone settings** to review the permission. Typing still works. |

@@ -26,6 +26,7 @@ extension Kairo {
         }
         return ["workspaces": workspaces, "deskUnavailable": desks.unavailable, "welcomePending": shouldWelcome, "personal": memoryPanel,
                 "micDenied": AVCaptureDevice.authorizationStatus(for: .audio) == .denied,
+                "showWindowOnLaunch": s.showWindowOnLaunch,
                 "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                 "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
                 "routines": s.routines.map { ["name": $0.name, "steps": $0.lines.joined(separator: "\n")] },

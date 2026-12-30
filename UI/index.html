@@ -13,19 +13,36 @@
 <canvas id="bezel" inert></canvas>
 
 <header id="top">
-  <h1 id="mark">Kairo</h1>
+  <h1 id="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v4m5-9v14m5-19v24m5-17v10m5-14v18m5-12v6"/></svg>Kairo</h1>
   <p id="link"><i></i><span>Starting</span></p>
   <ul id="timers" aria-label="Timers"></ul>
   <p id="when"><span id="date"></span><time id="clock"></time></p>
 </header>
+
+<nav id="rail" aria-label="Kairo">
+  <div class="rail-main">
+    <button type="button" id="nav-home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-13v8m4-6v4"/></svg>Assistant</button>
+    <button type="button" id="nav-chat" disabled title="View this conversation (⌘L)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5c0 5-4 8.5-9 8.5a10 10 0 0 1-4.2-.9L3 20.5l1.4-4.4a8 8 0 0 1-1-4.6C3.4 6.5 7 3 12 3s8.5 3.5 8.5 8.5Z"/><path d="M8 10h8m-8 4h5"/></svg>Conversation</button>
+    <button type="button" id="nav-library" aria-haspopup="dialog" aria-controls="library"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14m4-14v14m5-14v14m3-13 4 12"/></svg>Commands</button>
+    <h2>My tools</h2>
+    <button type="button" id="nav-desks" aria-haspopup="dialog" aria-controls="desk-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M10 4v16M10 12h11"/></svg>Workspaces<span id="space-count"></span></button>
+    <button type="button" id="nav-routines"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8a8 8 0 0 1 14 0l2 4M21 6v6h-6M19 16a8 8 0 0 1-14 0l-2-4M3 18v-6h6"/></svg>Voice routines</button>
+    <button type="button" id="nav-memory"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4-6 4Z"/></svg>Memory</button>
+  </div>
+  <dl id="tele" aria-label="Mac status"></dl>
+  <div class="rail-end">
+    <button type="button" id="nav-start"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg>Quick start</button>
+    <button type="button" id="nav-access"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg><span>Voice settings<small id="wake-status"></small></span></button>
+  </div>
+</nav>
 
 <div id="slot" aria-hidden="true"></div>
 
 <section id="welcome" aria-labelledby="welcome-title" hidden>
   <div class="intro">
     <p class="eyebrow"><svg viewBox="0 0 28 20" aria-hidden="true"><path d="M2 9v2m4-6v10m4-13v16m4-12v8m4-10v12m4-9v6m4-4v2"/></svg>Quick start</p>
-    <h2 id="welcome-title">Meet Kairo<span>.</span></h2>
-    <p class="lead-in">Type or speak to your Mac in English, Hindi or Hinglish. Try asking for the time.</p>
+    <h2 id="welcome-title">Meet <span>Kairo.</span></h2>
+    <p class="lead-in">Control your Mac by voice or text. Pick a language and try your first question.</p>
     <div id="examples" role="group" aria-label="Example language">
       <button type="button" data-example="en" aria-pressed="true">English</button>
       <button type="button" data-example="hi" aria-pressed="false" lang="hi">हिन्दी</button>
@@ -36,7 +53,8 @@
       <span>What time is it?</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
     </button>
-    <p class="local-note">Uses your Mac’s clock. No microphone or AI key needed.</p>
+    <p class="local-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6q0 6-8 9-8-3-8-9V6zM9 12l2 2 4-4"/></svg>Uses your Mac’s clock. No mic or AI key needed.</p>
+    <p class="voice-intro"><strong id="access-title">Prefer to speak?</strong> <span id="access-note"></span></p>
     <div class="first-actions">
       <button id="start-typing" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/></svg>Start typing</button>
       <button id="voice-setup" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>Voice settings</button>
@@ -44,15 +62,29 @@
   </div>
 </section>
 
+<dialog id="library" aria-labelledby="library-title" aria-describedby="library-tip">
+  <header><h2 id="library-title">Commands</h2><button type="button" id="library-close" aria-label="Close commands"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+  <label class="find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
+    <input id="library-search" type="search" maxlength="80" aria-label="Search commands" placeholder="Search commands in any language" autocomplete="off" spellcheck="false">
+  </label>
+  <div id="library-languages" role="group" aria-label="Command language">
+    <button type="button" data-lang="en" aria-pressed="true">English</button>
+    <button type="button" data-lang="hi" aria-pressed="false" lang="hi">हिन्दी</button>
+    <button type="button" data-lang="mix" aria-pressed="false">Hinglish</button>
+  </div>
+  <div id="matches"></div>
+  <footer><p id="library-tip" role="status"></p><span id="match-count" role="status" aria-atomic="true"></span></footer>
+</dialog>
+
 <section id="voice">
-  <p id="mode"></p>
+  <p id="mode" role="status"></p>
   <p id="caption" aria-live="polite"></p>
 </section>
 
 <section id="dossier" aria-label="Conversation"><div id="log"></div></section>
 
 <ul id="feed" aria-label="Recent activity"></ul>
-<dl id="tele"></dl>
+
 
 <footer id="dock">
   <div id="approve" role="alertdialog" aria-labelledby="ap-title" aria-describedby="ap-guidance" hidden>
@@ -70,6 +102,7 @@
       <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
     </button>
     <textarea id="input" rows="1" placeholder="Ask anything" aria-label="Message" spellcheck="true"></textarea>
+    <button type="button" id="compact-library" aria-label="Commands" title="Browse commands" aria-controls="library" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14m4-14v14m5-14v14m3-13 4 12"/></svg></button>
     <button type="button" id="deep" aria-pressed="false" title="Think harder before answering. Slower, better on hard problems">Deep</button>
     <button type="button" id="mute" aria-pressed="false" aria-label="Speak answers aloud" title="Speak answers aloud">
       <svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path class="on" d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/><path class="off" d="M15.500 9.500l5 5m0-5l-5 5"/></svg>
@@ -116,6 +149,7 @@
     <p class="fine">Kairo saves these choices on this Mac and includes your preferences in AI requests.</p>
     <h3>Hands-free</h3>
     <label class="row sw"><span>Floating icon<small>Stays above every app. Click it to talk, drag it anywhere, right-click it for more.</small></span><input type="checkbox" id="s-widget"></label>
+    <label class="row sw"><span>Show window on launch<small>Open the main window even with the floating icon on. Login stays quiet.</small></span><input type="checkbox" id="s-showWindowOnLaunch"></label>
     <label class="row sw"><span>Wake on “Kairo”<small id="wake-hint">The microphone stays on while listening for “Kairo”. Wake detection runs on this Mac.</small></span><input type="checkbox" id="s-wake"></label>
     <label class="row sw"><span>Keep listening after each answer<small>Give the next voice command without saying “Kairo”. Say “stop listening” to finish.</small></span><input type="checkbox" id="s-follow"></label>
     <label class="row"><span>Follow-up time<small>Starts again after each successful voice command.</small></span>
@@ -206,6 +240,7 @@
 <script src="vendor/katex.min.js"></script>
 <script src="core.js"></script>
 <script src="doc.js"></script>
+<script src="library.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

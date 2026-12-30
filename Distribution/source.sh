@@ -56,7 +56,7 @@ with zipfile.ZipFile(path, "a") as archive:
     prefix = "Kairo-Setup/"
     manifest = "Distribution/dependencies.sha256"
     allowed = {"setup.sh", "build.sh", "Info.plist", "Kairo.icns", "README.md", manifest,
-               "Distribution/replace.zsh", "Sources/Bridging.h", "UI/app.js", "UI/core.js", "UI/doc.js", "UI/style.css", "UI/index.html",
+               "Distribution/replace.zsh", "Sources/Bridging.h", "UI/app.js", "UI/library.js", "UI/core.js", "UI/doc.js", "UI/style.css", "UI/index.html",
                "Distribution/Notices/Apache-2.0.txt", "Distribution/Notices/GPL-3.0.txt",
                "Distribution/Notices/Components.txt"}
     for line in archive.read(prefix + manifest).decode("ascii").splitlines():
@@ -78,25 +78,34 @@ with zipfile.ZipFile(path, "a") as archive:
             sys.exit("Unexpected file in source kit: " + name)
     stamp = archive.infolist()[0].date_time
     guide = subprocess.check_output(["git", "show", commit + ":Distribution/Free Setup.html"])
-    for name, data in [("Start Here.html", guide), ("SOURCE.txt", (commit + "\n").encode())]:
+    # Each format shows just the command for its own location. Both guides
+    # come from the same commit and keep the same hashed, script-free style.
+    before, rest = guide.split(b"<!-- ZIP -->")
+    folder, rest = rest.split(b"<!-- DMG -->")
+    disk, after = rest.split(b"<!-- END -->")
+    with open(path + ".guide", "wb") as mounted:
+        mounted.write(before + disk + after)
+    for name, data in [("Start Here.html", before + folder + after), ("SOURCE.txt", (commit + "\n").encode())]:
         item = zipfile.ZipInfo("Kairo-Setup/" + name, stamp)
         item.external_attr = 0o100644 << 16
         archive.writestr(item, data)
 PY
 unzip -q "$zip" -d "$stage"
 kit="$stage/Kairo-Setup"
+mv "$zip.guide" "$stage/disk-guide.html"
 [[ -z $(find "$kit" -type l -print) ]] || fail "Links are not permitted inside the source kit."
 (
   cd "$kit"
   shasum -a 256 -c Distribution/dependencies.sha256 >/dev/null
   bash -n setup.sh
-  for file in build.sh Sources/main.swift UI/index.html Kairo.icns 'Start Here.html' Distribution/Notices/Components.txt; do
+  for file in build.sh Sources/main.swift UI/index.html UI/{app,core,doc,library}.js UI/style.css Kairo.icns 'Start Here.html' Distribution/Notices/Components.txt; do
     [[ -s "$file" ]] || fail "Missing $file."
   done
   [[ $(cat SOURCE.txt) == "$commit" ]] || fail "Wrong source revision."
 )
 cp "$kit/SOURCE.txt" "$result/"
 if [[ $mode == setup ]]; then
+  mv "$stage/disk-guide.html" "$kit/Start Here.html"
   dmg="$result/$name.dmg"
   hdiutil create -quiet -volname "Kairo Setup" -srcfolder "$kit" -fs HFS+ -format UDZO "$dmg"
   hdiutil verify "$dmg"

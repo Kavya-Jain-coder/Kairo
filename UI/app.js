@@ -10,12 +10,22 @@ let S = { name: '', voiceOn: true }, state = 'idle', followUp = false, busy = fa
 function place(snap) {
   const r = $('#slot').getBoundingClientRect(), R = r.width / 2 / 1.56, x = r.left + r.width / 2, y = r.top + r.height / 2;
   Core.place(x, y, R, snap); body.style.setProperty('--cx', x + 'px'); body.style.setProperty('--cy', y + 'px');
-  $('#voice').style.top = y + R * (R < 92 ? 1.42 : 1.60) + 12 + 'px';
-  const wide = innerWidth > 760 && view === 'dossier', d = $('#dossier');
+  const voiceTop = y + R * (R < 92 ? 1.42 : 1.57) + 8;
+  $('#voice').style.top = voiceTop + 'px';
+  body.style.setProperty('--voice-top', voiceTop + 'px');
+  const wide = innerWidth > 760 && view === 'dossier' && guide.hidden, d = $('#dossier');
   Core.leader(wide ? { x: d.offsetLeft + 20, y: d.offsetTop + 36 } : null);
 }
 addEventListener('resize', () => place(false));
-function show(v) { if (view === v) return; view = v; body.dataset.view = v; place(false); }
+function show(v) {
+  if (view === v) return;
+  view = v;
+  body.dataset.view = v;
+  $('#nav-home').setAttribute('aria-current', v === 'core' ? 'page' : 'false');
+  $('#nav-chat').setAttribute('aria-current', v === 'dossier' ? 'page' : 'false');
+  $('#dossier').inert = v !== 'dossier' || !$('#settings').inert;
+  place(false);
+}
 
 /* ---------- modes ---------- */
 const LABEL = { idle: '', listening: 'Listening', thinking: 'Thinking', speaking: '', working: 'Working', waiting: 'Needs your OK', error: '' };
@@ -27,7 +37,8 @@ function setMode(s) {
   // while a tool runs, say what it is doing where the question was, so nothing jumps
   if (shown === 'working' && running.detail && /\b(was|doing)\b/.test($('#caption').className)) capPlain(running.detail, 'doing');
   $('#input').placeholder = shown === 'listening' ? 'Listening…' : 'Ask anything';
-  body.classList.toggle('busy', busy || s === 'speaking'); $('#send').setAttribute('aria-label', busy || s === 'speaking' ? 'Stop' : 'Send');
+  updateComposer();
+  updateNavigation();
 }
 
 /* ---------- caption: words light up as they are spoken ---------- */
@@ -62,6 +73,7 @@ function ask(text) {
   leaveGuide(); $('#recover').hidden = true;
   finish(); capPlain(text, 'you was'); $('#tips').replaceChildren();
   const box = el('article', 'ex'), q = el('p', 'q', text), lead = el('p', 'lead'), doc = el('div', 'doc'), meta = el('div', 'meta'); box.append(q, lead, doc, meta); $('#log').append(box);
+  $('#nav-chat').disabled = false;
   ex = { box, lead, doc, meta, show: '', q: text, dirty: false, live: true, t0: performance.now() }; cap.text = ''; tools.clear();
   const d = $('#dossier'); requestAnimationFrame(() => d.scrollTo({ top: box.offsetTop - 20, behavior: view === 'dossier' ? 'smooth' : 'instant' }));
 }
@@ -94,12 +106,22 @@ function clock() {
   clockTick = setTimeout(clock, period - d.getTime() % period);
 }
 
-const TIPS = ['What time is it?', 'What is the date today?', 'Kya time ho raha hai?'];
+function insertExample(text) {
+  if (input.value || !guideAvailable()) return;
+  CommandLibrary.close();
+  input.value = text;
+  $('#tips').hidden = true;
+  fit();
+  input.focus();
+}
 function tips() {
-  $('#tips').replaceChildren(...TIPS.map(t => {
+  $('#tips').hidden = !!input.value;
+  const suggestions = CommandLibrary.suggestions(choice);
+  $('#tips').replaceChildren(...suggestions.map(t => {
     const b = el('button', '', t);
     b.type = 'button';
-    b.onclick = () => { if (!input.value) input.value = t; fit(); input.focus(); };
+    b.lang = choice === 'hi' ? 'hi' : 'en';
+    b.onclick = () => insertExample(t);
     return b;
   }));
 }
@@ -113,8 +135,9 @@ function syncOrb() {
 }
 shortWindow.addEventListener('change', syncOrb);
 let choice = 'en', away = false;
-function guideAvailable() { return !busy && !approval && state !== 'listening' && !$('#files').childElementCount; }
+function guideAvailable() { return !busy && !approval && !deskDialog.open && state !== 'listening' && !$('#files').childElementCount; }
 function displayGuide(open) {
+  CommandLibrary.close();
   guide.hidden = !open;
   body.classList.toggle('welcoming', open);
   syncOrb();
@@ -131,18 +154,24 @@ function leaveGuide() {
 }
 function chooseExample(button) {
   choice = button.dataset.example;
+  CommandLibrary.language(choice);
   for (const item of document.querySelectorAll('#examples button')) item.setAttribute('aria-pressed', item === button);
   const label = $('#try-clock span');
   label.lang = choice === 'hi' ? 'hi' : 'en';
   label.textContent = examples[choice];
+  if (!ex) tips();
 }
 for (const button of document.querySelectorAll('#examples button')) button.onclick = () => chooseExample(button);
 $('#try-clock').onclick = () => {
   if (!guideAvailable()) return;
   leaveGuide();
+  show('core');
   send({ t: 'tryClock', id: choice });
 };
-$('#start-typing').onclick = leaveGuide;
+$('#start-typing').onclick = () => {
+  leaveGuide();
+  if (!ex && !$('#caption').textContent) capPlain('What can I help with?');
+};
 $('#voice-setup').onclick = () => { leaveGuide(); toggleSettings(true, '#s-wake'); };
 $('#quick-start').onclick = () => {
   if (!guideAvailable()) return;
@@ -500,6 +529,8 @@ function reviewDesk(draft) {
 function settings(s) {
   if (s.routines) showRoutines(s.routines);
   S = { ...S, ...s };
+  $('#space-count').textContent = S.workspaces?.length || '';
+  updateAccess();
   if (S.workspaces) $('#desk-count').textContent = S.workspaces.length + ' saved · Review apps, windows and links';
   $('#build').textContent = S.version && S.build ? S.version + ' · Build ' + S.build : '';
   $('#wake-hint').textContent = S.micDenied
@@ -517,6 +548,8 @@ function settings(s) {
   $('#s-briefReplies').checked = !!S.briefReplies;
   $('#s-followSeconds').value = String(S.followSeconds || 20);
   $('#s-followSeconds').disabled = !S.follow;
+  $('#s-showWindowOnLaunch').checked = !S.widget || !!S.showWindowOnLaunch;
+  $('#s-showWindowOnLaunch').disabled = !S.widget;
   $('#s-speed').value = S.speed || 1; $('#s-wake').checked = !!S.wake; $('#s-follow').checked = !!S.follow; $('#s-widget').checked = !!S.widget; for (const k of ['mic', 'hands', 'screen']) { $('#p-' + k).classList.toggle('on', !!S[k]); $('#p-' + k + ' button').textContent = S[k] ? 'On' : 'Turn on'; $('#p-' + k + ' button').disabled = !!S[k]; } $('#s-login').checked = !!S.login; $('#brain-now').textContent = S.brain || '';
   if (S.voices) $('#s-voices').replaceChildren(...S.voices.map(v => { const b = el('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', v.id === S.voice); b.append(el('span', '', v.name), el('small', '', v.note)); b.onclick = () => send({ t: 'set', k: 'voice', v: v.id }); return b; }));
   if (s.personal) drawMemory(s.personal);
@@ -527,10 +560,13 @@ function settings(s) {
 function toggleSettings(on, target) {
   const p = $('#settings'), open = on ?? !p.classList.contains('open');
   if (open && (approval || deskDialog.open)) return;
+  if (open) CommandLibrary.close();
   memoryPage(false);
   p.classList.toggle('open', open);
   p.inert = !open;
-  for (const node of [guide, $('#dock'), $('#dossier'), $('#top')]) node.inert = open;
+  for (const node of [guide, $('#dock'), $('#top')]) node.inert = open;
+  $('#dossier').inert = open || view !== 'dossier';
+  updateNavigation();
   $('#open-settings').setAttribute('aria-expanded', open);
   if (!open) return (guide.hidden ? input : $('#try-clock')).focus();
   $('#quick-start').disabled = !guideAvailable();
@@ -540,6 +576,50 @@ function toggleSettings(on, target) {
   focus.focus({preventScroll: true});
 }
 $('#open-settings').onclick = () => toggleSettings(true);
+
+/* Sidebar shortcuts use the same views and permissions as Settings. */
+function updateAccess() {
+  const wake = S.wake && S.mic;
+  let status = 'Wake word off';
+  let title = 'Prefer to speak?';
+  if (S.micDenied) {
+    status = 'Mic access blocked';
+    title = 'Microphone off';
+  } else if (wake) {
+    status = 'Wake word on';
+    title = status;
+  } else if (S.wake) {
+    status = 'Mic access needed';
+  }
+  $('#wake-status').textContent = status;
+  $('#access-title').textContent = title;
+  let help = 'Press Control + Option + K to talk. Allow microphone access when prompted.';
+  if (S.micDenied) help = 'Allow Kairo in System Settings → Privacy & Security → Microphone. You can keep typing.';
+  else if (wake) help = 'Say “Kairo” before a request. Wake listening uses your microphone in the background.';
+  else if (S.mic) help = 'Press Control + Option + K to talk. Wait for Listening, then ask your question.';
+  $('#access-note').textContent = help;
+}
+function updateNavigation() {
+  const unavailable = !guideAvailable();
+  $('#quick-start').disabled = unavailable;
+  $('#nav-start').disabled = unavailable;
+  $('#nav-library').disabled = unavailable;
+  $('#compact-library').disabled = unavailable;
+  $('#rail').inert = !$('#settings').inert || !!approval;
+  $('#tips').inert = unavailable || !['idle', 'speaking'].includes(state);
+}
+function openLibrary() {
+  if (guideAvailable() && guide.hidden && $('#settings').inert) CommandLibrary.open(insertExample);
+}
+$('#nav-home').onclick = () => { show('core'); input.focus(); };
+$('#nav-chat').onclick = () => show('dossier');
+$('#nav-start').onclick = () => displayGuide(true);
+$('#nav-library').onclick = openLibrary;
+$('#compact-library').onclick = openLibrary;
+$('#nav-desks').onclick = deskHome;
+$('#nav-memory').onclick = () => { toggleSettings(true); memoryPage(true); };
+$('#nav-routines').onclick = () => toggleSettings(true, routineForm.hidden ? '#routine-add' : '#routine-name');
+$('#nav-access').onclick = () => toggleSettings(true, S.micDenied ? '#p-mic button' : '#s-wake');
 
 function notice(e) {
   feed('', e.text, e.bad ? 'bad' : '');
@@ -596,9 +676,9 @@ const H = {
   link(e) { $('#link').dataset.s = e.s; $('#link span').textContent = e.text; },
   state(e) {
     if (e.busy || e.s === 'listening') { leaveGuide(); $('#recover').hidden = true; }
-    followUp = e.s === 'listening' && !!e.follow; if (e.s === 'listening' && (!followUp || $('#caption').classList.contains('you'))) capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); $('#quick-start').disabled = !guideAvailable(); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
+    followUp = e.s === 'listening' && !!e.follow; if (e.s === 'listening' && (!followUp || $('#caption').classList.contains('you'))) capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
   partial(e) { capPlain(e.text, 'you'); },
-  ask(e) { if (deskDialog.open) clearDesk(); busy = true; ask(e.text); },
+  ask(e) { if (deskDialog.open) clearDesk(); busy = true; ask(e.text); updateNavigation(); updateComposer(); },
   say(e) { capAdd(e.d); }, show(e) { showMore(e.d); },
   tool(e) { if (e.done) { tools.delete(e.id); feed(e.id, e.text, e.error ? 'bad' : ''); } else { tools.set(e.id, e); feed(e.id, e.detail ? `${e.label}: ${e.detail}` : e.label, 'run'); } setMode(state); },
   end(e) { busy = false; tools.clear(); for (const li of $('#feed').querySelectorAll('.run')) li.className = ''; if (!ex) return; if (!cap.text && !ex.show.trim() && e.stopped) capPlain(''); paint(); finish(); if (e.stopped) lightAll();
@@ -645,18 +725,39 @@ const H = {
   timers(e) { timers = e.list; if (!timers.length) onTimers(); clock(); }, settings(e) { settings(e.settings); },
   notice,
   view(e) { if (e.v === 'settings') toggleSettings(); if (e.v === 'history' && ($('#log').children.length || view === 'dossier')) show(view === 'dossier' ? 'core' : 'dossier'); if (e.v === 'focus' && $('#settings').inert) (guide.hidden ? input : $('#try-clock')).focus(); },
-  cleared() { $('#recover').hidden = true; ex = null; $('#log').replaceChildren(); $('#feed').replaceChildren(); capPlain(''); show('core'); tips(); setMode('idle'); },
+  cleared() { $('#nav-chat').disabled = true; $('#recover').hidden = true; ex = null; $('#log').replaceChildren(); $('#feed').replaceChildren(); capPlain(''); show('core'); tips(); setMode('idle'); },
   files(e) {
     if (e.list.length) leaveGuide();
-    $('#files').replaceChildren(...e.list.map((n, i) => { const li = el('li'), x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + n); x.onclick = () => send({ t: 'detach', i }); li.append(el('span', '', n), x); return li; })); $('#quick-start').disabled = !guideAvailable(); if (!busy) input.placeholder = e.list.length ? 'Ask about ' + (e.list.length > 1 ? 'these files' : 'this file') : 'Ask anything'; },
+    $('#files').replaceChildren(...e.list.map((n, i) => { const li = el('li'), x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + n); x.onclick = () => send({ t: 'detach', i }); li.append(el('span', '', n), x); return li; })); updateNavigation(); if (!busy) input.placeholder = e.list.length ? 'Ask about ' + (e.list.length > 1 ? 'these files' : 'this file') : 'Ask anything'; },
   power(e) { Core.power(e.saving); },
   visible(e) { hudVisible = e.on; syncOrb(); clock(); }, away(e) { away = e.on; Core.rest(away || !guide.hidden); }
 };
-window.KairoUI = { on(e) { const f = H[e.t]; if (!f) return; try { f(e); } catch (x) { console.error(e.t, x); send({ t: 'log', text: `${e.t}: ${x.message}` }); } } };
+window.KairoUI = {
+  on(e) {
+    const f = H[e.t];
+    if (!f) return;
+    try {
+      // A pending approval, new turn or attachment must never sit behind the library.
+      if (CommandLibrary.visible && (['init', 'approve', 'ask', 'cleared', 'deskReview', 'line'].includes(e.t)
+        || (e.t === 'files' && e.list.length) || (e.t === 'state' && (e.busy || e.s === 'listening')))) {
+        CommandLibrary.close();
+      }
+      f(e);
+    } catch (x) {
+      console.error(e.t, x);
+      send({ t: 'log', text: `${e.t}: ${x.message}` });
+    }
+  }
+};
 
 /* ---------- input ---------- */
 const input = $('#input');
-function fit() { input.style.height = '38px'; input.style.height = Math.min(148, input.scrollHeight) + 'px'; }
+function updateComposer() {
+  const stop = (busy || state === 'speaking' || state === 'listening') && !input.value.trim();
+  body.classList.toggle('busy', stop);
+  $('#send').setAttribute('aria-label', stop ? 'Stop' : 'Send');
+}
+function fit() { updateComposer(); input.style.height = '38px'; input.style.height = Math.min(148, input.scrollHeight) + 'px'; }
 function submit(text) {
   text = text.trim(); if (!text) return; input.value = ''; $('#tips').hidden = false; fit();
   send({ t: 'ask', text });
@@ -671,6 +772,7 @@ $('#deep').onclick = () => send({ t: 'set', k: 'deep', v: !S.deep }); $('#mute')
 for (const b of document.querySelectorAll('#approve button')) b.onclick = () => { if (!approval || (b.dataset.d !== 'deny' && performance.now() - approval.at < 450)) return; send({ t: 'approve', id: approval.id, d: b.dataset.d }); };
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; e.preventDefault();
+  if (CommandLibrary.visible) return CommandLibrary.close();
   if (deskDialog.open) return cancelDesk();
   if (approval) return send({ t: 'approve', id: approval.id, d: 'deny' });
   if (!panel.hidden) return (editor.hidden ? $('#memory-back') : $('#cancel-fact')).click();
@@ -690,9 +792,14 @@ for (const k of ['mic', 'hands', 'screen']) $('#p-' + k + ' button').onclick = (
 $('#p-brain button').onclick = () => send({ t: 'brain' });
 $('#s-replyLanguage').onchange = e => send({ t: 'set', k: 'replyLanguage', v: e.target.value });
 $('#s-followSeconds').onchange = e => send({ t: 'set', k: 'followSeconds', v: Number(e.target.value) });
-for (const k of ['widget', 'wake', 'follow', 'login', 'automatic', 'briefReplies']) $('#s-' + k).onchange = e => send({ t: 'set', k, v: e.target.checked });
+for (const k of ['widget', 'showWindowOnLaunch', 'wake', 'follow', 'login', 'automatic', 'briefReplies']) $('#s-' + k).onchange = e => send({ t: 'set', k, v: e.target.checked });
 // a pasted screenshot becomes an attachment
 input.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return; e.preventDefault(); const r = new FileReader(); r.onload = () => send({ t: 'image', data: String(r.result).split(',')[1] }); r.readAsDataURL(f); });
 addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => e.preventDefault());
 
+$('#dossier').inert = true;
+new ResizeObserver(() => {
+  const dock = $('#dock');
+  if (dock.offsetHeight) body.style.setProperty('--dock-height', dock.offsetHeight + 'px');
+}).observe($('#dock'));
 body.classList.add('off'); Core.init($('#gl'), $('#bezel')); place(true); clock(); send({ t: 'ready', gl: Core.ok });

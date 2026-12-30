@@ -2,34 +2,38 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-pj5CKUzh02kquOhT6bRSZ5sFR0gjrolS+uZir4ccMMU='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-pYGPEpd4xzLmdMGjBreJqSNFlZLiePJMksqW4A+YacQ='; base-uri 'none'; form-action 'none'">
 <title>Install Kairo on your Mac</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#081720;color:#eef8f8;font:17px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
-main{max-width:760px;margin:auto;padding:48px 24px}header{display:flex;align-items:center;gap:12px;color:#83e2d6;font-weight:600}
-h1{font-size:clamp(33px,6vw,48px);letter-spacing:-.04em;line-height:1.1;margin:30px 0 12px}h2{font-size:20px;margin:0}
-p,footer{color:#bfd1da;margin:8px 0}strong{color:#fff}section{padding:20px 0;border-top:1px solid #2a414c}section:first-of-type{margin-top:28px}
-code{display:block;padding:15px;background:#102e39;border-radius:9px;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,monospace;color:#9ff3de;user-select:all}
-footer{font-size:15px;border-left:3px solid #83e2d6;padding-left:18px}
+*{box-sizing:border-box}body{margin:0;background:#080b14;color:#edf3ff;font:16px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{max-width:736px;margin:auto;padding:clamp(24px,6vw,64px) 22px}header{display:flex;align-items:center;gap:12px;color:#9edcff;font-weight:600}
+h1{font-size:clamp(32px,6vw,48px);letter-spacing:-.04em;line-height:1.1;margin:28px 0 12px}h2{font-size:20px;letter-spacing:-.02em;margin:0}
+p,footer{color:#bac9e1;margin:8px 0}strong{color:#fff}section{padding:20px 0;border-top:1px solid #253047}section:first-of-type{margin-top:28px}
+code{display:block;margin:12px 0;padding:15px;background:#121d32;border:1px solid #293a55;border-radius:10px;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,monospace;color:#a6e7ff;-webkit-user-select:all;user-select:all}
+footer{font-size:14px;border-left:3px solid #9edcff;padding-left:16px}
 </style>
 <main>
-<header><svg aria-hidden="true" width="38" height="38" viewBox="0 0 38 38" stroke="currentColor" fill="none">
-<circle cx="19" cy="19" r="18"/><path stroke-width="3" stroke-linecap="round" d="M9 17v4m5-10v16m5-19v22m5-17v12m5-9v6"/></svg>
-Kairo &nbsp; / &nbsp; Free source setup</header>
-<h1>Build Kairo on your Mac</h1>
-<p>For a first install on Apple silicon with macOS 26 or later. No paid membership or AI key is needed. This kit includes source code and prebuilt speech libraries. Only use a copy you trust.</p>
+<header><svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" stroke="currentColor" fill="none">
+<path stroke-width="2.5" stroke-linecap="round" d="M3 14v4m5-9v14m5-19v24m5-17v10m5-14v18m5-12v6"/></svg>
+Kairo &nbsp; / &nbsp; Free setup</header>
+<h1>Set up Kairo on your Mac</h1>
+<p>You need <strong>Apple silicon and macOS 26 or later</strong>. This kit builds Kairo locally using source code and prebuilt speech libraries. Check that you trust the download before running any commands.</p>
 <section><h2>1. Check Apple’s build tools</h2>
-<p>Open <strong>Terminal</strong> with ⌘ Space. Paste this command and press Return. If the tools are installed, continue. Otherwise finish Apple’s installer first.</p>
+<p>Press <strong>⌘ Space</strong>, open Terminal and paste the line below. Press Return. If the tools are already installed, go to step 2. Otherwise finish Apple’s installer first.</p>
 <code>xcode-select --install</code></section>
-<section><h2>2. Choose one command</h2>
-<p><strong>ZIP</strong> · Extract the folder in Downloads. Keep the name Kairo-Setup.</p>
+<section><h2>2. Build and install Kairo</h2>
+<!-- ZIP -->
+<p>Keep the extracted <strong>Kairo-Setup</strong> folder in Downloads. Paste this line into Terminal and press Return.</p>
 <code>cd "$HOME/Downloads/Kairo-Setup" &amp;&amp; bash setup.sh</code>
-<p><strong>Setup DMG</strong> · Leave the Kairo Setup disk mounted.</p>
+<!-- DMG -->
+<p>Leave the <strong>Kairo Setup</strong> disk mounted until installation finishes. Paste this line into Terminal and press Return.</p>
 <code>cd "/Volumes/Kairo Setup" &amp;&amp; bash setup.sh</code>
-<p>Wait for “Installed /Applications/Kairo.app”. You can then eject the disk. If macOS blocks the download, stop and check the source. Keep Gatekeeper enabled.</p></section>
-<section><h2>3. Ask for the time</h2>
-<p>Choose a language in <strong>Quick start</strong> and click the time question. Check the answer against your Mac clock. This needs no microphone or AI key. To open the guide later, choose Show Kairo from the menu bar, then Settings → Quick start.</p>
-<p>For voice, press <strong>Control + Option + K</strong>, allow the microphone and wait for Listening. Say “Time kya hai?”</p></section>
-<footer>Wake listening and follow-ups start off. You can enable them in Settings → Hands-free. Allow Accessibility only for controlling apps. Screen recording can expose visible content to your selected AI. Press Control + Option + Period to interrupt a task.</footer>
+<!-- END -->
+<p>Wait for <strong>Installed /Applications/Kairo.app</strong>. If macOS blocks a file, stop and check the download. Keep Gatekeeper enabled.</p></section>
+<section><h2>3. Try your first question</h2>
+<p>Open Kairo. In <strong>Quick start</strong>, pick English, Hindi or Hinglish and click the time question. Check the answer against your Mac clock. This works without a microphone or an AI key.</p>
+<p>To speak, press <strong>Control + Option + K</strong>, allow microphone access and wait for Listening. Say “Time kya hai?”</p>
+<p>Only see the floating icon next time? Choose <strong>Show Kairo</strong> from the menu bar. In Settings → Hands-free, turn on <strong>Show window on launch</strong> to open the main window each time.</p></section>
+<footer>Wake listening and follow-ups start off. Allow Accessibility only for controlling apps. Screen recording can expose visible content to your chosen AI service. Press Control + Option + Period to interrupt a task.</footer>
 </main>
 </html>
