@@ -19,7 +19,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>2.5</string>
 	<key>CFBundleVersion</key>
-	<string>16</string>
+	<string>17</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>So Kairo can control music and write notes when you ask.</string>
+	<string>Kairo can control music, write notes and import regular Chrome tab URLs when you request those actions.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>So Kairo can answer questions about your schedule and add events you ask for. Events it reads are sent to the AI service you choose.</string>
 	<key>NSDesktopFolderUsageDescription</key>

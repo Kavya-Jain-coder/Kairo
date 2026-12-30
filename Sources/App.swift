@@ -31,6 +31,7 @@ final class Strip: NSView {
         NSApp.mainMenu = menu(); makeStatusItem(); makeHotKey()
         kairo.greetAloud = !login && !kairo.shouldWelcome && !CommandLine.arguments.contains("--quiet")
         bridge = Bridge { [weak self] m in self?.receive(m) }; kairo.ui = { [weak self] e in guard let self else { return }; self.widget.on(e); if e["t"] as? String != "level" || self.seen { self.bridge.on(e) }; if e["t"] as? String == "settings" { self.floating(self.kairo.store.settings.widget) } }
+        kairo.revealDesk = { [weak self] in self?.show() }
         kairo.present = { [weak self] in guard let self, !self.widget.isOn else { return }; self.appear(key: false) }; kairo.onScreen = { [weak self] in self.map { $0.seen || $0.widget.isOn } ?? false }
         widget.act = { [weak self] a in self?.receive(a) }; widget.options = { [weak self] in self?.orbMenu() }
         bridge.web.onDrop = { [weak self] u in self?.appear(key: true); self?.kairo.attach(u) }
@@ -155,6 +156,8 @@ final class Strip: NSView {
         case "hide": if window === small { tuckAway() }
         case "set": if let k = m["k"] as? String, let v = m["v"] { kairo.change(k, v, preview: true) }
         case "approve": kairo.answer(id, m["d"] as? String ?? "deny")
+        case "deskAction": kairo.deskAction(m)
+        case "deskStart": kairo.deskStart(m)
         case "personalEdit": kairo.editPersonal(m)
         case "forget": _ = kairo.dropMemory(id)
         case "revoke": kairo.revoke(id)

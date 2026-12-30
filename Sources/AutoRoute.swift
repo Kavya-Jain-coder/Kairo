@@ -3,14 +3,14 @@ import Foundation
 /// Decide before any model sees the request. The instant command parser still
 /// gets first refusal on single commands, unless the person picked a model.
 struct AutoRoute {
-    enum Destination: Equatable { case local, groq, blocked, personal(PersonalIntent), routine(Routine.Request), search(SearchIntent), dictation(DictationIntent), clarify }
+    enum Destination: Equatable { case local, groq, blocked, workspace(WorkspaceIntent), personal(PersonalIntent), routine(Routine.Request), search(SearchIntent), dictation(DictationIntent), clarify }
     var isSearch: Bool {
         if case .search = destination { return true }
         return false
     }
     var handledOnDevice: Bool {
         switch destination {
-        case .search, .dictation, .routine, .personal: return true
+        case .search, .dictation, .routine, .personal, .workspace: return true
         default: return false
         }
     }
@@ -47,6 +47,12 @@ struct AutoRoute {
         let request = explicit ? spoken.swap(spoken.has(local) ? local : cloud, "", [.caseInsensitive]).trimmed : input
         if let literal = DictationIntent.parse(request) {
             destination = .dictation(attached ? .attachment : explicit ? .clarify : literal)
+            text = ""
+            tryInstant = false
+            return
+        }
+        if let workspace = WorkspaceIntent.parse(request) {
+            destination = .workspace(attached ? .attachment : explicit ? .blocked : workspace)
             text = ""
             tryInstant = false
             return

@@ -308,9 +308,191 @@ routineForm.onsubmit = e => {
   e.preventDefault();
   send({ t: 'saveRoutine', id: routineForm.dataset.id, name: $('#routine-name').value.trim(), steps: $('#routine-steps').value });
 };
+/* Workspaces. Every change is reviewed from a fresh native snapshot. */
+const deskDialog = $('#desk-dialog'), deskList = $('#desk-list'), deskActions = $('#desk-actions');
+const deskOK = $('#desk-confirm'), deskCancel = $('#desk-cancel');
+let deskDraft = null, deskReady = false, deskTimer;
+function clearDesk() {
+  clearTimeout(deskTimer);
+  deskDraft = null;
+  deskReady = false;
+  deskDialog.close();
+  deskList.replaceChildren();
+  deskActions.replaceChildren();
+  for (const id of ['title', 'hint', 'note', 'stat']) $('#desk-' + id).textContent = '';
+}
+function cancelDesk() {
+  if (deskDraft) send({ t:'deskAction', id:deskDraft.id, action:'cancel' });
+  clearDesk();
+}
+deskCancel.onclick = cancelDesk;
+deskDialog.oncancel = e => { e.preventDefault(); cancelDesk(); };
+
+function deskButton(label, action) {
+  const button = el('button', '', label);
+  button.type = 'button';
+  button.onclick = action;
+  return button;
+}
+function deskInput(label, example, length) {
+  const field = el('input');
+  field.setAttribute('aria-label', label);
+  field.placeholder = example;
+  field.autocomplete = 'off';
+  field.spellcheck = false;
+  field.maxLength = length;
+  return field;
+}
+function deskStart(action, name) {
+  send({ t:'deskStart', action, name });
+}
+function deskHome() {
+  if (deskDraft || approval) return;
+  toggleSettings(false);
+  clearDesk();
+  const saved = S.workspaces || [];
+  $('#desk-title').textContent = 'Your workspaces';
+  $('#desk-hint').textContent = 'Save a set of open apps. Later, say “Resume my Coding workspace” to review it.';
+  deskCancel.textContent = 'Done';
+  deskOK.hidden = true;
+  $('#desk-stat').textContent = saved.length + ' of 12 saved';
+  if (S.deskUnavailable) {
+    $('#desk-note').textContent = 'Could not read workspaces.json safely. Check the file and restart Kairo.';
+  } else {
+    const name = deskInput('Workspace name', 'Name, e.g. Coding', 36);
+    name.id = 'desk-name';
+    const save = deskButton('Review apps', () => deskStart('capture', name.value.trim()));
+    save.className = 'desk-primary';
+    save.disabled = true;
+    name.oninput = () => { save.disabled = !name.value.trim(); };
+    name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) save.click(); };
+    deskActions.append(name, save);
+    if (saved.length) deskList.append(el('h3', '', 'Saved on this Mac'));
+    for (const entry of saved) {
+      const row = el('div', 'desk-card desk-saved'), text = el('div', '', entry.name);
+      text.append(el('small', '', entry.apps + (entry.apps === 1 ? ' app' : ' apps') + ' · ' + entry.items + ' total'));
+      row.append(text, deskButton('Resume', () => deskStart('resume', entry.name)),
+        deskButton('Forget', () => deskStart('remove', entry.name)));
+      deskList.append(row);
+    }
+    $('#desk-note').textContent = 'Use an existing name to review a replacement. Only the items you select are saved.';
+  }
+  deskDialog.showModal();
+  ($('#desk-name') || deskCancel).focus();
+}
+$('#desk-link').onclick = deskHome;
+
+function deskChoice(item, child, selected, removing) {
+  const line = el('label', child ? 'desk-child' : 'desk-app');
+  const box = el('input');
+  box.type = 'checkbox';
+  box.value = item.id;
+  box.checked = selected.includes(item.id);
+  box.disabled = removing;
+  box.onchange = updateDesk;
+  const text = el('span', '', child ? item.kind : item.name);
+  text.append(el('small', '', child ? item.value : item.path));
+  line.append(box, text);
+  return line;
+}
+function deskKeys() {
+  return Array.from(deskList.querySelectorAll('input:checked:enabled'), box => box.value);
+}
+function postDesk(action, extra = {}) {
+  if (!deskDraft || !deskReady) return;
+  const selected = deskKeys();
+  deskReady = false;
+  updateDesk();
+  send({ t:'deskAction', id:deskDraft.id, action, selected, ...extra });
+}
+deskOK.onclick = () => postDesk('confirm');
+
+function updateDesk() {
+  const removing = deskDraft.mode === 'remove';
+  let count = 0;
+  for (const row of deskList.children) {
+    const app = row.querySelector('.desk-app input');
+    if (app.checked) count++;
+    for (const child of row.querySelectorAll('.desk-child input')) child.disabled = removing || !app.checked;
+  }
+  const selected = deskKeys();
+  const invalid = !deskReady || count < 1 || count > 16;
+  deskOK.disabled = invalid;
+  $('#desk-stat').textContent = removing ? 'Saved list only' : count + (count === 1 ? ' app' : ' apps') +
+    (count > 16 ? ' · Max 16' : ' · ' + selected.length + ' total');
+  if (deskDraft.mode !== 'capture') return;
+  $('#desk-windows').disabled = invalid;
+  const chrome = $('#desk-chrome');
+  if (chrome) chrome.disabled = invalid || !deskDraft.rows.some(r => r.chrome && selected.includes(r.id));
+  const browser = $('#desk-browser');
+  if (!browser) return;
+  for (const option of browser.options) option.disabled = !selected.includes(option.value);
+  const first = Array.from(browser.options).find(option => !option.disabled);
+  if (first && !selected.includes(browser.value)) browser.value = first.value;
+  $('#desk-add').disabled = invalid || !first || !$('#desk-url').value.trim();
+}
+function deskOptions(rows) {
+  const positions = deskButton('Positions & documents', () => postDesk('windows'));
+  positions.id = 'desk-windows';
+  deskActions.append(positions);
+  if (rows.some(row => row.chrome)) {
+    const tabs = deskButton('Import Chrome tabs', () => postDesk('chrome'));
+    tabs.id = 'desk-chrome';
+    deskActions.append(tabs);
+  }
+  const browsers = rows.filter(row => row.browser);
+  if (!browsers.length) return;
+  const manual = el('details'), select = el('select'), line = el('div', 'desk-bar');
+  select.id = 'desk-browser';
+  select.setAttribute('aria-label', 'Browser');
+  for (const row of browsers) select.add(new Option(row.name, row.id));
+  const url = deskInput('HTTPS link without query or fragment', 'https://example.com/docs', 1024);
+  url.id = 'desk-url';
+  url.oninput = updateDesk;
+  const add = deskButton('Add', () => postDesk('link', { target:select.value, url:url.value.trim() }));
+  add.id = 'desk-add';
+  line.append(select, url, add);
+  manual.append(el('summary', '', 'Add a link manually'), line);
+  deskActions.append(manual);
+}
+function reviewDesk(draft) {
+  clearTimeout(deskTimer);
+  leaveGuide();
+  toggleSettings(false);
+  deskDraft = draft;
+  deskReady = false;
+  const capture = draft.mode === 'capture', removing = draft.mode === 'remove';
+  const title = capture ? 'Save' : removing ? 'Forget' : 'Resume';
+  $('#desk-title').textContent = title + ' “' + draft.name + '”';
+  $('#desk-hint').textContent = capture
+    ? 'Select up to 16 apps. Optionally read selected windows with Accessibility or import links from the front regular Chrome window.'
+    : removing ? 'This removes the saved list. Files and open windows stay where they are.'
+      : 'Check what to open or reposition. Links contact websites and may reopen tabs. Existing windows stay open.';
+  $('#desk-note').textContent = draft.message || (capture ? 'Paths and links are stored locally, unencrypted. Check them for private information.' : '');
+  deskActions.replaceChildren();
+  if (capture) deskOptions(draft.rows);
+  deskList.replaceChildren();
+  for (const app of draft.rows) {
+    const row = el('div', 'desk-card');
+    row.append(deskChoice(app, false, draft.selected, removing));
+    for (const item of app.items) row.append(deskChoice(item, true, draft.selected, removing));
+    deskList.append(row);
+  }
+  deskCancel.textContent = 'Cancel';
+  deskOK.hidden = false;
+  deskOK.textContent = removing || draft.replacing ? 'Continue' : title + ' selected';
+  deskList.inert = draft.loading;
+  updateDesk();
+  if (!deskDialog.open) deskDialog.showModal();
+  deskCancel.focus({preventScroll:true});
+  $('#desk-scroll').scrollTop = 0;
+  if (!draft.loading) deskTimer = setTimeout(() => { deskReady = true; updateDesk(); }, 500);
+}
+
 function settings(s) {
   if (s.routines) showRoutines(s.routines);
   S = { ...S, ...s };
+  if (S.workspaces) $('#desk-count').textContent = S.workspaces.length + ' saved · Review apps, windows and links';
   $('#build').textContent = S.version && S.build ? S.version + ' · Build ' + S.build : '';
   $('#wake-hint').textContent = S.micDenied
     ? 'Microphone access is off. Enable Kairo in System Settings → Privacy & Security → Microphone first.'
@@ -336,7 +518,7 @@ function settings(s) {
 }
 function toggleSettings(on, target) {
   const p = $('#settings'), open = on ?? !p.classList.contains('open');
-  if (open && approval) return;
+  if (open && (approval || deskDialog.open)) return;
   memoryPage(false);
   p.classList.toggle('open', open);
   p.inert = !open;
@@ -372,6 +554,9 @@ function notice(e) {
 
 /* ---------- events from Swift ---------- */
 const H = {
+  deskReview: reviewDesk,
+  deskGone: clearDesk,
+  deskError(e) { $('#desk-note').textContent = e.text; },
   personalResult(e) {
     if (!e.error) {
       memoryHome();
@@ -405,7 +590,7 @@ const H = {
     if (e.busy || e.s === 'listening') { leaveGuide(); $('#recover').hidden = true; }
     followUp = e.s === 'listening' && !!e.follow; if (e.s === 'listening' && (!followUp || $('#caption').classList.contains('you'))) capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); $('#quick-start').disabled = !guideAvailable(); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
   partial(e) { capPlain(e.text, 'you'); },
-  ask(e) { busy = true; ask(e.text); },
+  ask(e) { if (deskDialog.open) clearDesk(); busy = true; ask(e.text); },
   say(e) { capAdd(e.d); }, show(e) { showMore(e.d); },
   tool(e) { if (e.done) { tools.delete(e.id); feed(e.id, e.text, e.error ? 'bad' : ''); } else { tools.set(e.id, e); feed(e.id, e.detail ? `${e.label}: ${e.detail}` : e.label, 'run'); } setMode(state); },
   end(e) { busy = false; tools.clear(); for (const li of $('#feed').querySelectorAll('.run')) li.className = ''; if (!ex) return; if (!cap.text && !ex.show.trim() && e.stopped) capPlain(''); paint(); finish(); if (e.stopped) lightAll();
@@ -416,6 +601,7 @@ const H = {
   level(e) { Core.audio(e.l, e.b); },
   tele(e) { Core.gauges(e); $('#tele').replaceChildren(...e.rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)])); },
   approve(e) {
+    if (deskDialog.open) clearDesk();
     leaveGuide();
     $('#recover').hidden = true;
     approval = e;
@@ -477,6 +663,7 @@ $('#deep').onclick = () => send({ t: 'set', k: 'deep', v: !S.deep }); $('#mute')
 for (const b of document.querySelectorAll('#approve button')) b.onclick = () => { if (!approval || (b.dataset.d !== 'deny' && performance.now() - approval.at < 450)) return; send({ t: 'approve', id: approval.id, d: b.dataset.d }); };
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; e.preventDefault();
+  if (deskDialog.open) return cancelDesk();
   if (approval) return send({ t: 'approve', id: approval.id, d: 'deny' });
   if (!panel.hidden) return (editor.hidden ? $('#memory-back') : $('#cancel-fact')).click();
   if ($('#settings').classList.contains('open')) return toggleSettings(false);

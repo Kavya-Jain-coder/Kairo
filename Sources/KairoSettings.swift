@@ -21,7 +21,10 @@ extension Kairo {
             "entries": book.entries.map { ["label": $0.label, "value": $0.value] },
             "apps": PreferredApp.catalog.map { ["role": $0.role, "name": $0.name] }
         ]
-        return ["welcomePending": shouldWelcome, "personal": memoryPanel,
+        let workspaces: [[String: Any]] = desks.book.entries.map { item in
+            ["name": item.name, "apps": item.apps.count, "items": item.count]
+        }
+        return ["workspaces": workspaces, "deskUnavailable": desks.unavailable, "welcomePending": shouldWelcome, "personal": memoryPanel,
                 "micDenied": AVCaptureDevice.authorizationStatus(for: .audio) == .denied,
                 "version": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                 "build": Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",

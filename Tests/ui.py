@@ -11,13 +11,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 16")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 17")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "16", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "17", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -148,6 +148,74 @@ def check_personal(page):
     print("Passed personal memory, stale edits, literal rendering and confirmed deletion")
 
 
+def check_workspace(page):
+    def event(t, **kwargs):
+        page.evaluate("e => KairoUI.on(e)", dict(t=t, **kwargs))
+
+    def latest():
+        return page.evaluate("events.at(-1)")
+
+    entries = [dict(name="Coding", apps=2, items=5)]
+    event("settings", settings=dict(workspaces=entries))
+    page.locator("#open-settings").click()
+    page.locator("#desk-link").click()
+    expect(page.locator("#desk-dialog")).to_be_visible()
+    page.locator("#desk-name").fill("Study")
+    page.locator("#desk-actions button").click()
+    assert latest() == dict(t="deskStart", action="capture", name="Study")
+    event("deskError", text="Review first")
+    expect(page.locator("#desk-note")).to_have_text("Review first")
+    page.locator(".desk-saved button").first.click()
+    assert latest() == dict(t="deskStart", action="resume", name="Coding")
+    page.locator(".desk-saved button").last.click()
+    assert latest() == dict(t="deskStart", action="remove", name="Coding")
+    rows = [dict(id="a0", name="TextEdit", path="/System/Applications/TextEdit.app", items=[
+        dict(id="w0", kind="Window", value="55% × 80%"),
+        dict(id="d0", kind="Document", value="/Users/Example/" + "a"*140 + "<img src=x>.txt")]),
+        dict(id="a1", name="Google Chrome", chrome=True, browser=True, path="/Applications/Google Chrome.app",
+             items=[dict(id="t1-0", kind="Tab", value="https://example.org/tutorial")])]
+    request = dict(name="Coding", rows=rows, selected=["a0", "w0", "a1"])
+    event("deskReview", mode="capture", id="first", **request)
+    confirm = page.locator("#desk-confirm")
+    expect(confirm).to_be_disabled()
+    assert page.locator("#desk-list img").count() == 0
+    assert page.locator("#desk-scroll").evaluate("e => e.scrollWidth <= e.clientWidth")
+    page.locator('#desk-list input[value="d0"]').check()
+    page.locator("#desk-windows").click()
+    assert latest() == dict(t="deskAction", id="first", action="windows", selected=["a0","w0","d0","a1"])
+    event("deskReview", mode="capture", id="wait", loading=True, **request)
+    page.wait_for_timeout(520)
+    expect(confirm).to_be_disabled()
+    event("deskReview", mode="capture", id="second", **request)
+    page.locator("#desk-chrome").click()
+    assert latest() == dict(t="deskAction", id="second", action="chrome", selected=["a0","w0","a1"])
+    event("deskReview", mode="capture", id="third", **request)
+    page.locator("#desk-actions summary").click()
+    page.locator("#desk-url").fill("https://example.org/home")
+    page.locator("#desk-add").click()
+    assert latest() == dict(t="deskAction", id="third", action="link", selected=["a0","w0","a1"],
+                            target="a1", url="https://example.org/home")
+    event("deskReview", mode="resume", id="fourth", **request)
+    assert page.locator("#desk-chrome").count() == 0
+    page.locator('#desk-list input[value="a0"]').uncheck()
+    expect(page.locator('#desk-list input[value="d0"]')).to_be_disabled()
+    page.locator('#desk-list input[value="t1-0"]').check()
+    confirm.click()
+    assert latest() == dict(t="deskAction", id="fourth", action="confirm", selected=["a1","t1-0"])
+    event("deskGone")
+    assert not page.locator("#desk-list").text_content()
+    event("deskReview", mode="remove", id="fifth", **request)
+    assert not page.locator("#desk-list input:enabled").count()
+    confirm.click()
+    assert latest() == dict(t="deskAction", id="fifth", action="confirm", selected=[])
+    event("deskGone")
+    event("deskReview", mode="capture", id="last", replacing=True, **request)
+    page.keyboard.press("Escape")
+    assert latest() == dict(t="deskAction", id="last", action="cancel")
+    expect(page.locator("#desk-dialog")).to_be_hidden()
+    print("Passed workspace library, locked review, import, selection, cancellation and privacy")
+
+
 def check_drawing_and_styles(page):
     # Decorative layers must stay out of keyboard navigation while still painting.
     assert page.locator("canvas[inert]").count() == 2
@@ -202,6 +270,7 @@ with sync_playwright() as pw:
         assert page.evaluate("events.some(e => e.t === 'ready')")
         check_quick_start(page)
         check_personal(page)
+        check_workspace(page)
         page.evaluate("""() => {
             KairoUI.on({t:'init',settings:{name:'Test',routines:[],voiceOn:false}});
             KairoUI.on({t:'view',v:'settings'});

@@ -8,6 +8,10 @@ import UserNotifications
     var ui: ([String: Any]) -> Void = { _ in }
     var present: () -> Void = {}, onScreen: () -> Bool = { true }
     let store = Store.shared, voice = Voice(), ears = Ears(), tools = MacTools()
+    let desks = DeskLibrary(url: Store.dir.appendingPathComponent("workspaces.json"))
+    var revealDesk: () -> Void = {}
+    private var desk: DeskReview?
+    private var deskTimer: DispatchWorkItem?
     let personal = PersonalLibrary(url: Store.dir.appendingPathComponent("personal.json"))
     private(set) var brain: Thinking = Brain() // replaced at once by whichever service the person chose
     private var scope = ActionScope()
@@ -16,6 +20,7 @@ import UserNotifications
         busy && id == turn && replySource == .selected && brain is Brain && !locked && !scope.stopped ? scope : nil
     }
     private func cancelWork() {
+        closeDesk()
         scope.stop()
         localJob?.cancel()
         localJob = nil
@@ -37,7 +42,7 @@ import UserNotifications
     struct Ask {
         let key, title, detail: String
         var always = true, lasts = false, en = "", hi = ""
-        var manual: Bool { key == "routine" || key == "dictation" || key == "web.search" || key == "local.search" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+        var manual: Bool { key == "workspace" || key == "routine" || key == "dictation" || key == "web.search" || key == "local.search" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 
@@ -151,7 +156,11 @@ import UserNotifications
         facing = Hands.target?.bundleIdentifier ?? ""
         // Keep the proposed value on the review card, out of the conversation log.
         let display: String
-        if case .personal = plan.destination { display = "Personal memory" } else { display = text }
+        switch plan.destination {
+        case .personal: display = "Personal memory"
+        case .workspace: display = "Workspace"
+        default: display = text
+        }
         history.append(Exchange(q: display)); if history.count > 40 { history.removeFirst() }
         ui(["t": "ask", "text": display]); refresh(); if awaits { ears.standby(hints: hints) }
         ActionScope.$current.withValue(scope) {
@@ -168,6 +177,9 @@ import UserNotifications
                 explainMissing(missing)
             } else if let route {
                 switch route.destination {
+                case .workspace(let request):
+                    showRoute("On Mac · Workspace")
+                    beginDesk(request)
                 case .personal(let request):
                     showRoute("On Mac · Personal memory")
                     handlePersonal(request, previous: preference)
@@ -652,7 +664,7 @@ import UserNotifications
             let model = store.settings.automatic && s.has(#"^ask (?:locally|groq)\b"#)
             let question = history.last?.say.trimmed.hasSuffix("?") == true
             switch window.next(s, now: uptime, answeringQuestion: question,
-                               explicit: model || Routine.invocation(s) != nil ||
+                               explicit: model || Routine.invocation(s) != nil || WorkspaceIntent.parse(s) != nil ||
                                 PersonalIntent.parse(s, saved: Set(personal.snapshot.entries.map(\.label))) != nil) {
             case .stop: return stop()
             case .resume(let remaining):
@@ -948,6 +960,7 @@ import UserNotifications
         ui(["t": "link", "s": link.1 == "Connecting" ? "" : link.0 ? "online" : "bad", "text": link.1]); showTimers(); showFiles()
         for (i, e) in history.enumerated() where i < history.count - 1 || !busy { ui(["t": "ask", "text": e.q]); ui(["t": "say", "d": e.say]); ui(["t": "show", "d": e.show]); ui(["t": "end", "ms": e.ms, "stopped": e.stopped]); ui(["t": "quiet"]) }
         if let c = cards.first { render(c) }
+        if let desk { ui(desk.payload) }
         refresh(); if aloud { voice.say(greet) }
     }
 }
@@ -1028,6 +1041,212 @@ extension Kairo {
                 }
             } catch {
                 finishLocal(((error as? MemoryIssue) ?? .invalid).rawValue, failed: true)
+            }
+        }
+    }
+}
+
+// MARK: Workspace review
+
+extension Kairo {
+    func deskStart(_ message: [String: Any]) {
+        guard !locked, !busy, !listening, cards.isEmpty, files.isEmpty else {
+            return ui(["t": "deskError", "text": "Finish the current turn and remove attachments first."])
+        }
+        guard let name = message["name"] as? String, WorkspaceIntent.valid(name) else {
+            return ui(["t": "deskError", "text": DeskIssue.invalid.rawValue])
+        }
+        let words: String
+        switch message["action"] as? String {
+        case "capture": words = "Save my workspace as " + name
+        case "resume": words = "Resume workspace " + name
+        case "remove": words = "Forget workspace " + name
+        default: return
+        }
+        ask(words)
+    }
+
+    private func beginDesk(_ request: WorkspaceIntent) {
+        do {
+            try desks.verify()
+            let preview: DeskReview
+            switch request {
+            case .attachment:
+                return finishLocal("Remove attachments to work with a workspace. No files were sent.", failed: true)
+            case .clarify, .blocked:
+                return finishLocal("Nothing changed. Try “Save my current workspace as Coding” or “Resume my Coding workspace”.", failed: false)
+            case .capture(let name):
+                let apps = DeskMac.candidates()
+                guard !apps.isEmpty else { return finishLocal("Open a supported app such as TextEdit first.", failed: false) }
+                let old = desks.book.entry(name)
+                if old == nil && desks.book.entries.count >= 12 { throw DeskIssue.full }
+                preview = DeskReview(mode: .capture, snapshot: DeskSnapshot(name: name, apps: apps), original: old)
+            case .resume(let name), .remove(let name):
+                guard let saved = desks.book.entry(name) else { throw DeskIssue.unknown }
+                preview = DeskReview(mode: request == .remove(name) ? .remove : .resume, snapshot: saved, original: saved)
+            }
+            revealDesk()
+            showDesk(preview)
+        } catch { deskFailure(error) }
+    }
+
+    private func showDesk(_ draft: DeskReview) {
+        desk = draft
+        deskTimer?.cancel()
+        let token = draft.id
+        let timeout = DispatchWorkItem { [weak self] in
+            guard let self, self.desk?.id == token else { return }
+            self.stop()
+        }
+        deskTimer = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 180, execute: timeout)
+        ui(draft.payload)
+    }
+
+    private func closeDesk() {
+        guard desk != nil else { return }
+        deskTimer?.cancel()
+        deskTimer = nil
+        desk = nil
+        ui(["t": "deskGone"])
+    }
+
+    private func deskFailure(_ error: Error) {
+        closeDesk()
+        pushSettings()
+        finishLocal(((error as? DeskIssue) ?? .write).rawValue, failed: true)
+    }
+
+    // Review actions only accept identifiers from the last published draft.
+    // Dismissing, interrupting or replacing that draft invalidates every button.
+    func deskAction(_ message: [String: Any]) {
+        guard !locked, busy, cards.isEmpty, !scope.stopped, var draft = desk,
+              let id = message["id"] as? String, id == draft.id,
+              let action = message["action"] as? String else { return }
+        if action == "cancel" { stop(); return }
+        guard draft.matches(id, now: uptime), let choices = message["selected"] as? [String] else { return }
+        do {
+            try desks.verify()
+            if draft.mode == .remove {
+                if action == "confirm" { commitDesk(draft, chosen: nil) }
+                return
+            }
+            let selected = try draft.snapshot.chosen(choices)
+            if action == "confirm" {
+                commitDesk(draft, chosen: selected)
+                return
+            }
+            guard draft.mode == .capture else { return }
+            draft.selected = choices
+            if action == "link" {
+                guard let target = message["target"] as? String, let url = message["url"] as? String,
+                      let index = draft.snapshot.apps.indices.first(where: { "a\($0)" == target }),
+                      choices.contains(target), draft.snapshot.apps[index].browser,
+                      DeskPolicy.link(url), draft.snapshot.apps[index].links.count < 12,
+                      !draft.snapshot.apps[index].links.contains(url) else {
+                    draft.renew("Choose a browser and a new HTTPS link without a query or fragment. Limit 12 per browser.")
+                    return showDesk(draft)
+                }
+                draft.selected.append("t\(index)-\(draft.snapshot.apps[index].links.count)")
+                draft.snapshot.apps[index].links.append(url)
+                draft.renew("Added to the preview. Check the full address.")
+                showDesk(draft)
+            } else if action == "windows" || action == "chrome" {
+                inspectDesk(draft, chrome: action == "chrome")
+            }
+        } catch DeskIssue.selection {
+            draft.renew(DeskIssue.selection.rawValue)
+            showDesk(draft)
+        } catch { deskFailure(error) }
+    }
+
+    private func inspectDesk(_ draft: DeskReview, chrome: Bool) {
+        var pending = draft
+        pending.renew(chrome ? "Checking the front Chrome window…" : "Checking selected windows…", loading: true)
+        showDesk(pending)
+        let job = pending
+        ActionScope.$current.withValue(scope) {
+            localJob = Task {
+                var result = job
+                let message: String
+                if chrome {
+                    message = await importTabs(&result)
+                } else {
+                    message = await importWindows(&result)
+                }
+                guard !Task.isCancelled, !ActionScope.stopped, busy, !locked, desk?.id == job.id else { return }
+                result.renew(message)
+                showDesk(result)
+            }
+        }
+    }
+
+    private func importTabs(_ draft: inout DeskReview) async -> String {
+        guard let index = draft.snapshot.apps.indices.first(where: {
+            draft.snapshot.apps[$0].id == DeskPolicy.chrome && draft.selected.contains("a\($0)")
+        }) else { return "Select Google Chrome first." }
+        guard let links = await DeskMac.chromeLinks(draft.snapshot.apps[index]) else {
+            return "Could not read Chrome tabs. Check Automation access or add a link manually."
+        }
+        let old = draft.snapshot.apps[index].links
+        let added = links.filter { !old.contains($0) }.prefix(12 - old.count)
+        draft.snapshot.apps[index].links.append(contentsOf: added)
+        return added.isEmpty ? "No new eligible links in the front regular Chrome window." :
+            "Found \(added.count) new links. Select only the ones you want to keep."
+    }
+
+    private func importWindows(_ draft: inout DeskReview) async -> String {
+        guard Hands.allowed else { return "For window positions and document paths, enable Accessibility in Settings → Mac. Apps can still be saved." }
+        let screens = DeskScreen.current()
+        var found = 0
+        for i in draft.snapshot.apps.indices where draft.selected.contains("a\(i)") {
+            guard !Task.isCancelled, !ActionScope.stopped else { break }
+            let item = draft.snapshot.apps[i]
+            guard let pid = DeskMac.running(item)?.processIdentifier else { continue }
+            var base = item
+            base.layout = nil
+            base.document = nil
+            let target = base
+            let updated = await Task.detached { DeskWindows.capture(target, pid: pid, screens: screens) }.value
+            guard DeskMac.running(item)?.processIdentifier == pid else { continue }
+            draft.snapshot.apps[i] = updated
+            draft.selected.removeAll { $0 == "w\(i)" || $0 == "d\(i)" }
+            if updated.layout != nil { draft.selected.append("w\(i)"); found += 1 }
+            if updated.document != nil { found += 1 }
+        }
+        return found == 0 ? "No eligible windows. Try one standard window per app." :
+            "Review the positions. Select any documents you want to reopen."
+    }
+
+    private func commitDesk(_ draft: DeskReview, chosen: DeskSnapshot?) {
+        closeDesk()
+        let current = turn
+        ActionScope.$current.withValue(scope) {
+            localJob = Task {
+                guard current == turn, busy, !locked, !ActionScope.stopped else { return }
+                let name = draft.snapshot.name
+                if draft.mode == .resume, let chosen {
+                    ui(["t": "tool", "id": "workspace", "label": "Restoring workspace", "detail": "\(chosen.apps.count) apps"])
+                    let outcome = await DeskMac.restore(chosen, scope: scope)
+                    guard current == turn, busy, !ActionScope.stopped else { return }
+                    let partial = !outcome.skipped.isEmpty
+                    ui(["t": "tool", "id": "workspace", "done": true, "text": "Workspace review complete", "error": partial])
+                    return finishLocal(partial ? "Some items could not be verified. Check the results." : "Workspace ready. Check the results.",
+                                       failed: partial, details: outcome.summary)
+                }
+                if let previous = draft.original {
+                    let question = Ask(key: "workspace", title: chosen == nil ? "Forget this saved workspace?" : "Replace this saved workspace?",
+                        detail: "\(name) · \(previous.count) saved items\nOnly the saved list will change. Your files and open windows stay as they are.", always: false)
+                    let decision = await approval(question)
+                    guard current == turn, busy, !locked, !ActionScope.stopped else { return }
+                    guard decision == .yes else { return finishLocal("Nothing changed.", failed: true) }
+                }
+                do {
+                    let next = try desks.book.editing(name, replacing: draft.original, with: chosen)
+                    try desks.commit(next)
+                    pushSettings()
+                    finishLocal(chosen == nil ? "Workspace forgotten." : "Workspace saved. Say “Resume my \(name) workspace”.", failed: false)
+                } catch { deskFailure(error) }
             }
         }
     }

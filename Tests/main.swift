@@ -1291,4 +1291,151 @@ func checkPersonalMemory() throws {
 }
 try checkPersonalMemory()
 
+func checkWorkspaces() throws {
+    let requests: [(String,WorkspaceIntent)] = [
+        ("Kairo, save my current workspace as Coding", .capture("Coding")),
+        ("Save this work space as Study Group.", .capture("Study Group")),
+        ("Capture workspace called Project-2", .capture("Project-2")),
+        ("Mera workspace Coding naam se save karo", .capture("Coding")),
+        ("Coding workspace save karo", .capture("Coding")),
+        ("मेरा वर्कस्पेस पढ़ाई नाम से सेव करो", .capture("पढ़ाई")),
+        ("Kairo, resume my Coding workspace", .resume("Coding")),
+        ("Resume workspace Coding", .resume("Coding")),
+        ("Restore my Study Group workspace.", .resume("Study Group")),
+        ("Mera Coding workspace kholo", .resume("Coding")),
+        ("कोडिंग वर्कस्पेस खोलो", .resume("कोडिंग")),
+        ("Forget workspace Study Group", .remove("Study Group")),
+        ("Remove my Coding workspace", .remove("Coding")),
+        ("Don't resume my Coding workspace", .blocked),
+        ("Kairo, Coding workspace mat kholo", .blocked),
+        ("कोडिंग वर्कस्पेस मत खोलो", .blocked),
+        ("Is it safe to open my Coding workspace?", .blocked),
+        ("Save my workspace as Coding then send it", .clarify),
+        ("Save workspace as ../x", .clarify),
+        ("Restore workspace", .clarify),
+        ("Save my workspace as Red and Blue", .clarify)
+    ]
+    for (raw, expected) in requests {
+        for input in [raw, Speech.spokenInput(raw)] {
+            let route = AutoRoute(input, attached: false, deep: true, continuingTask: true)
+            check(route.destination == .workspace(expected), "workspace \(input) → \(route.destination)")
+            check(route.handledOnDevice && route.text.isEmpty && !route.tryInstant, "workspace stays local")
+        }
+    }
+    for prefix in ["Groq, ", "Ask locally ", "Local: ", "Ask Groq "] {
+        let route = AutoRoute(prefix + "resume my Coding workspace", attached: false, deep: false)
+        check(route.destination == .workspace(.blocked) && route.text.isEmpty, "override withheld")
+    }
+    check(AutoRoute("Resume workspace Coding", attached:true, deep:false).destination == .workspace(.attachment), "attachments withheld")
+    if case .dictation = AutoRoute("Type the words resume my Coding workspace", attached:false, deep:false).destination {} else { check(false,"literal workspace dictation") }
+    check(WorkspaceIntent.parse("What is a workspace?") == nil, "general question")
+    check(WorkspaceIntent.parse("Search Downloads for workspace") == nil, "search still works")
+    check(WorkspaceIntent.key("  My   Desk ") == "my desk", "space and case normalization")
+    for name in ["", "   ", "/Users/user", "Today\nDelete", "A\u{202e}B", "Forget", "Work space", String(repeating:"w",count:37)] {
+        check(!WorkspaceIntent.valid(name), "invalid workspace name")
+    }
+    for url in ["https://github.com/Kavya-Jain-coder/Kairo", "https://developer.apple.com/", "https://example.org"] {
+        check(DeskPolicy.link(url), "eligible HTTPS \(url)")
+    }
+    for url in ["http://example.org","file:///a", "javascript:alert(1)", "https://localhost/a", "https://my.lan/a",
+                "https://127.0.0.1","https://[::1]", "https://host.local", "https://example.com:443/a",
+                "https://user@example.org", "https://example.org/a?t=1", "https://example.org/#frag",
+                "https://example.org/reset", "https://example.org/invite/code", "https://example.org/..",
+                "https://example.org/a%0A", "https://example.org/\n", "https://example.org/a/./b", "https://example.org/" + String(repeating:"x",count:1024)] {
+        check(!DeskPolicy.link(url), "exclude ineligible links")
+    }
+    let screen = CGRect(x:-1920,y:25,width:1920,height:1000)
+    let original = CGRect(x:-1920,y:125,width:960,height:800)
+    let place = DeskLayout(window: original, usable: screen, display: 2)!
+    check(place.frame(in:screen) == original && place.valid, "restore left-hand display")
+    let small = CGRect(x:0,y:-600,width:840,height:600)
+    check(place.frame(in:small) == CGRect(x:0,y:-540,width:420,height:480), "scale to replacement screen")
+    let oversize = DeskLayout(window:screen.insetBy(dx:-500,dy:-20), usable:screen, display:1)!
+    check(oversize.frame(in:small) == small, "constrain to visible bounds")
+    check(DeskLayout(window:small, usable:screen, display:1) == nil, "ignore offscreen")
+    let fractional = CGRect(x: -1110.5, y: 125.5, width: 800.5, height: 710.5)
+    let saved = DeskLayout(window: fractional, usable: screen, display: 2)!
+    let reloaded = try JSONDecoder().decode(DeskLayout.self, from: JSONEncoder().encode(saved))
+    check(reloaded == saved, "preserve fractional coordinates across saves")
+    let narrow = CGRect(x: 40, y: -90, width: 180, height: 120)
+    check(reloaded.frame(in: narrow) == narrow, "minimum window size never exceeds usable display")
+    check(DeskLayout(window: original, usable: .zero, display: 2) == nil, "reject empty display")
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at:root,withIntermediateDirectories:true)
+    defer { try? fm.removeItem(at:root) }
+    let url = root.appendingPathComponent("workspaces.json")
+    let doc = root.appendingPathComponent("Notes.txt")
+    try Data("one".utf8).write(to:doc)
+    guard let file = DeskFile.identify(doc) else { return check(false,"identify regular document") }
+    check(file.matches, "document unchanged")
+    for path in [".env.txt", "program.command", "package.app", "script.sh", "executable", "line\nbreak.txt"] {
+        check(!DeskFile.permitted(root.appendingPathComponent(path).path), "exclude unsafe path")
+    }
+    let link = root.appendingPathComponent("link.txt")
+    try fm.createSymbolicLink(at:link,withDestinationURL:doc)
+    check(DeskFile.identify(link) == nil, "skip document symlink")
+    try fm.moveItem(at:doc,to:root.appendingPathComponent("Elsewhere.txt"))
+    check(!file.matches, "skip moved file")
+    try Data("two".utf8).write(to:doc)
+    check(!file.matches, "skip replacement at same path")
+    let editor = DeskApp(id:"com.apple.TextEdit",path:"/System/Applications/TextEdit.app",layout:place,document:file)
+    let browser = DeskApp(id:DeskPolicy.chrome,path:"/Applications/Google Chrome.app",links:["https://example.com","https://example.org"])
+    let snap = DeskSnapshot(name:"Coding",apps:[editor,browser])
+    check(snap.valid && snap.count == 6, "complete preview")
+    check(!DeskSnapshot(name:"Coding",apps:[editor,editor]).valid, "no duplicate targets")
+    check(!DeskApp(id:"com.sample.foo",path:"/tmp/Code.app").valid, "exclude unrelated paths")
+    check(!DeskApp(id:editor.id,path:editor.path,links:browser.links).valid, "links restricted to browsers")
+    check(!DeskApp(id:browser.id,path:browser.path,document:file).valid, "restrict document readers")
+    check(!DeskApp(id:browser.id,path:browser.path,links:["file:///tmp"]).valid, "revalidate decoded links")
+    let invalid = [[],["w0"],["a1","d0"],["a1","a1"],["a1","t1-2"],["a0","a99"],["a0",doc.path]]
+    for keys in invalid { check((try? snap.chosen(keys)) == nil, "reject forged selection") }
+    let chosen = try snap.chosen(["a0","w0","a1","t1-1"])
+    check(chosen.count == 4 && chosen.apps[0].document == nil && chosen.apps[1].links == ["https://example.org"], "save only selected items")
+    let many = (1...17).map { DeskApp(id:"org.test.\($0)",path:"/Applications/\($0).app") }
+    let large = DeskSnapshot(name:"Large",apps:many)
+    check(try !large.valid && large.chosen(["a16"]).valid, "reduce a long app list")
+    var review = DeskReview(mode:.capture,snapshot:snap,original:nil)
+    let first = review.id
+    check(review.selected == ["a0","a1"] && !review.matches(first,now:review.shownAt+0.1), "no early approval")
+    check(review.matches(first,now:review.shownAt+1) && !review.matches(first,now:review.shownAt+181), "expire stale review")
+    review.renew("Reading",loading:true)
+    check(!review.matches(review.id,now:review.shownAt+1), "busy review")
+    review.renew("Ready")
+    check(!review.matches(first,now:review.shownAt+1), "rotated token")
+    let full = DeskReview(mode:.resume,snapshot:snap,original:snap)
+    check(try snap.chosen(full.selected) == snap, "resume reproduces selection")
+    check(JSONSerialization.isValidJSONObject(full.payload), "bridge JSON")
+    let library = DeskLibrary(url:url)
+    let initial = try library.book.editing("Coding",replacing:nil,with:chosen)
+    check(!fm.fileExists(atPath:url.path), "preview does not write")
+    try library.commit(initial)
+    let attrs = try fm.attributesOfItem(atPath:url.path)
+    check((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600, "owner-only permissions")
+    let stored = try String(contentsOf:url,encoding:.utf8)
+    check(!stored.contains("Notes.txt") && !stored.contains("example.com"), "no unselected data")
+    let reload = DeskLibrary(url:url)
+    check(reload.book.entry("coding") == chosen && reload.book.entry("code") == nil, "exact name after restart")
+    check((try? initial.editing("Coding",replacing:nil,with:snap)) == nil, "no silent replace")
+    let replacement = try initial.editing("coding",replacing:chosen,with:snap)
+    try reload.commit(replacement)
+    check((try? library.commit(initial)) == nil && library.unavailable, "stale writer rejected")
+    let empty = try replacement.editing("Coding",replacing:snap,with:nil)
+    try reload.commit(empty)
+    check(DeskLibrary(url:url).book.entries.isEmpty && fm.fileExists(atPath:doc.path), "forget leaves documents alone")
+    var book = empty
+    for i in 1...12 {
+        let entry = DeskSnapshot(name:"Desk \(i)",apps:[editor])
+        book = try book.editing(entry.name,replacing:nil,with:entry)
+    }
+    check(book.valid && (try? book.editing("Coding",replacing:nil,with:snap)) == nil, "library capacity")
+    check(DeskLibrary(url:link).unavailable, "no symlink reads")
+    let corrupt = Data("broken".utf8)
+    try corrupt.write(to:url)
+    let damaged = DeskLibrary(url:url)
+    check(damaged.unavailable && (try? damaged.commit(initial)) == nil, "corrupt book fails closed")
+    check(try Data(contentsOf:url) == corrupt, "keep corrupt file untouched")
+}
+try checkWorkspaces()
+
 print("Passed \(checks) checks")

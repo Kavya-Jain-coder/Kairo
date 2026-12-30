@@ -106,6 +106,34 @@ Wait for the listening indicator between spoken steps. These shortcuts also work
 
 **Settings → Replies** lets you choose Match me, English, Hindi or Hinglish and request shorter AI answers. Kairo saves those choices on the Mac and includes selected preferences in AI requests. Built-in replies use the English or Hindi version available for that command. Choose **Match me** and turn off **Prefer short answers** to restore defaults.
 
+## Workspaces
+
+A workspace is a named list you can reopen. It takes a snapshot only when asked. Use **Settings → Workspaces** for the keyboard and mouse controls. The workspace commands run locally, including when Automatic is off. No AI account or API key is required.
+
+| Goal | Try saying |
+| --- | --- |
+| Review open apps | “Save my current workspace as Coding” or “Coding workspace save karo” |
+| Reopen a selection | “Resume my Coding workspace” or “Mera Coding workspace kholo” |
+| Work in Hindi | “पढ़ाई वर्कस्पेस सेव करो” then “पढ़ाई वर्कस्पेस खोलो” |
+| Delete the saved list | “Forget workspace Coding” |
+
+Choose a short name such as **Coding** or **Study Group**. Names can contain letters, numbers, spaces and hyphens, up to 36 characters. Avoid command words. Names match exactly, ignoring case and extra spaces. Use the same script each time. If speech recognition changes the name, open the saved list in Settings.
+
+### Choose what to keep
+
+- **Apps** starts with up to 16 non-hidden apps selected. Uncheck any you want left out. Apps must be installed in a supported Applications folder or be Finder. Kairo skips itself, known communication apps and its restricted apps, including terminals and password managers.
+- **Positions & documents** uses Accessibility to check selected apps. Give each app a single standard window with no sheets. Full-screen, minimized and ambiguous windows are skipped. Eligible positions start checked. Document paths start unchecked. Kairo looks for an existing regular file in supported apps such as TextEdit, Preview, VS Code, Xcode, Pages, Numbers and Keynote. Some apps do not expose the path. Unsaved work, document contents, cursor position and edits are never captured by this feature.
+- **Import Chrome tabs** checks up to 40 tabs in Chrome’s front regular window after you choose it. macOS may ask for Automation permission. Only eligible links are offered, initially unchecked. If the window is incognito or its mode cannot be verified, no tabs are imported. **Add a link manually** works with a selected Safari or Google Chrome app. The limit is 12 links per browser. Use a full HTTPS link without credentials, a port, query string or fragment. Some paths and hosts are rejected. A link can still contain private information or perform an action. Check the full address.
+- **Save selected** stores just the checked items. The limit is 12 workspaces. Reusing a name asks for a second on-screen confirmation before replacing the saved list. Use **Cancel** or **Escape** to discard a review. Each preview expires in three minutes. No spoken “yes” can save, resume or forget a workspace.
+
+### Resume and forget
+
+Review the items each time. **Resume selected** asks macOS to open the selected apps, documents and links. Unchecking an app also skips its child items. This leaves the saved list unchanged. Kairo does not close windows or tabs. An app may bring back its own session. A browser may open duplicate tabs, use its current profile and contact websites. Kairo reports requests accepted by macOS and positions it could verify. It cannot confirm that a site loaded or that a document rendered successfully.
+
+Positions scale to the usable part of the display. If the saved display is missing, Kairo uses the primary display. A selected position applies to the app’s single eligible window, even when you did not save a document. With a selected document, Kairo checks its identity and the window’s document path. An editor that replaces a file while saving can cause the document to be skipped. Review the results and save a fresh copy of the workspace if necessary. Stop cancels remaining requests. Already opened or moved windows stay as they are.
+
+**Settings → Workspaces → Forget** removes the list after review and a second confirmation. Your files and apps stay intact. Lists are separate from conversation history, routines and AI memory. They are stored in the owner-only, unencrypted file `~/Library/Application Support/Kairo/workspaces.json`. Kairo does not add this data to AI prompts. Anyone using your unlocked session can inspect the list. Backups or screenshots can expose it. If the file changes outside Kairo, quit and reopen Kairo before trying again. If the file is damaged, preserve a copy before restoring from a known backup.
+
 ## Personal memory
 
 **Settings → Personal memory** has two local sections, **Preferred apps** and **Saved facts**, followed by the separate **AI chat memories** list. Personal entries work offline with typed commands. Voice input uses the usual microphone and Apple Speech setup. Kairo learns from requests you confirm. It does not build a profile by watching your activity.

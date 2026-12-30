@@ -4,7 +4,7 @@ Ask **“Kya time ho raha hai?”**, open Notes or start a 25-minute study sessi
 
 **Apple silicon · macOS 26 or later · No API key needed for built-in commands and routines**
 
-[Install](#install-kairo) · [Try it](#your-first-command) · [Add AI](#add-ai) · [Study routine](#study-time) · [Troubleshooting](#troubleshooting) · [Developer guide](docs/guide.md)
+[Install](#install-kairo) · [Try it](#your-first-command) · [Workspaces](#save-a-workspace) · [Add AI](#add-ai) · [Study routine](#study-time) · [Troubleshooting](#troubleshooting) · [Developer guide](docs/guide.md)
 
 ![Kairo listening for “Run routine Study time” in the full window](docs/study-time.png)
 *Interface preview with a sample voice command.*
@@ -64,9 +64,9 @@ A fresh installation starts with wake listening and follow-ups off. Choose **Set
 | Permission | When you need it |
 | --- | --- |
 | Microphone | Speaking to Kairo. macOS may download speech recognition files the first time. |
-| Accessibility | Reading controls in other apps, clicking, typing and pressing keys. |
+| Accessibility | Reading controls, clicking, typing, moving windows and optionally finding the current document path. |
 | Screen & System Audio Recording | Letting Kairo inspect a screenshot when it can't read a window directly. Reopen Kairo if macOS asks. |
-| Calendar, Reminders or Automation | Specific tasks like reading your schedule or controlling another app. |
+| Calendar, Reminders or Automation | Specific tasks like reading your schedule, controlling another app or importing Chrome tabs. |
 
 > [!IMPORTANT]
 > Enable **Wake on “Kairo”** only if you want the microphone to stay on while your Mac is unlocked. Upgrading keeps saved listening preferences. When using cloud AI, requests and tool results can include window text, files or screenshots. Close sensitive windows before asking about your screen. Review the recipient and message before approving a send. [Read about privacy and controls](docs/guide.md#privacy-and-controls).
@@ -95,6 +95,14 @@ Try **“Kairo, Calculator start kar dena”** followed by **“Usko close karo.
 Kairo also recognizes common commands in Devanagari, including **“समय बताओ”**, **“क्रोम खोलो”** and **“नया टैब खोलो”**. Speech recognition depends on your Mac’s installed languages. The [voice and performance guide](Benchmarks/README.md) covers the original 300 regression examples, a [90-phrase challenge](Benchmarks/README.md#phase-8-challenge) and [voice tests in your own words](Benchmarks/README.md#your-own-words). The challenge matched 46/90 before tuning, 59/90 in Phase 8, 81/90 in Phase 13 and 90/90 in Phase 15. These are known written examples used during development. Microphone accuracy and task completion need separate testing.
 
 The [120 routing checks](Benchmarks/README.md#phase-16-routing-check) matched 91/120 on the first run, 111/120 in Phase 16 and 120/120 in Phase 18. These are repeated written tests. [Recheck 12 fixed phrases](Benchmarks/README.md#phase-18-voice-recheck) to measure how your Mac hears the latest commands and safety examples. To [compare typing with your own voice](Benchmarks/README.md#compare-typing-with-your-own-voice), quit Kairo and run `./Benchmarks/run.sh pair mix quiet` in the repository. The benchmark cannot perform Mac actions.
+
+### Save a workspace
+
+1. Open Calculator and TextEdit. Say **“Kairo, save my current workspace as Coding”** or choose **Settings → Workspaces** and enter **Coding**.
+2. Keep just those two apps checked. Choose **Save selected**. Quit Calculator.
+3. Say **“Kairo, resume my Coding workspace”** or **“Coding workspace kholo”**. Review the list and choose **Resume selected**. Calculator should reopen.
+
+App lists work without an AI key or extra permissions. Optionally include window positions, supported documents and web links. Kairo stores these lists unencrypted on your Mac. Review private paths and links before saving. [Limits, permissions and removal](docs/guide.md#workspaces).
 
 ### Teach Kairo a preference
 
