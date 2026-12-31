@@ -352,7 +352,7 @@ let privateFiles: [(String, SearchIntent.Folder, String)] = [
 ]
 for (text, folder, query) in privateFiles {
     let route = plan(text, deep: true, follow: true)
-    check(route.destination == .search(.files(folder, query)), "local filenames: \(text) got \(route.destination)")
+    check(route.destination == .search(.files(folder, query == "PDF" ? FileQuery(type: "pdf") : FileQuery(name: query))), "local filenames: \(text) got \(route.destination)")
     check(!route.tryInstant && route.text.isEmpty && Speech.quick(text) == nil, "no private instant or prompt")
     check(plan(text, files: true).destination == .search(.attachment), "search attachment stays local")
     for prefix in ["Ask Groq, ", "Local: "] {
@@ -613,6 +613,8 @@ check(!Draft.typed("correct ending", before: "", after: "wrong ending", replace:
 check(Draft.typed("हाँ\nokay", before: "", after: "हाँ\r\nokay", replace: true), "multilingual readback")
 check(!Draft.typed("a", before: "old", after: "other a", replace: false), "unrelated field value")
 
+try testFileQueries()
+
 let filesTest = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: filesTest, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: filesTest) }
@@ -632,15 +634,15 @@ do {
     for (source, target) in [("Downloads/Budget link", "Other/Budget.txt"), ("Downloads/link", "Other")] {
         try fm.createSymbolicLink(at: filesTest.appendingPathComponent(source), withDestinationURL: filesTest.appendingPathComponent(target))
     }
-    let matches = LocalSearch.scan(.downloads, term: "budget", home: filesTest)
+    let matches = LocalSearch.scan(.init(.downloads, filter: FileQuery(name: "budget")), home: filesTest)
     func expectNames(_ result: LocalSearch?, _ expected: [String], _ label: String) {
         // Print synthetic, relative fixture names only, never the actual home or temp directory.
         let observed = result.map { "paths=\($0.paths.sorted()), partial=\($0.partial)" } ?? "cancelled"
         check(result?.paths.sorted() == expected.sorted() && result?.partial == false, "\(label) — \(observed)")
     }
     expectNames(matches, ["Downloads/2026/Budget.PDF"], "only permitted filenames in scope")
-    check(LocalSearch.scan(.downloads, term: "contents-only", home: filesTest)?.paths == [], "no file contents")
-    expectNames(LocalSearch.scan(.finder, term: "BUDGET", home: filesTest),
+    check(LocalSearch.scan(.init(.downloads, filter: FileQuery(name: "contents-only")), home: filesTest)?.paths == [], "no file contents")
+    expectNames(LocalSearch.scan(.init(.finder, filter: FileQuery(name: "BUDGET")), home: filesTest),
                 ["Downloads/2026/Budget.PDF", "Documents/Budget.docx", "Desktop/Budget.xlsx"], "Finder restricted to three folders")
 
     let pdfs = ["Downloads/2026/Budget.PDF", "Downloads/Second.pdf", "Downloads/sub/Third.PdF"]
@@ -649,10 +651,10 @@ do {
     }
     for phrase in ["PDF", "the PDF", "PDFs", "all PDFs", "all the PDF files", ".pdf", "pDf file"] {
         let request = plan("Find \(phrase) in Downloads", deep: true)
-        check(request.destination == .search(.files(.downloads, "PDF")), "whole extension request \(phrase)")
-        expectNames(LocalSearch.scan(.downloads, term: phrase, home: filesTest), pdfs, "filter \(phrase)")
+        check(request.destination == .search(.files(.downloads, FileQuery(type: "pdf"))), "whole extension request \(phrase)")
+        expectNames(LocalSearch.scan(.init(.downloads, filter: FileQuery.parse(phrase)!), home: filesTest), pdfs, "filter \(phrase)")
     }
-    expectNames(LocalSearch.scan(.downloads, term: "PDF-guide", home: filesTest), ["Downloads/PDF-guide.txt"], "literal name")
+    expectNames(LocalSearch.scan(.init(.downloads, filter: FileQuery(name: "PDF-guide")), home: filesTest), ["Downloads/PDF-guide.txt"], "literal name")
     for ext in ["csv", "zip", "txt", "docx", "xlsx", "pptx"] {
         check(SearchIntent.fileExtension("all \(ext)s") == ext, "plural for \(ext)")
     }
@@ -676,23 +678,23 @@ do {
                                   withDestinationURL: fixtureHome.appendingPathComponent(target))
     }
     for home in [fixtureHome, filesTest.appendingPathComponent("var/Case #1 with spaces", isDirectory: true)] {
-        expectNames(LocalSearch.scan(.downloads, term: "budget", home: home),
+        expectNames(LocalSearch.scan(.init(.downloads, filter: FileQuery(name: "budget")), home: home),
                     ["Downloads/2026/April #1/College Budget.PDF"], "aliased parent, nested file and excluded links")
     }
-    check(LocalSearch.scan(.downloads, term: "unsafe", home: filesTest)?.display.contains("unsafe���name") == true, "untrusted markdown escaped")
-    check(LocalSearch.scan(.desktop, term: "budget", home: filesTest, entryLimit: 0)?.partial == true, "entry limit")
-    check(LocalSearch.scan(.desktop, term: "budget", home: filesTest, seconds: 0)?.partial == true, "time limit")
+    check(LocalSearch.scan(.init(.downloads, filter: FileQuery(name: "unsafe")), home: filesTest)?.rows.first?["path"]?.contains("unsafe���name") == true, "untrusted markdown escaped")
+    check(LocalSearch.scan(.init(.desktop, filter: FileQuery(name: "budget")), home: filesTest, entryLimit: 0)?.partial == true, "entry limit")
+    check(LocalSearch.scan(.init(.desktop, filter: FileQuery(name: "budget")), home: filesTest, seconds: 0)?.partial == true, "time limit")
     for i in 0..<15 { try fixture("Documents/Report-\(i).txt") }
-    let capped = LocalSearch.scan(.documents, term: "report", home: filesTest)
+    let capped = LocalSearch.scan(.init(.documents, filter: FileQuery(name: "report")), home: filesTest)
     check(capped?.paths.count == 12 && capped?.partial == true, "output cap")
     let alternate = filesTest.appendingPathComponent("Other")
     try fm.createSymbolicLink(at: alternate.appendingPathComponent("Downloads"), withDestinationURL: filesTest.appendingPathComponent("Desktop"))
-    let outside = LocalSearch.scan(.downloads, term: "budget", home: alternate)
+    let outside = LocalSearch.scan(.init(.downloads, filter: FileQuery(name: "budget")), home: alternate)
     check(outside?.paths == [] && outside?.partial == true, "no root symlink")
-    check(LocalSearch.scan(.documents, term: "budget", home: alternate)?.partial == true, "missing folder is incomplete")
+    check(LocalSearch.scan(.init(.documents, filter: FileQuery(name: "budget")), home: alternate)?.partial == true, "missing folder is incomplete")
     let cancelled = ActionScope()
     cancelled.stop()
-    let stopped = ActionScope.$current.withValue(cancelled) { LocalSearch.scan(.finder, term: "budget", home: filesTest) }
+    let stopped = ActionScope.$current.withValue(cancelled) { LocalSearch.scan(.init(.finder, filter: FileQuery(name: "budget")), home: filesTest) }
     check(stopped == nil, "cancelled scan")
 }
 
@@ -1555,7 +1557,7 @@ func checkIntentBoundaries() {
         ("message Sam saying I'll be late", .dictation(.message(to: "Sam", body: "I'll be late", app: nil))),
         ("save my current workspace as Coding", .workspace(.capture("Coding"))),
         ("run routine Study time", .routine(.run("study time"))),
-        ("find all PDFs in Downloads", .search(.files(.downloads, "PDF")))
+        ("find all PDFs in Downloads", .search(.files(.downloads, FileQuery(type: "pdf"))))
     ]
     for prefix in ["Just ", "Please, ", "Could you ", "Kairo, just ", "Kairo, please, just ",
                    "Would you kindly ", "PLEASE，\u{00A0}just ", "Zara ", "कृपया "] {
@@ -1575,8 +1577,8 @@ func checkIntentBoundaries() {
     check(plan("Just message Sam saying Please, just wait  here!").destination ==
           .dictation(.message(to: "Sam", body: "Please, just wait  here!", app: nil)), "keep literal prefix inside body")
     check(plan("Just Chill workspace kholo").destination == .workspace(.resume("Just Chill")), "workspace label first")
-    check(plan("Please, find routine in Downloads").destination == .search(.files(.downloads, "routine")), "literal local term")
-    check(plan("Search Finder for message").destination == .search(.files(.finder, "message")), "local message filename")
+    check(plan("Please, find routine in Downloads").destination == .search(.files(.downloads, FileQuery(name: "routine"))), "literal local term")
+    check(plan("Search Finder for message").destination == .search(.files(.finder, FileQuery(name: "message"))), "local message filename")
     check(plan("Hey, text Sam: later", deep: true).destination == .dictation(.clarify), "unknown message prefix")
     check(Speech.quick("Now please open Notes") == .open("Notes"), "courtesy after a filler")
     check(PracticePreview.read("Just remember that my project is Pine").label == "Personal memory needs a review", "redacted memory preview")

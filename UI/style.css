@@ -71,6 +71,19 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: n
 .doc blockquote { padding-left: 16px; border-left: 1.5px solid var(--hair); color: var(--mid); } .doc hr { border: 0; height: 1px; background: var(--hair); margin: 22px 0; }
 .doc code { font: .88em var(--mono); background: var(--wash); padding: 2px 5px; border-radius: 4px; } .doc pre { overflow-x: auto; padding: 14px 16px; font: 12.75px/1.6 var(--mono); -webkit-user-select: text; } .doc pre code { background: none; padding: 0; font-size: inherit; }
 .doc figure { border: 1px solid var(--hair); border-radius: 9px; background: rgba(8, 17, 25, .72); } .doc figcaption { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); padding: 7px 14px 0 16px; } .copy { color: var(--mid); padding: 0 4px; } .copy:hover { color: var(--ice); }
+/* Folder and filename remain readable at pocket width. */
+.doc .file-results { padding-left: 0; border: 1px solid var(--hair); background: var(--wash); border-radius: 13px; container-type: inline-size; }
+.file-match { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 3px 12px; padding: 13px 16px; }
+.doc .file-match + .file-match { margin-top: 0; border-top: 1px solid var(--hair); }
+.file-kind { text-align: center; color: var(--beam); background: #86cfff14; padding: 6px 0; border-radius: 6px; font: 600 11px var(--mono); }
+.file-info { display: grid; overflow-wrap: anywhere; white-space: pre-wrap; }
+.file-name { color: var(--ice); font: 550 15px/1.5 var(--ui); }
+.file-folder { font: 12px/1.6 var(--mono); color: var(--mid); }
+.file-date { font: 12px/1.5 var(--ui); color: var(--mid); font-variant-numeric: tabular-nums; }
+@container (max-width: 550px) {
+  .file-match { grid-template-columns: 42px minmax(0, 1fr); padding: 12px; gap: 3px 10px; }
+  .file-date { grid-column: 2; overflow-wrap: anywhere; }
+}
 .scroll { overflow-x: auto; } .doc table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; } .doc th { text-align: left; font-weight: 500; font-size: 12.5px; color: var(--mid); } .doc :is(th, td) { padding: 8px 18px 8px 0; border-bottom: 1px solid var(--hair); vertical-align: top; } .doc tr:last-child td { border-bottom: 0; }
 .math[data-d] { overflow-x: auto; padding: 8px 0; font-size: 1.05em; } .katex-display { margin: 0; text-align: left; } .katex-display > .katex { text-align: left; }
 
@@ -104,7 +117,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: n
 #approve { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 18px; margin-bottom: 12px; border: 1px solid color-mix(in srgb, var(--amber) 55%, transparent); border-radius: 9px; background: #1a120a; animation: rise .5s var(--out); } #approve[hidden] { display: none; } #approve div { flex: 1; min-width: 0; } #ap-title { font-size: 15px; font-weight: 500; color: #ffe2bf; line-height: 1.4; } #ap-detail { font-size: 13px; color: rgba(255, 214, 165, .78); overflow-wrap: anywhere; } #ap-detail[hidden] { display: none; }
 #ap-guidance { display: block; margin-bottom: 3px; color: var(--amber); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 #ap-title { overflow-wrap: anywhere; max-height: 14vh; overflow-y: auto; }
-#ap-detail { display: block; width: 100%; resize: none; white-space: pre-wrap; max-height: 30vh; overflow-y: auto; user-select: text; -webkit-user-select: text; }
+#ap-detail { display: block; margin-top: 6px; width: 100%; resize: none; white-space: pre-wrap; max-height: 30vh; overflow-y: auto; user-select: text; -webkit-user-select: text; }
 #approve button[hidden] { display: none; }
 #approve button:disabled { opacity: .55; }
 #approve { flex-wrap: wrap; }

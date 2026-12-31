@@ -44,7 +44,15 @@ import UserNotifications
     private var mcp: URL?
     private lazy var door = MCPServer(tools)
 
-    struct Exchange { let q: String; var say = "", show = "", ms = 0, stopped = false }
+    struct Exchange {
+        let q: String
+        var say = "", show = "", ms = 0, stopped = false
+        var fileRows: [[String: String]] = []
+        var display: [String: Any] {
+            if fileRows.isEmpty { return ["t": "show", "d": show] }
+            return ["t": "fileMatches", "rows": fileRows]
+        }
+    }
     /// A question only the person can answer. `en` and `hi` are how it is asked out loud.
     struct Ask {
         let key, title, detail: String
@@ -341,8 +349,10 @@ import UserNotifications
             finishLocal(hindi ? "वही ऐप खोलकर उसमें चलाओ। मैंने कहीं और नहीं खोजा।" : "Play that item in the app you named. I didn't search another service.", failed: false)
         case .reviewGoogle(let query):
             reviewGoogle(query)
-        case .files(let folder, let term):
-            confirmSearch(folder, term: term)
+        case .files(let folder, let filter):
+            confirmSearch(LocalSearch.Request(folder, filter: filter))
+        case .filters:
+            finishLocal(hindi ? "फ़ाइल का प्रकार और फ़ोल्डर बताओ। जैसे Downloads mein latest 3 PDFs dikhao। एक बार में 1 से 12 फ़ाइलें चुनो।" : "Try “Show the latest 3 PDFs in Downloads”. Choose 1 to 12 results and a file type.", failed: false)
         case .clarify:
             finishLocal(hindi ? "कहाँ ढूँढूँ? पूरा सवाल फिर से बोलो, जैसे Downloads mein budget search karo या Google pe budget search karo।" : "Where should I search? Repeat the full request, like “Search Downloads for budget” or “Search Google for budget”.", failed: false)
         case .unsupported:
@@ -354,14 +364,12 @@ import UserNotifications
         }
     }
 
-    private func confirmSearch(_ folder: SearchIntent.Folder, term: String) {
+    private func confirmSearch(_ request: LocalSearch.Request) {
         let id = turn
         localJob = Task {
             guard id == turn, busy, !ActionScope.stopped else { return }
-            let folders = folder.roots.joined(separator: ", ")
-            let filter = SearchIntent.fileExtension(term).map { "File extension — .\($0)" } ?? "Name contains “\(term)”"
             let question = Ask(key: "local.search", title: "Search filenames on this Mac?",
-                               detail: "Folders — \(folders)\n\(filter)\nNo contents are read. Results stay in this window.", always: false)
+                               detail: request.review, always: false)
             let decision = await approval(question)
             guard id == turn, busy, !ActionScope.stopped else { return }
             guard decision == .yes else {
@@ -370,7 +378,7 @@ import UserNotifications
             #if PROBE
             if MacTools.dry { return finishLocal("Skipped file search in dry run.", failed: false) }
             #endif
-            guard let result = await LocalSearch.run(folder, term: term),
+            guard let result = await LocalSearch.run(request),
                   id == turn, busy, !ActionScope.stopped else { return }
             let count = result.paths.count
             var answer: String
@@ -379,11 +387,14 @@ import UserNotifications
             } else {
                 answer = count == 1 ? "I found one file." : "I found \(count) files."
             }
+            if request.filter.order != nil && count > 0 {
+                answer = hindi ? "\(count) नतीजे दिखा रहा हूँ।" : "Showing \(count) " + (count == 1 ? "match." : "matches.")
+            }
             if result.partial {
                 answer = count == 0 ? "" : answer + " "
                 answer += hindi ? "खोज पूरी नहीं हो सकी।" : "The search was incomplete. Check folder access or try a narrower search."
             }
-            finishLocal(answer, failed: result.partial && count == 0, details: result.display)
+            finishLocal(answer, failed: result.partial && count == 0, fileRows: result.rows)
         }
     }
 
@@ -898,7 +909,7 @@ import UserNotifications
         }
     }
 
-    private func finishLocal(_ message: String, failed: Bool, details: String = "") {
+    private func finishLocal(_ message: String, failed: Bool, details: String = "", fileRows: [[String: String]] = []) {
         guard let i = history.indices.last else { return }
         let ms = Int(Date().timeIntervalSince(started) * 1000)
         busy = false
@@ -906,9 +917,10 @@ import UserNotifications
         scope.stop()
         history[i].ms = ms
         caption(message, last: true)
-        if !details.isEmpty {
+        if !details.isEmpty || !fileRows.isEmpty {
             history[i].show = details
-            ui(["t": "show", "d": details])
+            history[i].fileRows = fileRows
+            ui(history[i].display)
         }
         ui(["t": "end", "ms": ms, "stopped": failed])
         liveCheck.finish(turn, failed ? .issue : .ended)
@@ -1037,7 +1049,7 @@ import UserNotifications
         let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). What would you like to do?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty && !busy && !listening && !voice.active && !locked
         greetAloud = false; phase = ""; ui(["t": "init", "greet": history.isEmpty && !shouldWelcome ? greet : "", "speaking": aloud, "settings": payload()])
         ui(["t": "link", "s": link.1 == "Connecting" ? "" : link.0 ? "online" : "bad", "text": link.1]); showTimers(); showFiles()
-        for (i, e) in history.enumerated() where i < history.count - 1 || !busy { ui(["t": "ask", "text": e.q]); ui(["t": "say", "d": e.say]); ui(["t": "show", "d": e.show]); ui(["t": "end", "ms": e.ms, "stopped": e.stopped]); ui(["t": "quiet"]) }
+        for (i, e) in history.enumerated() where i < history.count - 1 || !busy { ui(["t": "ask", "text": e.q]); ui(["t": "say", "d": e.say]); ui(e.display); ui(["t": "end", "ms": e.ms, "stopped": e.stopped]); ui(["t": "quiet"]) }
         if let c = cards.first { render(c) }
         if let desk { ui(desk.payload) }
         refresh(); if aloud { voice.say(greet) }

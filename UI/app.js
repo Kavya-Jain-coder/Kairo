@@ -81,6 +81,32 @@ function finish() { if (ex) ex.live = false; }
 function paint() { if (!ex || !ex.dirty) return; ex.dirty = false; Doc.render(ex.doc, ex.show, ex.live); }
 function showMore(delta) { if (!ex) return; ex.show += delta; if (ex.show.trim()) { if (view !== 'dossier') show('dossier'); if (!ex.dirty) { ex.dirty = true; requestAnimationFrame(paint); } } }
 
+// Only a native filename search can provide these rows. Names stay literal
+// even when they contain markup. No file links or additional Mac actions.
+function showFileMatches(rows) {
+  if (!ex || !Array.isArray(rows) || !rows.length) return;
+  const list = el('ol', 'file-results');
+  list.setAttribute('aria-label', 'Matching files');
+  for (const { path, modified } of rows) {
+    const cut = path.lastIndexOf('/');
+    const name = path.slice(cut + 1);
+    const item = el('li', 'file-match');
+    const suffix = name.slice(name.lastIndexOf('.') + 1);
+    const ext = name.includes('.') && /^[a-z0-9]{1,5}$/i.test(suffix) ? suffix.toUpperCase() : 'FILE';
+    const badge = el('span', 'file-kind', ext);
+    badge.setAttribute('aria-hidden', 'true');
+    const info = el('div', 'file-info');
+    info.append(el('bdi', 'file-name', name), el('bdi', 'file-folder', path.slice(0, cut)));
+    item.append(badge, info);
+    if (modified) item.append(el('span', 'file-date', 'Modified ' + modified));
+    list.append(item);
+  }
+  ex.hasFiles = true;
+  ex.show = rows.map(row => row.path).join('\n');
+  ex.doc.replaceChildren(list);
+  show('dossier');
+}
+
 /* ---------- activity ---------- */
 function feed(id, text, cls) { let li = id && $('#feed').querySelector(`[data-id="${CSS.escape(id)}"]`); if (!li) { li = el('li'); if (id) li.dataset.id = id; li.append(el('span')); $('#feed').append(li); while ($('#feed').children.length > 5) $('#feed').firstChild.remove(); } li.className = cls || ''; if (text) li.firstChild.textContent = text; }
 
@@ -706,10 +732,23 @@ const H = {
     followUp = e.s === 'listening' && !!e.follow; if (e.s === 'listening' && (!followUp || $('#caption').classList.contains('you'))) capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
   partial(e) { capPlain(e.text, 'you'); },
   ask(e) { if (deskDialog.open) clearDesk(); busy = true; ask(e.text); updateNavigation(); updateComposer(); },
-  say(e) { capAdd(e.d); }, show(e) { showMore(e.d); },
+  say(e) { capAdd(e.d); }, show(e) { showMore(e.d); }, fileMatches(e) { showFileMatches(e.rows); },
   tool(e) { if (e.done) { tools.delete(e.id); feed(e.id, e.text, e.error ? 'bad' : ''); } else { tools.set(e.id, e); feed(e.id, e.detail ? `${e.label}: ${e.detail}` : e.label, 'run'); } setMode(state); },
   end(e) { busy = false; tools.clear(); for (const li of $('#feed').querySelectorAll('.run')) li.className = ''; if (!ex) return; if (!cap.text && !ex.show.trim() && e.stopped) capPlain(''); paint(); finish(); if (e.stopped) lightAll();
-    ex.meta.replaceChildren(el('span', '', e.stopped ? 'Stopped' : `${(e.ms / 1000).toFixed(1)} s`)); if (ex.show.trim()) { const src = ex, b = el('button', '', 'Copy answer'); b.onclick = () => { send({ t: 'copy', text: src.show.trim() }); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy answer', 1400); }; ex.meta.append(b); } ex.meta.classList.add('in'); setMode(state); },
+    ex.meta.replaceChildren(el('span', '', e.stopped ? 'Stopped' : (e.ms / 1000).toFixed(1) + ' s'));
+    if (ex.show.trim()) {
+      const src = ex, label = src.hasFiles ? 'Copy paths' : 'Copy answer';
+      const b = el('button', '', label);
+      b.onclick = () => {
+        send({ t: 'copy', text: src.hasFiles ? src.show : src.show.trim() });
+        b.textContent = 'Copied';
+        setTimeout(() => b.textContent = label, 1400);
+      };
+      ex.meta.append(b);
+    }
+    ex.meta.classList.add('in');
+    setMode(state);
+  },
   spoken(e) { spoken(e.text, e.dur); }, quiet() { lightAll(); },
   // a line Kairo says on its own (greeting, timer), outside any exchange
   line(e) { leaveGuide(); $('#recover').hidden = true; capPlain(''); const keep = ex; ex = null; cap.text = ''; capAdd(e.text); ex = keep; if (!e.speaking) lightAll(); cap.text = ''; if (e.text && view === 'dossier' && e.alert) show('core'); },

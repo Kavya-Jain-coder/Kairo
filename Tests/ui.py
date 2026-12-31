@@ -112,13 +112,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 23")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 24")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "23", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "24", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -190,8 +190,8 @@ def check_commands(page):
 
     # Check all three translations against the same task in the routing suites.
     known = {}
-    for filename in ("commands.tsv", "field.tsv"):
-        path = Path(__file__).resolve().parents[1] / "Benchmarks" / filename
+    for filename in ("Benchmarks/commands.tsv", "Benchmarks/field.tsv", "Tests/file-search.tsv"):
+        path = Path(__file__).resolve().parents[1] / filename
         with path.open(encoding="utf-8") as f:
             for row in csv.DictReader(f, delimiter="\t"):
                 if row["mode"] in ("command", "search"):
@@ -214,7 +214,7 @@ def check_commands(page):
     for code in ("en", "hi", "mix"):
         page.locator(f'#library [data-lang="{code}"]').click()
         texts = rows.all_text_contents()
-        assert len(texts) == len(set(texts)) == 30
+        assert len(texts) == len(set(texts)) == 32
         translations.append([known[code, text] for text in texts])
     assert all(a & b & c for a, b, c in zip(*translations))
     search.fill("not a command")
@@ -227,7 +227,7 @@ def check_commands(page):
     expect(message).to_be_focused()
     expect(message).to_have_value("Time kya hai?")
     launch.click()
-    expect(page.locator("#matches button:disabled")).to_have_count(30)
+    expect(page.locator("#matches button:disabled")).to_have_count(32)
     expect(page.locator("#library-tip")).to_contain_text("Browse only")
     page.keyboard.press("Escape")
     expect(message).to_have_value("Time kya hai?")
@@ -290,7 +290,7 @@ def check_commands(page):
     expect(window).not_to_be_checked()
     page.keyboard.press("Escape")
     event("cleared")
-    print("Passed 90 library phrases, draft protection, interruptions and launch preference")
+    print("Passed 96 library phrases, draft protection, interruptions and launch preference")
 
 
 def check_live_voice(page):
@@ -761,6 +761,23 @@ with sync_playwright() as pw:
         page.evaluate("KairoUI.on({t:'timers', list:[]})")
         assert page.locator("#timers").text_content() == ""
         page.evaluate("KairoUI.on({t:'power', saving:false})")
+        # Native search rows are plain text, separate from the Markdown stream.
+        raw = "Downloads/Course/[x](example) <img src=x>Notes.pdf"
+        latest = [{"path": raw, "modified": "Mar 9, 2025, 1:15 PM"},
+                  {"path": "Downloads/" + "अभ्यास" * 30 + ".pdf", "modified": "Mar 9, 2025, 1:10 PM"}]
+        page.evaluate("""rows => {
+            KairoUI.on({t:'ask',text:'Show the newest 2 PDFs in Downloads'});
+            KairoUI.on({t:'fileMatches',rows});
+            KairoUI.on({t:'end',ms:10,stopped:false});
+        }""", latest)
+        expect(page.locator(".file-match")).to_have_count(2)
+        expect(page.locator(".file-folder").first).to_have_text("Downloads/Course")
+        expect(page.locator(".file-date").first).to_contain_text("Mar 9")
+        assert page.locator(".file-name").first.text_content() == raw.split('/', 2)[2]
+        assert page.locator(".file-results a, .file-results img, .file-results button").count() == 0
+        assert page.locator(".file-results").evaluate("p => p.scrollWidth <= p.clientWidth + 1")
+        page.locator(".ex").last.get_by_role("button", name="Copy paths").click()
+        assert page.evaluate("events.at(-1)") == {"t":"copy", "text":"\n".join(row["path"] for row in latest)}
         # Search results contain untrusted filenames. They must stay literal in the answer pane.
         sample = "Downloads/[read](https://example.com) <b>Budget</b>.txt"
         page.evaluate("""sample => {

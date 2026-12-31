@@ -2,7 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build/tests
-if [[ $(uname -s) == Darwin ]]; then export MACOSX_DEPLOYMENT_TARGET=26.0; fi
+if [[ $(uname -s) == Darwin ]]; then
+  export MACOSX_DEPLOYMENT_TARGET=26.0
+  # Check app-only callers too. Parsing alone cannot catch a missing argument label.
+  swiftc -swift-version 5 -target arm64-apple-macosx26.0 -module-name Kairo -typecheck \
+    -import-objc-header Sources/Bridging.h -I Vendor/include Sources/*.swift
+fi
 bash -n release.sh
 ./Tests/distribution.sh
 bash -n setup.sh
@@ -15,10 +20,10 @@ bash -n Benchmarks/profile.sh
 bash Tests/profile.sh
 bash -n Benchmarks/performance.sh
 swiftc -frontend -parse Benchmarks/*.swift
-swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -typecheck Sources/{Performance,RecognitionTurn,VoiceGeneration,SingleUse,ActionScope,LocalSearch,Routine,PermissionReply,Dictation,SearchIntent,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,PracticePreview,AutoRoute,Text,Commands}.swift
+swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -typecheck Sources/{Performance,RecognitionTurn,VoiceGeneration,SingleUse,ActionScope,LocalSearch,Routine,PermissionReply,Dictation,FileQuery,SearchIntent,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,PracticePreview,AutoRoute,Text,Commands}.swift
 swiftc -frontend -parse Sources/*.swift
 swiftc -frontend -parse -D PROBE Sources/*.swift
-swiftc -swift-version 5 Sources/{Conversation,Performance,RecognitionTurn,VoiceGeneration,SingleUse,TargetPolicy,RecipientPolicy,ActivityLabel,LocalSearch,ActionScope,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,PracticePreview,AutoRoute,LocalChat,PermissionReply,Dictation,SearchIntent,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/main.swift -o build/tests/core
+swiftc -swift-version 5 Sources/{Conversation,Performance,RecognitionTurn,VoiceGeneration,SingleUse,TargetPolicy,RecipientPolicy,ActivityLabel,LocalSearch,ActionScope,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,PracticePreview,AutoRoute,LocalChat,PermissionReply,Dictation,FileQuery,SearchIntent,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/FileQueries.swift Tests/main.swift -o build/tests/core
 ./build/tests/core
 swiftc -swift-version 5 -warnings-as-errors -parse-as-library Sources/{PracticeSession,PracticeTake}.swift Tests/Practice.swift -o build/tests/practice
 ./build/tests/practice

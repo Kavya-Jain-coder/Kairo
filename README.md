@@ -87,7 +87,7 @@ Check the label above the request. On a voice-enabled card, **“Yes, go ahead�
 3. For voice, press **Control + Option + K** and allow microphone access if prompted. Wait for **Listening**, then say **“Time kya hai?”** Try **“Kairo, Notes kholo”** after enabling wake listening.
 4. To reopen the guide, choose **Show Kairo** from the menu bar, then **Settings → Quick start**. Set an optional name with **Call me**. The settings button is next to Send.
 
-**Explore 30 commands.** Open **Commands** in the sidebar or use the books icon next to the message box in a narrow window. Choose **Hinglish** and search for **समय**. Select **Time kya hai?** to put it in the message box. Edit it or press Return to ask. If you already have a draft, you can browse without changing it.
+**Explore 32 commands.** Open **Commands** in the sidebar or use the books icon next to the message box in a narrow window. Choose **Hinglish** and search for **समय**. Select **Time kya hai?** to put it in the message box. Edit it or press Return to ask. If you already have a draft, you can browse without changing it.
 
 **Check what Kairo heard.** Go to **Commands → Practice**, type **Notes kholo** and click **Check**. To compare a spoken version, choose **Record for 5 seconds** and wait for **Speak now**. Kairo shows the final words and compares the built-in meanings without opening Notes. Practice pauses wake listening. Close it to return to your previous setting. [Voice practice and privacy](docs/guide.md#voice-practice)
 
@@ -140,6 +140,9 @@ For a message, open the intended chat and select its empty message field. Try **
 | --- | --- |
 | “Search my Downloads for budget” | Review the folder and name, then select **Allow once**. Kairo checks filenames locally. |
 | “Find all PDFs in Downloads” | After approval, matches the .pdf extension, including .PDF. A text file named PDF-guide.txt stays out. |
+| “Downloads mein latest 3 PDFs dikhao” | Shows up to three PDFs, most recently modified first. |
+| “Find PDFs modified today in Documents” | Uses the local calendar day shown on the review card. |
+| “Find the oldest 2 PDFs named invoice in Downloads” | Matches PDF filenames containing “invoice” and sorts by modification time. |
 | “Desktop mein invoice search karo” | Searches Desktop after the same on-screen approval. |
 | “Search Finder for notes” | Checks Downloads, Documents and Desktop only. |
 | “Search for scholarships” | Kairo asks where to search. Repeat the full request with a destination. |

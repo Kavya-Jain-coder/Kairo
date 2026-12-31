@@ -21,10 +21,10 @@ enum SearchIntent: Equatable {
         }
     }
 
-    case files(Folder, String)
+    case files(Folder, FileQuery)
     case web(String, String)
     case reviewGoogle(String)
-    case clarify, unsupported, blocked, attachment
+    case clarify, unsupported, filters, blocked, attachment
     case playback, externalPlayer
 
     // Whole product names can contain a search verb. Only an exact launch
@@ -43,7 +43,7 @@ enum SearchIntent: Equatable {
     var keepsQueryLocal: Bool {
         switch self {
         case .reviewGoogle, .web: return false
-        case .files, .attachment, .unsupported, .blocked, .clarify, .playback, .externalPlayer: return true
+        case .files, .attachment, .unsupported, .filters, .blocked, .clarify, .playback, .externalPlayer: return true
         }
     }
 
@@ -79,8 +79,12 @@ enum SearchIntent: Equatable {
         let hasSearch = raw.has(seeking)
         let media = raw.has(mediaRequest)
         let location = raw.has(#"\b(?:where(?: is| are|’s|'s) my|show me my|कहाँ|kahan)\b|^(?:in|on) (?:my )?(?:downloads|documents|desktop|finder)\b"#)
-        guard hasSearch || media || location else { return nil }
-        let sensitive = raw.has(personal)
+        // A request to list files may omit an explicit search verb. Hold it on
+        // device even if the folder, format or requested limits are unclear.
+        let listing = raw.has(#"\b(?:show|list|get me|dikhao|dikha do|दिखाओ|दिखा दो|दिखाइए|latest|newest|oldest|most recent|सबसे|sabse)\b"#)
+            && raw.has(#"\b(?:downloads?|documents?|desktop|finder|files?|folders?|pdfs?|p d f|csvs?|zips?|txts?|docxs?|xlsxs?|pptxs?|पीडीएफ़?|पी डी एफ़?|फ़?ाइल\w*|डाउनलोड(?:्स)?|डेस्कटॉप|डॉक्यूमेंट्स|डॉक्युमेंट्स|फ़?ाइंडर)\b"#)
+        guard hasSearch || media || location || listing else { return nil }
+        let sensitive = listing || raw.has(personal)
         let words = Speech.bare(raw).swap(#"\s+"#, " ")
         if media && !hasSearch { return playback(raw, words: words) }
         if media && (raw.has(privateMedia) || raw.has(otherPlayer)) { return .clarify }
@@ -95,8 +99,8 @@ enum SearchIntent: Equatable {
             if words.has(#"^find (?:the )?(?:derivative|integral|sum|product|roots|value|area|limit|mean|median)\b"#) { return nil }
         }
         if let query = troubleshootingQuery(raw) { return .reviewGoogle(query) }
-        guard !Speech.blocksActions(raw), !raw.has(#"\bna (?:search|dhund|khoj)\b"#) else { return .blocked }
-        guard raw.utf8.count <= 768, !raw.has(compound) else { return .clarify }
+        guard !Speech.blocksActions(raw), !raw.has(#"\bna (?:search|dhund|khoj|dikha\w*)\b"#) else { return .blocked }
+        guard raw.utf8.count <= 768, !raw.has(compound), !raw.has(#"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]"#) else { return .clarify }
         if sensitive {
             guard !raw.has(webSite), let result = fileRequest(words) else { return .unsupported }
             return result
@@ -128,8 +132,8 @@ enum SearchIntent: Equatable {
 
     private static let forms: [(NSRegularExpression, Int, Int)] = [
         (#"^(?:search|look in|look through|search in) (?:my |the )?(\S+)(?: folder)? for (.+)$"#, 1, 2),
-        (#"^(?:find|search for|locate|look for) (.+?) (?:in|on|under|from) (?:my |the )?(\S+)(?: folder)?$"#, 2, 1),
-        (#"^(?:(?:mere|meri|merey|मेरे|मेरी) )?(\S+) (?:mein|me|mei|में|pe|par|पर) (.+?) (?:search (?:karo|kar do|karna)|d(?:hu+|ho+)ndh?(?:o| do)|khojo|खोजो|ढ[ूु][ँं]ढो|सर्च करो)$"#, 1, 2)
+        (#"^(?:find|search for|locate|look for|show(?: me)?|list|get me) (.+?) (?:in|on|under|from) (?:my |the )?(\S+)(?: folder)?$"#, 2, 1),
+        (#"^(?:(?:mere|meri|merey|mujhe|मुझे|मेरे|मेरी) )?(\S+) (?:mein|me|mei|में|pe|par|पर|se|से) (.+?) (?:dikhao|dikha do|दिखाओ|दिखा दो|दिखाइए|search (?:karo|kar do|karna)|d(?:hu+|ho+)ndh?(?:o| do)|khojo|खोजो|ढ[ूु][ँं]ढो|सर्च करो)$"#, 1, 2)
     ].map { (try! NSRegularExpression(pattern: $0.0, options: .caseInsensitive), $0.1, $0.2) }
 
     /// Match a whole type request only. Keep filenames and free text intact.
@@ -143,6 +147,7 @@ enum SearchIntent: Equatable {
         if token.first == "." { token = token.dropFirst() }
         if token.last == "s" { token = token.dropLast() }
         switch token {
+        case "पीडीएफ", "पीडीएफ़": return "pdf"
         case "pdf", "csv", "zip", "txt", "docx", "xlsx", "pptx": return String(token)
         default: return nil
         }
@@ -155,8 +160,9 @@ enum SearchIntent: Equatable {
                   let folder = Folder.named(String(words[at])) else { continue }
             let term = String(words[name]).trimmed
             guard (2...80).contains(term.count), term.has(#"[\p{L}\p{N}]"#),
-                  !term.has(#"[/\\\p{C}]|\b(?:downloads|desktop|documents|finder|inbox|calendar|खोजो|search|open|send|delete|upload|share|kholo|bhejo|डेस्कटॉप|डाउनलोड(?:्स)?)\b"#) else { return nil }
-            return .files(folder, fileExtension(term)?.uppercased() ?? term)
+                  !term.has(#"[/\\\p{C}]|\b(?:downloads|desktop|documents|finder|inbox|calendar|खोजो|search|open|send|delete|upload|share|kholo|bhejo|डेस्कटॉप|डाउनलोड(?:्स)?|डॉक्यूमेंट्स|डॉक्युमेंट्स|फ़?ाइंडर|खोलो|भेजो)\b"#) else { return nil }
+            guard let query = FileQuery.parse(term) else { return .filters }
+            return .files(folder, query)
         }
         return nil
     }

@@ -1,0 +1,7 @@
+id	language	mode	expected	text
+en-401	en	search	recent	Show me the latest 3 PDFs in Downloads
+hi-401	hi	search	recent	डाउनलोड्स में सबसे नई तीन पीडीएफ दिखाओ
+mix-401	mix	search	recent	Downloads mein latest 3 PDFs dikhao
+en-402	en	search	today	Find PDFs modified today in Documents
+hi-402	hi	search	today	डॉक्यूमेंट्स में आज की पीडीएफ खोजो
+mix-402	mix	search	today	Documents mein aaj ki PDFs dhundo

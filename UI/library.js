@@ -19,6 +19,8 @@ const CommandLibrary = (() => {
       {"en": "Open Music", "hi": "म्यूज़िक खोलो", "mix": "Music khol do"},
     ]],
     ['Find files', [
+      {"en": "Show me the latest 3 PDFs in Downloads", "hi": "डाउनलोड्स में सबसे नई तीन पीडीएफ दिखाओ", "mix": "Downloads mein latest 3 PDFs dikhao"},
+      {"en": "Find PDFs modified today in Documents", "hi": "डॉक्यूमेंट्स में आज की पीडीएफ खोजो", "mix": "Documents mein aaj ki PDFs dhundo"},
       {"en": "Find lab notes in my Downloads", "hi": "डाउनलोड्स में प्रयोग खोजो", "mix": "Mere Downloads mein lab notes dhundo"},
       {"en": "Look through my Desktop for seminar", "hi": "डेस्कटॉप पर संगोष्ठी ढूँढो", "mix": "Desktop pe seminar search kar do"},
     ]],
