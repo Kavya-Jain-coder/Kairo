@@ -35,7 +35,12 @@ final class Web: WKWebView {
 
     func on(_ e: [String: Any]) {
         #if PROBE
-        if e["t"] as? String != "practice", e["t"] as? String != "liveCheck" { tap(e) }
+        // Probe needs approval IDs, never result paths or one-use row IDs.
+        switch e["t"] as? String {
+        case "practice", "liveCheck", "fileMatches": break
+        case "approve": tap(e.filter { $0.key != "detail" })
+        default: tap(e)
+        }
         #endif
         guard live, let d = try? JSONSerialization.data(withJSONObject: e) else { return }
         web.evaluateJavaScript("KairoUI.on(\(String(decoding: d, as: UTF8.self)))", completionHandler: nil)

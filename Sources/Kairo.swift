@@ -37,6 +37,8 @@ import UserNotifications
     private var localChat = LocalChat()
     private var lastCloudReply: Date?
     private var recentPreference: RecentPreference?
+    private var fileSelection: LocalSearch.Selection?
+    private var fileGeneration = UUID()
     private var lastApp: OpenedApp?
     private var lastAnswer: LastAnswer?
     private var replySource: LastAnswer.Source?
@@ -57,7 +59,7 @@ import UserNotifications
     struct Ask {
         let key, title, detail: String
         var always = true, lasts = false, en = "", hi = ""
-        var manual: Bool { key == "workspace" || key == "routine" || key == "dictation" || key == "web.search" || key == "local.search" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+        var manual: Bool { key == "workspace" || key == "routine" || key == "dictation" || key == "web.search" || key == "local.search" || key == "file.reveal" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 
@@ -132,6 +134,7 @@ import UserNotifications
         }
         talkGeneration &+= 1
         ears.stop()
+        expireFiles()
         practice.open(id)
     }
 
@@ -148,10 +151,11 @@ import UserNotifications
               !locked, !busy, !listening, cards.isEmpty, files.isEmpty else { return }
         spoken = false
         voice.stop()
+        expireFiles()
         voice.hindi = example != .en
         announce(example.answer())
     }
-    func quit() { liveCheck.clear(); practice.close(); cancelWork(); dismissCards(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
+    func quit() { expireFiles(); liveCheck.clear(); practice.close(); cancelWork(); dismissCards(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
 
     // MARK: Conversation
 
@@ -194,6 +198,8 @@ import UserNotifications
             missing = quick == nil ? candidate?.missingRequirement : nil
         }
         let app = lastApp, answer = lastAnswer, preference = recentPreference
+        let selection = fileSelection
+        expireFiles()
         clearReferences()
         if s, let source { liveCheck.begin(source, turn: turn) }
         let kind = plan.handledOnDevice || missing != nil ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? "model"
@@ -242,7 +248,7 @@ import UserNotifications
                     showRoute("On Mac · Dictation")
                     handleDictation(request)
                 case .search(let request):
-                    handleSearch(request)
+                    handleSearch(request, selection: selection)
                 case .clarify:
                     showRoute("On Mac · Clarify")
                     if protectedLaunch {
@@ -341,8 +347,12 @@ import UserNotifications
         }
     }
 
-    private func handleSearch(_ request: SearchIntent) {
+    private func handleSearch(_ request: SearchIntent, selection: LocalSearch.Selection?) {
         switch request {
+        case .reveal(let number):
+            confirmReveal(number, selection: selection)
+        case .resultHelp:
+            finishLocal(hindi ? "एक नतीजा चुनो। जैसे, दूसरी फ़ाइल फाइंडर में दिखाओ।" : "After a file search, try “Show result 2 in Finder”. Choose one result at a time.", failed: false)
         case .playback:
             finishLocal(hindi ? "कहाँ चलाना है? निजी रिकॉर्डिंग उसके ऐप में खोलो। मैंने ऑनलाइन कुछ नहीं खोजा।" : "Where should I play it? Open private recordings in their own app. For a public video, say “Play rain sounds on YouTube”. Nothing was searched.", failed: false)
         case .externalPlayer:
@@ -364,8 +374,67 @@ import UserNotifications
         }
     }
 
+    private func expireFiles() {
+        guard fileSelection != nil else { return }
+        fileSelection = nil
+        ui(["t": "filesExpired"])
+    }
+
+    func invalidateFileReview() {
+        expireFiles()
+        fileGeneration = UUID()
+        if let card = cards.first, card.ask.key == "file.reveal" { answer(card.id, "deny") }
+    }
+
+    private func holdFiles(_ result: LocalSearch) {
+        guard let selection = result.selection(now: uptime) else { return }
+        fileSelection = selection
+        let id = selection.id
+        DispatchQueue.main.asyncAfter(deadline: .now() + LocalSearch.Selection.lifetime) { [weak self] in
+            if self?.fileSelection?.id == id { self?.expireFiles() }
+        }
+    }
+
+    // A row click and a spoken number use the same routing and approval.
+    // Only the native session knows which file a row represents.
+    func revealResult(_ token: String, foreground: Bool) {
+        guard foreground, !locked, !busy, !practice.active, cards.isEmpty, desk == nil, files.isEmpty else { return }
+        guard let number = fileSelection?.position(for: token, now: uptime) else {
+            return ui(["t": "notice", "text": "That result is unavailable. Search again."])
+        }
+        ask("Show result \(number) in Finder")
+    }
+
+    private func confirmReveal(_ number: Int, selection: LocalSearch.Selection?) {
+        let id = turn, generation = fileGeneration
+        localJob = Task {
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            let unavailable = hindi ? "यह नतीजा उपलब्ध नहीं है। फिर से खोजो।" : "That result is unavailable or has changed. Search again."
+            guard generation == fileGeneration, files.isEmpty, let selection,
+                  let target = selection.target(number, now: uptime) else {
+                return finishLocal(unavailable, failed: true)
+            }
+            let question = Ask(key: "file.reveal", title: "Show result \(number) in Finder?",
+                               detail: "Path from your home folder\n\(target.relative)\n\nSelect only. Finder may show a preview.",
+                               always: false)
+            let decision = await approval(question)
+            guard id == turn, busy, !ActionScope.stopped else { return }
+            guard decision == .yes, generation == fileGeneration, !locked, files.isEmpty else {
+                return finishLocal(hindi ? "मैंने फ़ाइल नहीं दिखाई।" : "I didn't show the file.", failed: false)
+            }
+            #if PROBE
+            if MacTools.dry { return finishLocal("Skipped Finder in dry run.", failed: false) }
+            #endif
+            guard selection.target(number, now: uptime) != nil, let url = target.verifiedURL() else {
+                return finishLocal(unavailable, failed: true)
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            finishLocal(hindi ? "फ़ाइंडर से नतीजा \(number) दिखाने को कहा।" : "I asked Finder to select result \(number).", failed: false)
+        }
+    }
+
     private func confirmSearch(_ request: LocalSearch.Request) {
-        let id = turn
+        let id = turn, generation = fileGeneration
         localJob = Task {
             guard id == turn, busy, !ActionScope.stopped else { return }
             let question = Ask(key: "local.search", title: "Search filenames on this Mac?",
@@ -394,6 +463,7 @@ import UserNotifications
                 answer = count == 0 ? "" : answer + " "
                 answer += hindi ? "खोज पूरी नहीं हो सकी।" : "The search was incomplete. Check folder access or try a narrower search."
             }
+            if generation == fileGeneration, files.isEmpty { holdFiles(result) }
             finishLocal(answer, failed: result.partial && count == 0, fileRows: result.rows)
         }
     }
@@ -654,7 +724,7 @@ import UserNotifications
         replySource = nil
         speechBuffer = ""
     }
-    func stop() { practice.close(); clearReferences(); lastCloudReply = nil; hindi = false; stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
+    func stop() { expireFiles(); practice.close(); clearReferences(); lastCloudReply = nil; hindi = false; stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
     func hush() { practice.close(); clearReferences(); lastCloudReply = nil; stopListening(); voice.stop(); spoken = false; ui(["t": "quiet"]); refresh(); rest() }
     func fresh() { liveCheck.clear(); stop(); attachedKeys.removeAll(); turn += 1; busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
 
@@ -855,6 +925,7 @@ import UserNotifications
     // MARK: Files dropped on the window
 
     func attach(_ urls: [URL]) {
+        invalidateFileReview()
         let all = urls.map { $0.resolvingSymlinksInPath().standardizedFileURL }
         for u in all where !files.contains(u) && files.count < 6 { files.append(u); attachedKeys[u] = try? FileAccess.key(u) }
         showFiles(); ui(["t": "view", "v": "focus"]); if !all.allSatisfy(files.contains) { ui(["t": "notice", "text": "Six files at a time is the most I can take.", "bad": true]) }
@@ -920,7 +991,9 @@ import UserNotifications
         if !details.isEmpty || !fileRows.isEmpty {
             history[i].show = details
             history[i].fileRows = fileRows
-            ui(history[i].display)
+            var event = history[i].display
+            if !fileRows.isEmpty, let selection = fileSelection { event["buttons"] = selection.buttons }
+            ui(event)
         }
         ui(["t": "end", "ms": ms, "stopped": failed])
         liveCheck.finish(turn, failed ? .issue : .ended)
@@ -1043,6 +1116,7 @@ import UserNotifications
     // MARK: The HUD has (re)loaded
 
     func ready() {
+        invalidateFileReview()
         liveCheck.clear()
         closePractice()
         let h = Calendar.current.component(.hour, from: Date()), name = store.settings.name, hi = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"

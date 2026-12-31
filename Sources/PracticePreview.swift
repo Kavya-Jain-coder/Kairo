@@ -35,6 +35,8 @@ struct PracticePreview: Equatable {
         case .workspace(.remove(let name)): return Self("Remove workspace · " + name, comparable: true)
         case .search(.files(let folder, let query)):
             return Self("Find in " + folder.rawValue + " · " + query.summary, comparable: true)
+        case .search(.reveal(let number)): return Self("Review result \(number) in Finder", comparable: true)
+        case .search(.resultHelp): return Self("Name one result and say Show in Finder")
         case .search(.filters): return Self("Check file type and filters · Use 1 to 12")
         case .search(.clarify): return Self("Search needs a destination")
         case .search(.playback): return Self("Playback needs a destination")

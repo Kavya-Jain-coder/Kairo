@@ -70,6 +70,7 @@ function tick() {
 
 /* ---------- conversation ---------- */
 function ask(text) {
+  expireFileButtons();
   leaveGuide(); $('#recover').hidden = true;
   finish(); capPlain(text, 'you was'); $('#tips').replaceChildren();
   const box = el('article', 'ex'), q = el('p', 'q', text), lead = el('p', 'lead'), doc = el('div', 'doc'), meta = el('div', 'meta'); box.append(q, lead, doc, meta); $('#log').append(box);
@@ -81,29 +82,40 @@ function finish() { if (ex) ex.live = false; }
 function paint() { if (!ex || !ex.dirty) return; ex.dirty = false; Doc.render(ex.doc, ex.show, ex.live); }
 function showMore(delta) { if (!ex) return; ex.show += delta; if (ex.show.trim()) { if (view !== 'dossier') show('dossier'); if (!ex.dirty) { ex.dirty = true; requestAnimationFrame(paint); } } }
 
-// Only a native filename search can provide these rows. Names stay literal
-// even when they contain markup. No file links or additional Mac actions.
-function showFileMatches(rows) {
+// History contains literal display text only. A fresh search can also
+// include opaque row IDs. Never construct a file URL from a displayed name.
+function expireFileButtons() {
+  for (const node of document.querySelectorAll('#log .file-reveal, #log .file-hint')) node.remove();
+}
+function finderButton(id, position) {
+  const button = el('button', 'file-reveal', 'Show in Finder');
+  button.type = 'button';
+  button.setAttribute('aria-label', 'Show in Finder, result ' + position);
+  button.onclick = () => {
+    if (!busy && !approval && button.isConnected) send({ t: 'revealResult', id });
+  };
+  return button;
+}
+function showFileMatches(rows, buttons = []) {
   if (!ex || !Array.isArray(rows) || !rows.length) return;
   const list = el('ol', 'file-results');
   list.setAttribute('aria-label', 'Matching files');
-  for (const { path, modified } of rows) {
+  for (const [index, { path, modified }] of rows.entries()) {
     const cut = path.lastIndexOf('/');
-    const name = path.slice(cut + 1);
     const item = el('li', 'file-match');
-    const suffix = name.slice(name.lastIndexOf('.') + 1);
-    const ext = name.includes('.') && /^[a-z0-9]{1,5}$/i.test(suffix) ? suffix.toUpperCase() : 'FILE';
-    const badge = el('span', 'file-kind', ext);
-    badge.setAttribute('aria-hidden', 'true');
     const info = el('div', 'file-info');
-    info.append(el('bdi', 'file-name', name), el('bdi', 'file-folder', path.slice(0, cut)));
-    item.append(badge, info);
-    if (modified) item.append(el('span', 'file-date', 'Modified ' + modified));
+    info.append(el('bdi', 'file-name', path.slice(cut + 1)), el('bdi', 'file-folder', path.slice(0, cut)));
+    if (modified) info.append(el('span', 'file-date', 'Modified ' + modified));
+    item.append(el('span', 'file-number', String(index + 1)), info);
+    if (buttons[index]) item.append(finderButton(buttons[index], index + 1));
     list.append(item);
   }
   ex.hasFiles = true;
   ex.show = rows.map(row => row.path).join('\n');
   ex.doc.replaceChildren(list);
+  const example = buttons.findIndex(Boolean);
+  if (example >= 0) ex.doc.append(el('p', 'file-hint', 'Next, try “Show result ' + (example + 1) + ' in Finder” within 2 minutes. Review the path before allowing.'));
+
   show('dossier');
 }
 
@@ -732,7 +744,8 @@ const H = {
     followUp = e.s === 'listening' && !!e.follow; if (e.s === 'listening' && (!followUp || $('#caption').classList.contains('you'))) capPlain('', 'you'); if (e.busy != null) busy = e.busy; setMode(e.s); if (e.s === 'idle' && !busy && $('#caption').classList.contains('you') && !$('#caption').classList.contains('was')) capPlain(''); },
   partial(e) { capPlain(e.text, 'you'); },
   ask(e) { if (deskDialog.open) clearDesk(); busy = true; ask(e.text); updateNavigation(); updateComposer(); },
-  say(e) { capAdd(e.d); }, show(e) { showMore(e.d); }, fileMatches(e) { showFileMatches(e.rows); },
+  say(e) { capAdd(e.d); }, show(e) { showMore(e.d); }, fileMatches(e) { showFileMatches(e.rows, e.buttons); },
+  filesExpired() { expireFileButtons(); },
   tool(e) { if (e.done) { tools.delete(e.id); feed(e.id, e.text, e.error ? 'bad' : ''); } else { tools.set(e.id, e); feed(e.id, e.detail ? `${e.label}: ${e.detail}` : e.label, 'run'); } setMode(state); },
   end(e) { busy = false; tools.clear(); for (const li of $('#feed').querySelectorAll('.run')) li.className = ''; if (!ex) return; if (!cap.text && !ex.show.trim() && e.stopped) capPlain(''); paint(); finish(); if (e.stopped) lightAll();
     ex.meta.replaceChildren(el('span', '', e.stopped ? 'Stopped' : (e.ms / 1000).toFixed(1) + ' s'));

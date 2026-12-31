@@ -107,4 +107,64 @@ func testFileQueries() throws {
     let stop = ActionScope()
     stop.stop()
     check(ActionScope.$current.withValue(stop) { LocalSearch.scan(top, home: home) } == nil, "cancel ranking")
+
+    expect("Search Downloads for file 2", .downloads, FileQuery(name: "file 2"))
+    expect("Search Finder for second file", .finder, FileQuery(name: "second file"))
+    let window = FollowUpWindow(spoken: true, completed: true, enabled: true, seconds: 20, now: 0)!
+    let phrases = [("Show me the first file in Finder", 1), ("Show the second one in Finder.", 2),
+                   ("Reveal match #3 in Finder", 3), ("Show result number twelve in Finder", 12),
+                   ("Doosri file Finder mein dikhao", 2), ("Finder mein teesri file dikha do", 3),
+                   ("Finder me result do dikhao", 2), ("Finder mein file teen dikhao", 3), ("दूसरी फ़ाइल फाइंडर में दिखाओ।", 2),
+                   ("फाइंडर में नतीजा ३ दिखाओ", 3)] + (1...12).map { ("Show result \($0) in Finder", $0) }
+    for (phrase, number) in phrases {
+        let route = plan(phrase, deep: true, follow: true)
+        check(route.destination == .search(.reveal(number)), "Finder number \(phrase) got \(route.destination)")
+        check(route.handledOnDevice && route.text.isEmpty && !route.tryInstant && Speech.quick(phrase) == nil, "local only \(phrase)")
+        check(plan(phrase, files: true).destination == .search(.attachment), "no attachment \(phrase)")
+        check(plan("Ask Groq, " + phrase).destination == .search(.clarify), "no provider \(phrase)")
+        check(PracticePreview.read(phrase).label == "Review result \(number) in Finder", "practice Finder \(phrase)")
+        check(window.next(phrase, now: 1, answeringQuestion: false, explicit: false) == .submit, "spoken follow-up \(phrase)")
+    }
+    for phrase in ["Don't show result 2 in Finder", "Doosri file Finder mein mat dikhao",
+                   "दूसरी फ़ाइल फाइंडर में मत दिखाओ", "Show result 2 in Finder and delete it",
+                   "Show result 0 in Finder", "Show result -1 in Finder", "Show result 13 in Finder",
+                   "Show result 2 or 3 in Finder", "Show result 2.5 in Finder", "Show result 02 in Finder",
+                   "Open result 2", "Show result 1\nin Finder", "Show it in Finder", "Show result ~/file in Finder"] {
+        let route = plan(phrase)
+        check(route.destination == .search(.blocked) || route.destination == .search(.resultHelp),
+              "no ambiguous selection \(phrase) got \(route.destination)")
+        check(route.handledOnDevice && route.text.isEmpty && !route.tryInstant && Speech.quick(phrase) == nil, "no action \(phrase)")
+    }
+
+    guard let group = result?.selection(now: 10), group.buttons.count == 3,
+          let newest = group.target(1, now: 11), let second = group.target(2, now: 11) else {
+        return check(false, "create numbered results")
+    }
+    check(newest.relative == "Desktop/new.pdf" && second.relative == "Desktop/Bravo.pdf", "positions match displayed order")
+    check(second.verifiedURL()?.lastPathComponent == "Bravo.pdf", "same file eligible after approval")
+    check(result?.rows.allSatisfy { Set($0.keys) == ["path", "modified"] } == true, "no selection IDs in history")
+    check(group.position(for: group.buttons[1], now: 129.9) == 2, "opaque button identifies second file")
+    check(group.position(for: group.buttons[1], now: 130) == nil, "expire after two minutes")
+    for token in ["", second.relative, "2", UUID().uuidString] {
+        check(group.position(for: token, now: 20) == nil, "reject invalid selection ID")
+    }
+    check(result?.selection(now: 20)?.position(for: group.buttons[1], now: 21) == nil, "old button never carries over")
+    for n in [0, 4, -1, Int.max, Int.min] { check(group.target(n, now: 11) == nil, "bounds \(n)") }
+    check(group.target(1, now: 9) == nil && group.target(1, now: 130) == nil, "time check on voice and after review")
+    check(ActionScope.$current.withValue(stop) { second.verifiedURL() } == nil, "stopped before Finder")
+    let bravo = home.appendingPathComponent(second.relative)
+    try fm.moveItem(at: bravo, to: home.appendingPathComponent("Desktop/moved.pdf"))
+    check(second.verifiedURL() == nil, "moved target")
+    try fixture(second.relative, tomorrow.addingTimeInterval(-1))
+    check(second.verifiedURL() == nil, "replacement with identical size and date")
+    try fm.removeItem(at: bravo)
+    try fm.createSymbolicLink(at: bravo, withDestinationURL: home.appendingPathComponent("Other/outside.pdf"))
+    check(second.verifiedURL() == nil, "symlink substitution")
+    try Data("changed".utf8).write(to: home.appendingPathComponent(newest.relative))
+    try fm.setAttributes([.modificationDate: tomorrow], ofItemAtPath: home.appendingPathComponent(newest.relative).path)
+    check(newest.verifiedURL() == nil, "modified during review")
+    try fixture("Desktop/line\nbreak.pdf", tomorrow.addingTimeInterval(20))
+    let unusual = LocalSearch.scan(top, home: home)
+    check(unusual?.selection(now: 1)?.buttons.first == "", "ambiguous names have no action")
+    check(unusual?.selection(now: 1)?.target(1, now: 2) == nil, "no voice action for ambiguous name")
 }

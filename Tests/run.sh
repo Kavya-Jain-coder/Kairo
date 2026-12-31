@@ -20,10 +20,10 @@ bash -n Benchmarks/profile.sh
 bash Tests/profile.sh
 bash -n Benchmarks/performance.sh
 swiftc -frontend -parse Benchmarks/*.swift
-swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -typecheck Sources/{Performance,RecognitionTurn,VoiceGeneration,SingleUse,ActionScope,LocalSearch,Routine,PermissionReply,Dictation,FileQuery,SearchIntent,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,PracticePreview,AutoRoute,Text,Commands}.swift
+swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -typecheck Sources/{Performance,RecognitionTurn,VoiceGeneration,SingleUse,ActionScope,LocalSearch,Routine,PermissionReply,Dictation,FileQuery,FinderRequest,SearchIntent,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,PracticePreview,AutoRoute,Text,Commands}.swift
 swiftc -frontend -parse Sources/*.swift
 swiftc -frontend -parse -D PROBE Sources/*.swift
-swiftc -swift-version 5 Sources/{Conversation,Performance,RecognitionTurn,VoiceGeneration,SingleUse,TargetPolicy,RecipientPolicy,ActivityLabel,LocalSearch,ActionScope,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,PracticePreview,AutoRoute,LocalChat,PermissionReply,Dictation,FileQuery,SearchIntent,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/FileQueries.swift Tests/main.swift -o build/tests/core
+swiftc -swift-version 5 Sources/{Conversation,Performance,RecognitionTurn,VoiceGeneration,SingleUse,TargetPolicy,RecipientPolicy,ActivityLabel,LocalSearch,ActionScope,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,PracticePreview,AutoRoute,LocalChat,PermissionReply,Dictation,FileQuery,FinderRequest,SearchIntent,Commands,Endpoint,Routine,Service,Store,Text,Prompt}.swift Tests/Support.swift Tests/FileQueries.swift Tests/main.swift -o build/tests/core
 ./build/tests/core
 swiftc -swift-version 5 -warnings-as-errors -parse-as-library Sources/{PracticeSession,PracticeTake}.swift Tests/Practice.swift -o build/tests/practice
 ./build/tests/practice

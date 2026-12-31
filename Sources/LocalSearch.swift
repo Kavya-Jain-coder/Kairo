@@ -50,9 +50,80 @@ struct LocalSearch: Sendable {
         }
     }
 
+    // Only the native app holds these snapshots. A view sends back an opaque
+    // ID, never a path, a file URL, or a permission to open the document.
+    struct FinderTarget: Sendable {
+        fileprivate struct Version: Equatable, Sendable {
+            let device, inode, bytes: UInt64
+            let modified: Date
+            let created: Date?
+
+            init?(_ info: [FileAttributeKey: Any]) {
+                guard info[.type] as? FileAttributeType == .typeRegular,
+                      let device = info[.systemNumber] as? NSNumber,
+                      let inode = info[.systemFileNumber] as? NSNumber,
+                      let bytes = info[.size] as? NSNumber,
+                      let modified = info[.modificationDate] as? Date else { return nil }
+                self.device = device.uint64Value
+                self.inode = inode.uint64Value
+                self.bytes = bytes.uint64Value
+                self.modified = modified
+                created = info[.creationDate] as? Date
+            }
+        }
+
+        fileprivate let absolute: String
+        fileprivate let version: Version
+        let relative: String
+
+        // Recheck immediately after one-time approval. A symlink, moved file,
+        // changed version or replacement invalidates this exact result.
+        func verifiedURL() -> URL? {
+            guard !ActionScope.stopped,
+                  let current = LocalSearch.canonical(absolute), current.utf8.elementsEqual(absolute.utf8),
+                  let info = try? FileManager.default.attributesOfItem(atPath: absolute),
+                  Version(info) == version else { return nil }
+            let url = URL(fileURLWithPath: absolute, isDirectory: false)
+            guard !LocalSearch.isSensitive(url), url.pathExtension.lowercased() != "app" else { return nil }
+            return url
+        }
+    }
+
+    struct Selection: Sendable {
+        static let lifetime: TimeInterval = 120
+        let id = UUID()
+        private let created: TimeInterval
+        private let targets: [FinderTarget?]
+        let buttons: [String]
+
+        fileprivate init(_ targets: [FinderTarget?], now: TimeInterval) {
+            self.created = now
+            self.targets = targets
+            buttons = targets.map { $0 == nil ? "" : UUID().uuidString }
+        }
+
+        func target(_ position: Int, now: TimeInterval) -> FinderTarget? {
+            guard now >= created, now - created < Self.lifetime,
+                  position > 0, position <= targets.count else { return nil }
+            return targets[position - 1]
+        }
+
+        func position(for token: String, now: TimeInterval) -> Int? {
+            guard !token.isEmpty, let i = buttons.firstIndex(of: token),
+                  target(i + 1, now: now) != nil else { return nil }
+            return i + 1
+        }
+    }
+
+    func selection(now: TimeInterval) -> Selection? {
+        guard hits.contains(where: { $0.target != nil }) else { return nil }
+        return Selection(hits.map(\.target), now: now)
+    }
+
     private struct Hit: Sendable {
         let path: String
         let modified: Date?
+        let target: FinderTarget?
     }
     private var hits: [Hit] = []
     private var timeZone: TimeZone = .current
@@ -181,7 +252,14 @@ struct LocalSearch: Sendable {
                 }
                 let relative = String(file.dropFirst(base.count + 1))
                 guard !relative.split(separator: "/").contains(where: { $0.hasPrefix(".") }) else { continue }
-                result.include(Hit(path: relative, modified: modified), filter: filter)
+                // A sanitized or visually ambiguous name is display-only.
+                var target: FinderTarget?
+                if relative.utf8.count <= 1024, !relative.has(#"[\p{C}\p{Zl}\p{Zp}`�]"#),
+                   file.utf8.elementsEqual(url.path.utf8),
+                   let version = FinderTarget.Version(attributes) {
+                    target = FinderTarget(absolute: file, version: version, relative: relative)
+                }
+                result.include(Hit(path: relative, modified: modified, target: target), filter: filter)
                 if filter.order == nil && result.hits.count == filter.limit {
                     result.partial = true
                     return result

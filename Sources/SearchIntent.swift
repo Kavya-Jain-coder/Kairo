@@ -22,6 +22,7 @@ enum SearchIntent: Equatable {
     }
 
     case files(Folder, FileQuery)
+    case reveal(Int), resultHelp
     case web(String, String)
     case reviewGoogle(String)
     case clarify, unsupported, filters, blocked, attachment
@@ -43,7 +44,7 @@ enum SearchIntent: Equatable {
     var keepsQueryLocal: Bool {
         switch self {
         case .reviewGoogle, .web: return false
-        case .files, .attachment, .unsupported, .filters, .blocked, .clarify, .playback, .externalPlayer: return true
+        case .files, .reveal, .resultHelp, .attachment, .unsupported, .filters, .blocked, .clarify, .playback, .externalPlayer: return true
         }
     }
 
@@ -75,6 +76,7 @@ enum SearchIntent: Equatable {
     }
 
     static func parse(_ input: String) -> Self? {
+        if let request = resultRequest(input) { return request }
         let raw = input.precomposedStringWithCompatibilityMapping.swap(#"[\u200B\uFEFF]"#, "")
         let hasSearch = raw.has(seeking)
         let media = raw.has(mediaRequest)

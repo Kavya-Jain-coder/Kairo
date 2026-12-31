@@ -141,6 +141,7 @@ For a message, open the intended chat and select its empty message field. Try **
 | “Search my Downloads for budget” | Review the folder and name, then select **Allow once**. Kairo checks filenames locally. |
 | “Find all PDFs in Downloads” | After approval, matches the .pdf extension, including .PDF. A text file named PDF-guide.txt stays out. |
 | “Downloads mein latest 3 PDFs dikhao” | Shows up to three PDFs, most recently modified first. |
+| “Doosri file Finder mein dikhao” | As your next command, selects result 2 in Finder after a separate on-screen review. |
 | “Find PDFs modified today in Documents” | Uses the local calendar day shown on the review card. |
 | “Find the oldest 2 PDFs named invoice in Downloads” | Matches PDF filenames containing “invoice” and sorts by modification time. |
 | “Desktop mein invoice search karo” | Searches Desktop after the same on-screen approval. |
@@ -148,6 +149,8 @@ For a message, open the intended chat and select its empty message field. Try **
 | “Search for scholarships” | Kairo asks where to search. Repeat the full request with a destination. |
 | “Search Google for scholarships” | Sends the search to Google in your browser. |
 | “Search Google for why my Mac is not charging” | Review the question on screen before sending it to Google. |
+
+After a search, click **Show in Finder** or say “Show result 2 in Finder” within two minutes, before another command. Check the path and choose **Allow once**. Kairo asks Finder to select the file. Finder may display a preview depending on your settings.
 
 The built-in filename search works without an AI service. Inbox and calendar searches are unsupported in this path. [Search scope and privacy](docs/guide.md#searching-by-name)
 

@@ -331,7 +331,7 @@ struct FollowUpWindow {
         if ending.has(#"^(?:(?:thanks |thank you )?(?:that is|thats) all i (?:needed|wanted)|bas itna hi (?:tha|chahiye tha)|बस इतना ही(?: था| चाहिए था)?)$"#) { return .stop }
         if s.has(#"^(?:धन्यवाद|शुक्रिया|हो गया)[।.!]?$"#) || words.has(#"^(?:thanks|thank you(?: so much)?|shukriya|done|ho gaya|bas itna hi|that's (?:it|all)|kuch nahi|nothing)$"#) { return .stop }
         let quick = Speech.quick(s)
-        if quick != .nothing && (explicit || answeringQuestion || quick != nil ||
+        if quick != .nothing && (explicit || answeringQuestion || quick != nil || SearchIntent.resultRequest(s) != nil ||
             Speech.addressed(s) || Speech.isContinuation(Speech.bare(s)) || ReferenceIntent.parse(s) != nil) { return .submit }
         let left = deadline - now
         return left >= 0.5 ? .resume(left) : .stop
