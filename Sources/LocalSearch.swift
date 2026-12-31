@@ -42,6 +42,11 @@ struct LocalSearch: Sendable {
                      entryLimit: Int = 12_000, seconds: Double = 3) -> Self? {
         guard !ActionScope.stopped else { return nil }
         guard let base = canonical(home.path) else { return Self(partial: true) }
+        let fileType = SearchIntent.fileExtension(term)
+        func matches(_ url: URL) -> Bool {
+            if let fileType { return url.pathExtension.lowercased() == fileType }
+            return url.lastPathComponent.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
         var result = Self()
         let fm = FileManager.default
         let deadline = ProcessInfo.processInfo.systemUptime + seconds
@@ -87,7 +92,7 @@ struct LocalSearch: Sendable {
                 }
                 guard type == .typeRegular, !isSensitive(url), !url.lastPathComponent.hasPrefix("."),
                       url.pathExtension.lowercased() != "app",
-                      url.lastPathComponent.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { continue }
+                      matches(url) else { continue }
                 guard let file = canonical(url.path), file.hasPrefix(root + "/") else {
                     result.partial = true
                     continue

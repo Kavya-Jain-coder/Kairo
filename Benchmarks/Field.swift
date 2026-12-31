@@ -16,6 +16,7 @@ extension Example {
         case .search(.files(let folder, let term)): return match("search", "files", folder.rawValue, term)
         case .search(.unsupported): return match("search", "unsupported")
         case .search(.clarify): return match("search", "clarify")
+        case .search(.playback), .search(.externalPlayer): return "playback.clarify"
         case .search(.web), .search(.reviewGoogle): return "web"
         case .dictation(.type(let body)): return match("dictation", "type", body)
         case .dictation(.message(let to, let body, let app)):

@@ -34,15 +34,18 @@ struct Routine: Codable, Equatable {
     // strip an outer refusal, question or correction to find a saved label.
     static func request(_ text: String) -> Request? {
         guard text.has(#"\b(?:routine|रूटीन)\b"#), DictationIntent.parse(text) == nil else { return nil }
-        let s = (Speech.afterWake(text, first: true) ?? text).lowercased().trimmed
-            .swap(#"[.!।]$"#, "").swap(#"\s+"#, " ")
+        func normalized(_ value: String) -> String {
+            value.lowercased().swap(#"[.!।]$"#, "").swap(#"\s+"#, " ")
+        }
+        let s = normalized(CommandInput.body(text))
         let prefixes = ["run routine ", "start routine ", "routine chalao ", "रूटीन चलाओ "]
         let suffixes = [" routine chalao", " रूटीन चलाओ"]
         let label: String
         if let prefix = prefixes.first(where: { s.hasPrefix($0) }) {
             label = String(s.dropFirst(prefix.count))
         } else if let suffix = suffixes.first(where: { s.hasSuffix($0) }) {
-            label = String(s.dropLast(suffix.count))
+            // Here the label comes first. "Just Chill" is not "Chill".
+            label = String(normalized(CommandInput.withoutWake(text)).dropLast(suffix.count))
         } else {
             return s.has(#"\b(?:run routine|start routine|routine chalao|रूटीन चलाओ)\b"#) && Speech.blocksActions(text) ? .blocked : nil
         }

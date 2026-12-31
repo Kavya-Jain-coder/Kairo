@@ -137,6 +137,7 @@ For a message, open the intended chat and select its empty message field. Try **
 | Try this | What happens |
 | --- | --- |
 | “Search my Downloads for budget” | Review the folder and name, then select **Allow once**. Kairo checks filenames locally. |
+| “Find all PDFs in Downloads” | After approval, matches the .pdf extension, including .PDF. A text file named PDF-guide.txt stays out. |
 | “Desktop mein invoice search karo” | Searches Desktop after the same on-screen approval. |
 | “Search Finder for notes” | Checks Downloads, Documents and Desktop only. |
 | “Search for scholarships” | Kairo asks where to search. Repeat the full request with a destination. |
@@ -144,6 +145,14 @@ For a message, open the intended chat and select its empty message field. Try **
 | “Search Google for why my Mac is not charging” | Review the question on screen before sending it to Google. |
 
 The built-in filename search works without an AI service. Inbox and calendar searches are unsupported in this path. [Search scope and privacy](docs/guide.md#searching-by-name)
+
+### Check where a command goes
+
+- **Private commands** such as “Just remember that my project is Pine” and “Please, message Sam saying I’ll be late” go to a local review. Check the exact text before approving. For a dry run, open **Commands → Practice** and use sample data.
+- **Playback** requires a clear destination for a named item. “Play music” controls playback on your Mac. “Play rain sounds on YouTube” sends a query to YouTube. A request for a private recording or a Spotify playlist stays on the Mac and prompts you to use its app.
+- **App names** such as “Open Find My”, “Open Google Photos” and “Open Google Translate” require the matching installed app. When Kairo cannot find it, it explains what happened.
+
+These protections cover recognized commands. Unfamiliar phrasing can still reach your configured AI service. [See examples and limits](docs/guide.md#playback-and-app-names).
 
 ## Add AI
 

@@ -11,14 +11,14 @@ enum PersonalIntent: Equatable {
     private static let owner = #"(?:mera|meri|mere|मेरा|मेरी|मेरे)"#
 
     static func parse(_ input: String, saved: Set<String> = []) -> Self? {
-        let body = (Speech.afterWake(input, first: true) ?? input).trimmed
-        let personal = body.has(#"^(?:please )?(?:remember|recall|forget|yaad rakho|याद रखो|actually[,]? my |(?:actually[,]? )?(?:set|use|change) .{1,80} (?:as |to )?my (?:browser|editor|code editor|notes app))\b"#)
+        let body = CommandInput.body(input)
+        let personal = body.has(#"^(?:remember|recall|forget|yaad rakho|याद रखो|actually[,]? my |(?:actually[,]? )?(?:set|use|change) .{1,80} (?:as |to )?my (?:browser|editor|code editor|notes app))\b"#)
         let mentionsRole = body.has(#"\b(?:my|mera|meri|mere|मेरा|मेरी|मेरे)\s+\#(roles)\b"#)
         guard personal || mentionsRole || body.has(#"^(?:what(?: is|['’]s) my |mera |meri |mere |मेरा |मेरी |मेरे |actually|use |set |change )"#) else { return nil }
         guard body.utf8.count <= 1024, !body.has(#"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]"#) else {
             return personal || mentionsRole ? .blocked : nil
         }
-        let line = body.swap(#"^please "#, "", [.caseInsensitive]).swap(#"[.!।]$"#, "").trimmed
+        let line = body.swap(#"[.!।]$"#, "").trimmed
         let question = line.swap(#"[?？]$"#, "").trimmed
         let unsafe = Speech.blocksActions(input) || Speech.refusalBeforeWake(input)
         let blocked = unsafe || line.contains("?") || line.contains("？")

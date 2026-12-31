@@ -151,7 +151,8 @@ import UserNotifications
         let plan = selectedRoutine.map { AutoRoute(routine: $0) } ?? AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
             continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60,
             personalKeys: Set(personal.snapshot.entries.map(\.label)))
-        let route = store.settings.automatic || plan.handledOnDevice ? plan : nil
+        let protectedLaunch = plan.exactLaunch
+        let route = store.settings.automatic || plan.handledOnDevice || protectedLaunch ? plan : nil
         let spokenCommand = !plan.handledOnDevice && files.isEmpty && s ? Speech.quick(text) : nil
         if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() }
         let reference = plan.handledOnDevice || route?.explicit == true ? nil : ReferenceIntent.parse(text)
@@ -226,6 +227,9 @@ import UserNotifications
                     handleSearch(request)
                 case .clarify:
                     showRoute("On Mac · Clarify")
+                    if protectedLaunch {
+                        return finishLocal(hindi ? "इस नाम का ऐप नहीं मिला। कोई वेबसाइट नहीं खोली।" : "I couldn't find that exact app on this Mac. I didn't open a website.", failed: false)
+                    }
                     finishLocal(hindi ? "मैं यह कमांड पक्की नहीं कर पाया। ऐप या काम का नाम साफ़ बोलो।" : "I couldn't confirm that command. Try one action with a specific target, like “open Notes” or “scroll down”.", failed: false)
                 case .blocked:
                     finishLocal(route.text.isEmpty ? "Add a question after the model name." : "Local chat cannot read attachments. Remove them to chat locally.", failed: true)
@@ -321,6 +325,10 @@ import UserNotifications
 
     private func handleSearch(_ request: SearchIntent) {
         switch request {
+        case .playback:
+            finishLocal(hindi ? "कहाँ चलाना है? निजी रिकॉर्डिंग उसके ऐप में खोलो। मैंने ऑनलाइन कुछ नहीं खोजा।" : "Where should I play it? Open private recordings in their own app. For a public video, say “Play rain sounds on YouTube”. Nothing was searched.", failed: false)
+        case .externalPlayer:
+            finishLocal(hindi ? "वही ऐप खोलकर उसमें चलाओ। मैंने कहीं और नहीं खोजा।" : "Play that item in the app you named. I didn't search another service.", failed: false)
         case .reviewGoogle(let query):
             reviewGoogle(query)
         case .files(let folder, let term):
@@ -341,8 +349,9 @@ import UserNotifications
         localJob = Task {
             guard id == turn, busy, !ActionScope.stopped else { return }
             let folders = folder.roots.joined(separator: ", ")
+            let filter = SearchIntent.fileExtension(term).map { "File extension — .\($0)" } ?? "Name contains “\(term)”"
             let question = Ask(key: "local.search", title: "Search filenames on this Mac?",
-                               detail: "Folders — \(folders)\nName contains “\(term)”\nNo contents are read. Results stay in this window.", always: false)
+                               detail: "Folders — \(folders)\n\(filter)\nNo contents are read. Results stay in this window.", always: false)
             let decision = await approval(question)
             guard id == turn, busy, !ActionScope.stopped else { return }
             guard decision == .yes else {

@@ -6,13 +6,13 @@ import Foundation
 extension Speech {
     /// A request without its politeness: "ab ek kaam karo, Chrome kholo na" is "Chrome kholo".
     static func bare(_ s: String) -> String {
-        let lead: String = "^(?:(?:please|kairo|now|just|ab|abhi|achh?a|accha|ok|okay|haan|han|na|bhai|yaar|suno|sun|arr?e|arey|oye|zara|jara|jaldi(?: se)?|ek baar|toh?|and|aur|so|um+|uh+|hmm+|hey|hello|well|actually|mere liye)[\\s,]+)+"
+        let lead: String = "^(?:(?:kairo|now|ab|abhi|achh?a|accha|ok|okay|haan|han|na|bhai|yaar|suno|sun|arr?e|arey|oye|zara|jara|jaldi(?: se)?|ek baar|toh?|and|aur|so|um+|uh+|hmm+|hey|hello|well|actually|mere liye)[\\s,]+)+"
         let task: String = "^(?:(?:ek|ye|yeh|yah|is|iss|mera|meri|mera ek|ek chh?ota sa)\\s+)?ka+m\\s+kar(?:o|do|iye|na| do| dijiye| dena)?(?:\\s+na)?[\\s,]+"
         let you: String = "^(?:(?:can|could|will|would)\\s+you\\s+(?:please\\s+|just\\s+)?|i\\s+want\\s+(?:you\\s+)?to\\s+|(?:go ahead and|just)\\s+|(?:kya\\s+)?(?:tum|aap|tu)\\s+)"
         // Standalone "now" is optional. Keep "right now" intact so it cannot leave a stray "right".
         let tail: String = "(?:[\\s,]+(?:please|plz|(?<!\\bright\\s{1,8})now|na|yaar|bhai|for me|ab|abhi|jaldi(?: se)?|zara|ok|okay|kya|kairo|mere liye))+$"
-        var t = (afterWake(s, first: true) ?? s).trimmed.swap("[.!?।…]+$", ""), was = ""
-        repeat { was = t; t = t.swap(lead, "", [.caseInsensitive]).swap(task, "", [.caseInsensitive]).swap(you, "", [.caseInsensitive]).swap(tail, "", [.caseInsensitive]).trimmed.swap("[.!?।…,]+$", "") } while t != was
+        var t = CommandInput.withoutWake(s).swap("[.!?।…]+$", ""), was = ""
+        repeat { was = t; t = CommandInput.stripCourtesy(t).swap(lead, "", [.caseInsensitive]).swap(task, "", [.caseInsensitive]).swap(you, "", [.caseInsensitive]).swap(tail, "", [.caseInsensitive]).trimmed.swap("[.!?।…,]+$", "") } while t != was
         // "khol sakte ho", "khol doge": the same wish as "khol do"
         return t.swap("\\b(khol|kar|chala|laga|baja|suna|bata|dikha|likh|bhej)\\s+(?:sakte|sakta|sakti|paoge|doge|dogi)(?:\\s+(?:ho|hai|hain))?$", "$1 do", [.caseInsensitive]).trimmed
     }
@@ -79,11 +79,10 @@ extension Speech {
         let on: String = "(?:par|pe|per|mein|me|on|in)"
         let play: String = "(?:chala(?:o| ?do| dijiye)|play(?:\\s+(?:karo|kar ?do|kar))?|laga(?:o| ?do)|baja(?:o| ?do)|suna(?:o| ?do)|dikha(?:o| ?do)|dekhn[ai] hai|sunn[ai] hai|chalu(?:\\s+(?:karo|kar ?do)))"
         let seek: String = "(?:(?:search|sarch|serch)(?:\\s+(?:karo|kar ?do|kar|kijiye|maro))?|dhoo?ndh?(?:o| ?do)|khoj(?:o| ?do))"
-        let media: String = "(?:gaan[aeo]|gana|gane|song|songs|video|videos|bhajan|ghazal|trailer|qawwali|podcast)"
-        let parts: [String: String] = ["on": on, "play": play, "seek": seek, "media": media]
+        let parts: [String: String] = ["on": on, "play": play, "seek": seek]
         var all: [(String, String)] = []
         func add(_ kind: String, _ p: String) { var t = p; for (k, v) in parts { t = t.replacingOccurrences(of: "<\(k)>", with: v) }; all.append((kind, t)) }
-        add("play", "youtube\\s+<on>\\s+(.+?)\\s+<play>"); add("play", "(.+?)\\s+youtube\\s+<on>\\s+<play>"); add("play", "play\\s+(.+?)\\s+on\\s+youtube")
+        add("youtubePlay", "youtube\\s+<on>\\s+(.+?)\\s+<play>"); add("youtubePlay", "(.+?)\\s+youtube\\s+<on>\\s+<play>"); add("youtubePlay", "play\\s+(.+?)\\s+on\\s+youtube")
         add("youtube", "youtube\\s+<on>\\s+(.+?)\\s+<seek>"); add("youtube", "(.+?)\\s+youtube\\s+<on>\\s+<seek>"); add("youtube", "search\\s+(?:for\\s+)?(.+?)\\s+on\\s+youtube"); add("youtube", "(?:open\\s+)?youtube\\s+(?:and\\s+|aur\\s+)?search\\s+(?:for\\s+)?(.+)")
         add("youtube", #"search youtube for (.+)"#)
         add("google", "google\\s+<on>\\s+(.+?)\\s+<seek>")
@@ -92,18 +91,17 @@ extension Speech {
         add("google", #"search (?:for )?(.+?) on google"#)
         add("google", #"google (?:for |karo )?(.+)"#)
         add("google", #"(.+?) google (?:karo|kar ?do|kar|kijiye|maro)"#)
-        add("play", "(.+?\\s+<media>)\\s+<play>"); add("play", "(?:mujhe\\s+)?(.+?)\\s+baja(?:o| ?do)"); add("play", "play\\s+(?:the\\s+)?(?:song\\s+|video\\s+)?(.+)")
         return all
     }()
-    static func hunt(_ t: String, explicitWeb: Bool = false) -> Quick? {
-        for (kind, p) in hunts where explicitWeb || kind == "play" {
+    static func hunt(_ t: String) -> Quick? {
+        for (kind, p) in hunts {
             guard let r = try? NSRegularExpression(pattern: "^(?:\(p))$"), let m = r.firstMatch(in: t, range: NSRange(t.startIndex..., in: t)), let g = Range(m.range(at: 1), in: t) else { continue }
             let q = String(t[g]).swap("^(?:the|a|an|ek|koi|mujhe|for)\\s+", "").trimmed, n = q.split(separator: " ").count
             guard q.count > 1, q.count <= 80, n <= 12 else { return nil }
             if q.has("^(?:it|this|that|ye|yeh|isko|ise|usko|woh|video|the video|song|gaana|music|kuch|something|anything|koi|next|previous|agla|pichla|pause|stop|again|youtube|google|whatsapp|chrome)$|^(?:it|this|that|the same|ye|yeh|isko)\\s|\\sko$") { return nil } // "isko search karo", "Rahul ko search karo": not for the web
-            if kind != "play", q.has("\\b(?:box|bar|field)\\b|(?:^|\\s)(?:likho|likh ?do|type karo|kholo|dabao|karo|kar ?do)$") { return nil } // a place to type in, or only a verb: not a search
+            if kind != "youtubePlay", q.has("\\b(?:box|bar|field)\\b|(?:^|\\s)(?:likho|likh ?do|type karo|kholo|dabao|karo|kar ?do)$") { return nil } // a place to type in, or only a verb: not a search
             if kind == "google", q.has("\\b(?:files?|folders?|photos?|documents?|mails?|emails?|messages?|chats?|contacts?|settings?|notes?|reminders?|calendar)\\b") { return nil } // those are on the Mac, not on the web
-            if kind == "play", q.has("\\b(?:alarm|timer|reminder|presentation|slideshow|code|program|script|game|test|app)\\b") { return nil }
+            if kind == "youtubePlay", q.has("\\b(?:alarm|timer|reminder|presentation|slideshow|code|program|script|game|test|app)\\b") { return nil }
             return .find(kind, q)
         }
         return nil
@@ -222,6 +220,12 @@ extension Speech {
     static func quick(_ s: String) -> Quick? {
         guard DictationIntent.parse(s) == nil else { return nil }
         if let search = SearchIntent.parse(s) { return search.instant }
+        return deviceQuick(s)
+    }
+
+    /// Never performs a search. Media routing uses this to distinguish a
+    /// complete transport command from a request to play a named item.
+    static func deviceQuick(_ s: String) -> Quick? {
         guard !blocksActions(s) else { return nil }
         // Keep the page noun and possessive out of the generic launch grammar.
         if s.contains("के") || s.contains("पन्ने") || s.contains("पेज") || s.localizedCaseInsensitiveContains("panne") {
@@ -244,7 +248,6 @@ extension Speech {
             if t.has("^(?:\(day))$") { return .tell("date") }
         }
         if let n = opens(b) { return .open(n) }
-        if command == s, let f = hunt(t) { return f }
         if let n = closes(b) { return .close(n) }
         return nil
     }

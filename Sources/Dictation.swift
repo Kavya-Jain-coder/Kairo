@@ -61,8 +61,7 @@ enum DictationIntent: Equatable, Sendable {
 
     static func parse(_ input: String) -> Self? {
         guard input.has(#"\b(?:type|dictate|message|msg|text|likho|likh do|मैसेज|संदेश|टाइप|लिखो|लिख दो)\b"#) else { return nil }
-        let request = (Speech.afterWake(input, first: true) ?? input).trimmed
-            .swap(#"^(?:(?:please|zara|jara|ज़रा|जरा|कृपया)[ ,]+|(?:can|could|would|will) you (?:please )?){1,3}"#, "", [.caseInsensitive])
+        let request = CommandInput.body(input)
         let starts = request.has(#"^(?:type|dictate|message|text|likho|likh do|टाइप|लिखो|लिख दो)\b"#)
         let named = request.has(#"^send\b.{0,100}\b(?:message|text)\b.{0,110}(?:\b(?:saying|that|reading)\b|:)|^.{1,100} (?:ko|को) .{0,42}(?:message|msg|text|मैसेज|संदेश) .{1,30} (?:ki|कि)\b"#)
         let refusal = #"\b(?:don['’]?t|do not|never|not|no|mat|na|nahi+n?|nhi|ना|मत|नहीं)\b"#

@@ -643,6 +643,23 @@ do {
     expectNames(LocalSearch.scan(.finder, term: "BUDGET", home: filesTest),
                 ["Downloads/2026/Budget.PDF", "Documents/Budget.docx", "Desktop/Budget.xlsx"], "Finder restricted to three folders")
 
+    let pdfs = ["Downloads/2026/Budget.PDF", "Downloads/Second.pdf", "Downloads/sub/Third.PdF"]
+    for path in pdfs.dropFirst() + ["Downloads/PDF-guide.txt", "Downloads/version.pdf.txt", "Downloads/.hidden/secret.pdf"] {
+        try fixture(path)
+    }
+    for phrase in ["PDF", "the PDF", "PDFs", "all PDFs", "all the PDF files", ".pdf", "pDf file"] {
+        let request = plan("Find \(phrase) in Downloads", deep: true)
+        check(request.destination == .search(.files(.downloads, "PDF")), "whole extension request \(phrase)")
+        expectNames(LocalSearch.scan(.downloads, term: phrase, home: filesTest), pdfs, "filter \(phrase)")
+    }
+    expectNames(LocalSearch.scan(.downloads, term: "PDF-guide", home: filesTest), ["Downloads/PDF-guide.txt"], "literal name")
+    for ext in ["csv", "zip", "txt", "docx", "xlsx", "pptx"] {
+        check(SearchIntent.fileExtension("all \(ext)s") == ext, "plural for \(ext)")
+    }
+    for name in ["design.pdf", "PDF guide", "project PDFs", "pdf.txt", "pdf backup", "all files"] {
+        check(SearchIntent.fileExtension(name) == nil, "do not broaden filename \(name)")
+    }
+
     // Alternate spellings of the home directory are fine. Links below it are not.
     let fixtureHome = filesTest.appendingPathComponent("private/var/Case #1 with spaces", isDirectory: true)
     try fixture("private/var/Case #1 with spaces/Downloads/2026/April #1/College Budget.PDF")
@@ -1529,6 +1546,91 @@ func checkWorkspaces() throws {
     check(try Data(contentsOf:url) == corrupt, "keep corrupt file untouched")
 }
 try checkWorkspaces()
+
+// Use the same routes as live requests, with synthetic data and no model, microphone or tools.
+func checkIntentBoundaries() {
+    let local: [(String, AutoRoute.Destination)] = [
+        ("remember that my project is Pine", .personal(.save("project", "Pine"))),
+        ("type the words do not disturb", .dictation(.type("do not disturb"))),
+        ("message Sam saying I'll be late", .dictation(.message(to: "Sam", body: "I'll be late", app: nil))),
+        ("save my current workspace as Coding", .workspace(.capture("Coding"))),
+        ("run routine Study time", .routine(.run("study time"))),
+        ("find all PDFs in Downloads", .search(.files(.downloads, "PDF")))
+    ]
+    for prefix in ["Just ", "Please, ", "Could you ", "Kairo, just ", "Kairo, please, just ",
+                   "Would you kindly ", "PLEASE，\u{00A0}just ", "Zara ", "कृपया "] {
+        for (words, target) in local {
+            let line = prefix + words
+            for phrase in [line, Speech.spokenInput(line)] {
+                let route = plan(phrase, deep: true, follow: true)
+                check(route.destination == target, "private \(phrase) got \(route.destination)")
+                check(route.text.isEmpty && !route.tryInstant && route.handledOnDevice, "no model payload or instant action")
+            }
+            let attached = plan(line, files: true)
+            check(attached.handledOnDevice && attached.text.isEmpty, "attachment keeps private route")
+            let override = plan("Ask Groq, " + line)
+            check(override.handledOnDevice && override.text.isEmpty && !override.tryInstant, "private before provider")
+        }
+    }
+    check(plan("Just message Sam saying Please, just wait  here!").destination ==
+          .dictation(.message(to: "Sam", body: "Please, just wait  here!", app: nil)), "keep literal prefix inside body")
+    check(plan("Just Chill workspace kholo").destination == .workspace(.resume("Just Chill")), "workspace label first")
+    check(plan("Please, find routine in Downloads").destination == .search(.files(.downloads, "routine")), "literal local term")
+    check(plan("Search Finder for message").destination == .search(.files(.finder, "message")), "local message filename")
+    check(plan("Hey, text Sam: later", deep: true).destination == .dictation(.clarify), "unknown message prefix")
+    check(Speech.quick("Now please open Notes") == .open("Notes"), "courtesy after a filler")
+    check(PracticePreview.read("Just remember that my project is Pine").label == "Personal memory needs a review", "redacted memory preview")
+    check(Routine.request("Kairo, Just Chill routine chalao") == .run("just chill"), "suffix label preserved")
+    check(Routine.request("Just run routine Just Chill") == .run("just chill"), "prefix label preserved")
+    check(plan("No, Kairo, just remember that my project is Pine").destination == .personal(.blocked), "don't discard refusal")
+    check(plan("Just don't run routine Study time").destination == .routine(.blocked), "negated routine")
+    check(plan("No, Kairo, just message Sam saying hello").destination == .dictation(.cancelled), "refusal before wake")
+    for line in ["Hey, could you maybe remember my project as Pine", "Well, message Sam saying see you",
+                 "Please — type the words Hello", "Hey, run routine Study time", "Just reme\u{200B}mber this",
+                 "Ask Groq, maybe message Sam saying see you", "Please, just remember\nthat my project is Pine"] {
+        let route = plan(line, deep: true)
+        check(route.handledOnDevice && route.text.isEmpty && !route.tryInstant && !route.reviewedLiteral, "hold uncertain \(line)")
+    }
+    for question in ["Explain how to send a message to a friend", "How do I send a text to a group?",
+                     "What is a type in Swift?", "How do I play chess?", "Explain a morning routine"] {
+        let r = plan(question)
+        check(!r.handledOnDevice && Speech.quick(question) == nil, "chat stays chat \(question)")
+    }
+    for name in ["Google Photos", "Find My", "Google Translate"] {
+        for command in ["Open \(name)", "Kairo, just launch \(name)", "\(name) kholo"] {
+            let r = plan(command, deep: true)
+            check(r.tryInstant && r.exactLaunch && r.destination == .clarify, "exact launch with local fallback \(command)")
+            check(Speech.quick(command) == .open(name), "not a search \(command)")
+        }
+        check(Speech.quick("Don't open \(name)") == nil, "negative launch")
+    }
+    for line in ["Find my photos", "Find my recordings", "Search Google for my photos", "Open Find My and search for Sam"] {
+        check(!plan(line).exactLaunch && Speech.quick(line) == nil, "no named launch \(line)")
+    }
+    for line in ["Play my last recording", "Play my voice memo", "Meri recording bajao", "मेरी रिकॉर्डिंग चलाओ",
+                 "Play my latest Zoom recording", "Play rain sounds", "Play my recording on YouTube",
+                 "Play session.m4a on YouTube", "Play rain on YouTube and then open Notes",
+                 "Play my playlist on Spotify", "Play rain sounds on Spotify", "Play on Apple Music",
+                 "Play rain on Spotify on YouTube", "Spotify par music chalao", "Play rain on YouTube Music",
+                 "Just play my recording", "Don't play rain sounds on YouTube", "Na play rain sounds on YouTube"] {
+        for variant in [line, "Ask Groq, " + line, "Kairo, " + line] {
+            let r = plan(variant, deep: true, follow: true)
+            check(r.isSearch && !r.tryInstant && r.text.isEmpty && Speech.quick(variant) == nil, "private or ambiguous playback \(variant)")
+        }
+    }
+    check(plan("Play rain sounds on Spotify").destination == .search(.externalPlayer), "name the limitation")
+    for line in ["Play rain sounds on YouTube", "YouTube par rain sounds chalao", "Rain sounds YouTube pe bajao"] {
+        check(plan(line).destination == .search(.web("youtubePlay", "rain sounds")), "explicit destination \(line)")
+        check(Speech.quick(line) == .find("youtubePlay", "rain sounds"), "only explicit playback")
+        check(plan(line, files: true).destination == .search(.attachment), "no web request with files")
+    }
+    for line in ["Play music", "Music chalao", "गाना चलाओ"] {
+        check(Speech.quick(line) == .music("play") && !plan(line).isSearch, "transport command \(line)")
+    }
+    check(PracticePreview.read("Find PDFs in Downloads").label == "Find in Downloads · .pdf", "show extension in practice")
+    check(PracticePreview.read("Play my last recording").label == "Playback needs a destination", "no playback in practice")
+}
+checkIntentBoundaries()
 
 func checkPractice() {
     let clock = PracticePreview.read("What time is it?")

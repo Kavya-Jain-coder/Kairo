@@ -3,6 +3,32 @@ import Synchronization
 
 /* Pure text logic: no AppKit, no audio, so it can be tested on its own. */
 
+/// The command families share a boundary. Remove only leading courtesy words
+/// and their separators. Never normalize the trailing message, filename or label.
+/// Consent, refusal and safety checks still inspect the original utterance.
+enum CommandInput {
+    private static let courtesy = #"^(?:(?:please|pls|kindly|just|zara|jara|ज़रा|जरा|कृपया|(?:can|could|would|will)\p{Zs}+you)[\p{Zs},，،]+){1,6}"#
+
+    static func withoutWake(_ raw: String) -> String {
+        (Speech.afterWake(raw, first: true) ?? raw).trimmed
+    }
+
+    /// Questions about an action can be chat. An embedded payload, private
+    /// target or second instruction still requires the normal safety checks.
+    static func generalQuestion(_ words: String) -> Bool {
+        words.has(#"^(?:what (?:is|are)|explain|describe|how (?:to|do i|can i)|why does)\b"#)
+            && !words.has(#"\b(?:my|our|me|saying|reading|that|then|actually|instead|exactly|remember|recall|forget|mera|meri|mere)\b|[:;\r\n]"#)
+    }
+
+    static func body(_ raw: String) -> String {
+        stripCourtesy(withoutWake(raw))
+    }
+
+    static func stripCourtesy(_ command: String) -> String {
+        command.swap(courtesy, "", [.caseInsensitive])
+    }
+}
+
 /// Patterns are compiled once: a spoken sentence is tried against a few hundred of them.
 private enum Patterns {
     private static let patterns = Mutex<[String: NSRegularExpression]>([:])

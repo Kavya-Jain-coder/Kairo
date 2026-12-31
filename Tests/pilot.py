@@ -48,7 +48,7 @@ def save(page, folder, expected):
     file.save_as(path)
     record = json.loads(path.read_text())
     assert record["code"] == expected and len(record) == 22
-    assert record["schema"] == "kairo-pilot-3" and record["build"] == "2.5 · Build 21"
+    assert record["schema"] == "kairo-pilot-3" and record["build"] == "2.5 · Build 22"
     assert record["revision"] == page.locator("#target-source").text_content()
     assert json.loads(page.locator("pre").text_content()) == record
     return record

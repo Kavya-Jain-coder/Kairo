@@ -26,14 +26,22 @@ struct PracticePreview: Equatable {
         let route = AutoRoute(input, attached: false, deep: false)
         if route.explicit { return Self("AI is off in practice") }
         switch route.destination {
+        case .personal(.save), .personal(.correct), .personal(.forget), .personal(.note):
+            return Self("Personal memory needs a review")
         case .dictation(.type): return Self("Dictation needs a review")
         case .dictation(.message): return Self("Message needs a review")
         case .workspace(.capture(let name)): return Self("Save workspace · " + name, comparable: true)
         case .workspace(.resume(let name)): return Self("Resume workspace · " + name, comparable: true)
         case .workspace(.remove(let name)): return Self("Remove workspace · " + name, comparable: true)
         case .search(.files(let folder, let query)):
-            return Self("Find in " + folder.rawValue + " · " + query, comparable: true)
+            let filter = SearchIntent.fileExtension(query).map { "." + $0 } ?? query
+            return Self("Find in " + folder.rawValue + " · " + filter, comparable: true)
         case .search(.clarify): return Self("Search needs a destination")
+        case .search(.playback): return Self("Playback needs a destination")
+        case .search(.externalPlayer): return Self("Use the named player · No web lookup")
+        case .search(.web("youtubePlay", let query)): return Self("Play on YouTube · " + query, comparable: true)
+        case .personal(.clarify), .dictation(.clarify), .workspace(.clarify):
+            return Self("Private request · Please rephrase")
         default: break
         }
         guard !Speech.blocksActions(input) else { return Self("Action blocked", protective: true) }

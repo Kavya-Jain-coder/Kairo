@@ -375,7 +375,7 @@ extension MacTools {
                     (await tool("open_app", ["name": name]), "Opened \(name).", "\(name) खोल दिया।")
                 }
             }
-            guard let site = Self.sites[plain(n)] else { return nil }; let name = n.prefix(1).uppercased() + n.dropFirst()
+            guard !SearchIntent.exactApp(plain(n)), let site = Self.sites[plain(n)] else { return nil }; let name = n.prefix(1).uppercased() + n.dropFirst()
             return Instant(now: "Opening", what: name) { (await tool("open_url", ["url": "https://" + site]), "Sent \(name) to your browser.", "\(name) browser में भेजा।") }
         }
         switch q {
@@ -400,7 +400,8 @@ extension MacTools {
             func address(_ base: String, _ key: String) -> String { var c = URLComponents(string: base)!; c.queryItems = [URLQueryItem(name: key, value: words)]; return c.url?.absoluteString ?? base }
             if kind == "google" { return Instant(now: "Searching", what: words.clipped(40)) { (await tool("open_url", ["url": address("https://www.google.com/search", "q")]), "Searched Google.", "Google पर search कर दिया।") } }
             if kind == "youtube" { return Instant(now: "Searching YouTube", what: words.clipped(40)) { (await tool("open_url", ["url": address("https://www.youtube.com/results", "search_query")]), "Searched YouTube.", "YouTube पर search कर दिया।") } }
-            return Instant(now: "Playing", what: words.clipped(40)) {
+            guard kind == "youtubePlay" else { return nil }
+            return Instant(now: "Playing on YouTube", what: words.clipped(40)) {
                 if let id = await Self.firstVideo(words) { return (await tool("open_url", ["url": "https://www.youtube.com/watch?v=" + id]), "Sent the video link to your browser.", "वीडियो लिंक browser में भेजा।") }
                 return (await tool("open_url", ["url": address("https://www.youtube.com/results", "search_query")]), "Here is what YouTube found.", "YouTube पर ये मिला।")
             }

@@ -98,7 +98,8 @@ If you say “Send a message to Asha”, “Asha ko message kar do” or “आ�
 
 Try “Search Downloads for invoice”, “Find budget.xlsx in Documents”, “Desktop mein report search karo” or “डाउनलोड्स में रसीद खोजो”. Select **Allow once** on the permission card to search the displayed folders. A spoken “yes” cannot approve this search. macOS may also ask for folder access.
 
-- **Scope.** Choose Downloads, Desktop or Documents. “Search Finder for budget” checks those three folders under your home directory. Kairo matches a substring in the filename, including its extension, ignoring case and accents. It skips hidden entries, symlinks, application bundles, package contents and common key files.
+- **Scope.** Choose Downloads, Desktop or Documents. “Search Finder for budget” checks those three folders under your home directory. For a name such as “Project A.pdf”, Kairo looks for the text anywhere in the filename, ignoring case and accents. It skips hidden entries, symlinks, application bundles, package contents and common key files.
+- **Types.** “Find PDF in Downloads”, “Find PDFs in Downloads” and “Find all the PDF files in Downloads” all show the same extension filter. It also recognizes CSV, ZIP, TXT, DOCX, XLSX and PPTX. Check the extension or name on the review card. “All” keeps the same limits.
 - **Results.** Kairo shows relative paths on screen and speaks a count. It reads no file contents and grants no permission to open or share a match. The scan stops at 12 matches, 12,000 entries or about three seconds of scanning. Access errors or limits produce an incomplete search notice. A macOS permission prompt or a slow filesystem can extend the wait.
 - **Privacy.** For recognized filename searches, Kairo keeps the query and results out of model prompts and web requests. They remain visible in the current conversation. Search is checked before Deep, AI switching, or a model prefix. Remove attachments and repeat the full search without a provider prefix. Stop or deny to cancel.
 - **Other destinations.** “Search for budget” asks for the destination. Kairo does not remember the missing search terms for you. Say the whole request again. Conflicting destinations and unsupported private searches such as “Search my inbox for invoices” stay on the Mac. “Search YouTube for Swift tutorials” and “Search Google for Swift tutorials” contact the named website.
@@ -106,6 +107,18 @@ Try “Search Downloads for invoice”, “Find budget.xlsx in Documents”, “
 A troubleshooting question such as “Search Google for why my Mac is not charging” shows a one-time preview. Check the query and choose **Allow once** to send it to Google or **Not now** to cancel. This review applies to a limited set of questions with a negative such as “not” or “won’t”. Ordinary explicit web searches can open immediately.
 
 These rules recognize specific phrasing. Other AI tasks, including “Check my calendar”, file reads and requests about your screen, can send information to your chosen service. Keep sensitive content out of general AI requests.
+
+## Playback and app names
+
+“Play music”, “Music chalao” and “Next song” use Mac playback controls. For public videos say “Play rain sounds on YouTube” or “YouTube par rain sounds chalao”. The query goes to YouTube, which can return a first video or search results. Check the wording in **Commands → Practice** to preview the route without sending the query.
+
+For “Play my voice memo”, open the recording in its own app. For “Play rain sounds on Spotify”, use Spotify. Kairo has no direct playback integration for a named Spotify track. When the destination is unclear, repeat the complete request with the intended service.
+
+“Open Find My”, “Open Google Photos” and “Open Google Translate” look for that exact app name in the usual Mac app folders. If it is missing, Kairo stops. “Find my photos” is a separate request and remains subject to private search restrictions.
+
+## Private command wording
+
+You can begin with “Just”, “Please,”, “Could you” or “Zara”. For example, “Just message Sam saying Please, wait here” keeps “Please, wait here” as the draft. No words in the draft count as approval. A recognized private command still uses its local flow when Deep is active. For an incomplete request, remove any attachment or AI prefix and say the full command again. Unrecognized speech can still be interpreted as an AI request. Use sample names and avoid sensitive data when trying new phrases.
 
 ## Local command examples
 

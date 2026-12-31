@@ -18,7 +18,8 @@ extension MacTools {
             if n == want { return 200 }; if n.hasPrefix(want) { return 150 - extra }; if (" " + n).contains(" " + want) { return 110 - extra }; if n.contains(want) || (n.count > 3 && want.contains(n)) { return 70 - extra }
             let w = want.split(separator: " "); return w.count > 1 && w.allSatisfy { n.contains($0) } ? 45 - extra : 0
         }
-        return all.map { ($0, score($0)) }.filter { $0.1 > 0 }.max { $0.1 < $1.1 }
+        let minimum = SearchIntent.exactApp(want) ? 200 : 1
+        return all.map { ($0, score($0)) }.filter { $0.1 >= minimum }.max { $0.1 < $1.1 }
     }
     func openApp(_ a: Args) async throws -> [Out] {
         guard let u = Self.findApp(str(a, "name")) else { throw Fail("There is no app called \"\(str(a, "name"))\" on this Mac.") }

@@ -23,8 +23,12 @@ enum WorkspaceIntent: Equatable {
 
     static func parse(_ raw: String) -> Self? {
         guard raw.has(#"\b(?:work(?:\p{Zs}+|[‐‑-])?spaces?|वर्कस्पेस)\b"#) else { return nil }
-        let subject = (Speech.afterWake(raw, first: true) ?? raw).trimmed
-        let prefix = #"^(?:(?:please|ab|zara) )?"#
+        // In a label-first phrase, a word such as “Just” may belong to
+        // the name. Never silently select a shorter workspace instead.
+        let original = CommandInput.withoutWake(raw)
+        let labelFirst = original.has(#"^just .+ work[ ‐‑-]?space (?:kholo|resume karo|restore karo|save karo)[.!।]?$"#)
+        let subject = labelFirst ? original : CommandInput.stripCourtesy(original)
+        let prefix = #"^ab "#
         let marker = #"(?:work[ ‐‑-]?space|वर्कस्पेस)"#
         // Normalize punctuation at command boundaries only. Keep the
         // actual name and all refusal words intact.
