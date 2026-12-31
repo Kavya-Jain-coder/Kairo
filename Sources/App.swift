@@ -31,6 +31,7 @@ final class Strip: NSView {
         NSApp.mainMenu = menu(); makeStatusItem(); makeHotKey()
         kairo.greetAloud = !login && !kairo.shouldWelcome && !CommandLine.arguments.contains("--quiet")
         bridge = Bridge { [weak self] m in self?.receive(m) }; kairo.ui = { [weak self] e in guard let self else { return }; self.widget.on(e); if e["t"] as? String != "level" || self.seen { self.bridge.on(e) }; if e["t"] as? String == "settings" { self.floating(self.kairo.store.settings.widget) } }
+        kairo.liveCheck.send = { [weak self] event in self?.bridge.on(event) }
         kairo.practice.send = { [weak self] event in self?.bridge.on(event) }
         // The ordinary window can be on another Space. Use the same
         // all-Spaces panel as the user-initiated Review action when hidden.
@@ -157,7 +158,8 @@ final class Strip: NSView {
         switch m["t"] as? String {
         case "ready": kairo.ready(); shown()
         case "ask": kairo.ask(m["text"] as? String ?? "")
-        case "pageLost": kairo.closePractice()
+        case "pageLost": kairo.liveCheck.clear(); kairo.closePractice()
+        case "liveCheck": kairo.handleLiveCheck(m, foreground: seen && window.isKeyWindow)
         case "practice": kairo.handlePractice(m, foreground: seen && window.isKeyWindow)
         case "tryClock": kairo.tryClock(id)
         case "talk": kairo.talk()

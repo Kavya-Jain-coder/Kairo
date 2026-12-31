@@ -128,6 +128,10 @@
     <button type="button" data-d="once" class="go">Allow once</button>
   </div>
   <button id="recover" type="button" hidden></button>
+  <div id="live-bar" hidden>
+    <button type="button" id="live-review" aria-controls="live-check"></button>
+    <div id="live-quick"></div>
+  </div>
   <div id="tips"></div>
   <ul id="files" aria-label="Attached files"></ul>
   <form id="cmd">
@@ -154,6 +158,35 @@
   <header><button id="memory-back" aria-label="Back to settings" type="button" hidden><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7"/></svg></button><h2 id="settings-title">Settings</h2><button type="button" id="set-close" aria-label="Close settings"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
   <div class="body" id="settings-main">
     <div id="about-build"><span>Kairo <span id="build"></span></span><button id="quick-start" type="button">Quick start</button></div>
+    <details id="live-check">
+      <summary>Live voice check <span id="live-badge">Optional</span></summary>
+      <div id="live-intro">
+        <p>Rate real tasks as you use Kairo. Try asking the time in your own words. Mark whether the answer helped.</p>
+        <p><strong>Real commands can run.</strong> Your usual AI and permission settings apply. For a dry run, use Commands → Practice.</p>
+        <p>Up to 10 minutes or 20 attempts. This check keeps only counts, ratings and timing in memory. It never turns on the mic or wake listening.</p>
+        <button type="button" id="live-start" class="lc-main" disabled>Start live check</button>
+      </div>
+      <div id="live-report" hidden>
+        <div class="lc-metrics">
+          <div><span>Worked</span><strong id="live-worked"></strong></div>
+          <div><span>Missed</span><strong id="live-missed"></strong></div>
+          <div><span>False wakes</span><strong id="live-false"></strong></div>
+        </div>
+        <p id="live-totals" role="status"></p>
+        <p id="live-sources" hidden></p>
+        <div class="lc-time"><span>Median turn time</span><strong id="live-median"></strong></div>
+        <p id="live-timing"></p>
+        <div class="lc-actions">
+          <button type="button" class="lc-main" id="live-finish">Finish check</button>
+          <button type="button" id="live-miss">Log missed wake</button>
+          <button type="button" id="live-clear">Clear results</button>
+        </div>
+        <p id="live-help"></p>
+        <ol id="live-rows" aria-label="Voice attempts, newest first"></ol>
+        <p>Only you rate success. Tap a selected rating to undo it. Results clear on New Conversation, screen lock, interface reload or quit.</p>
+      </div>
+      <p id="live-note" role="status" hidden></p>
+    </details>
     <details id="beta-check">
       <summary>Beta check</summary>
       <p id="beta-note"></p>
@@ -289,6 +322,7 @@
 <script src="doc.js"></script>
 <script src="library.js"></script>
 <script src="practice.js"></script>
+<script src="live.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

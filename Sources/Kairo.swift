@@ -9,6 +9,8 @@ import UserNotifications
     var present: () -> Void = {}, onScreen: () -> Bool = { true }
     let store = Store.shared, voice = Voice(), ears = Ears(), tools = MacTools()
     let practice = PracticeSession()
+    let liveCheck = LiveCheck()
+    private var voiceSource: LiveCheck.Source?
     private var talkGeneration = 0
     let desks = DeskLibrary(url: Store.dir.appendingPathComponent("workspaces.json"))
     var revealDesk: () -> Void = {}
@@ -79,7 +81,7 @@ import UserNotifications
         ears.onPartial = { [weak self] s in if self?.listening == true, !s.isEmpty { self?.ui(["t": "partial", "text": s]) } }
         ears.onFinal = { [weak self] s in self?.finished(s) }
         ears.onWake = { [weak self] alone in self?.woken(alone) }
-        ears.onTrouble = { [weak self] s in self?.listening = false; self?.complain(s); self?.rest() }
+        ears.onTrouble = { [weak self] s in self?.unsubmittedVoice(); self?.listening = false; self?.complain(s); self?.rest() }
         applyVoice(); brain.think(deep: store.settings.deep)
         for a in store.alarms { a.at.timeIntervalSinceNow > -43200 ? arm(a) : cancelAlarm(a.id) }
     }
@@ -98,6 +100,13 @@ import UserNotifications
         } else if !Ears.authorized, !listening { ears.stop() }
         pushSettings()
     }
+    func handleLiveCheck(_ request: [String: Any], foreground: Bool) {
+        guard foreground, !locked else { return }
+        let idle = !busy && !listening && !practice.active && cards.isEmpty && desk == nil
+        liveCheck.request(request, canStart: idle && !voice.active && files.isEmpty && Ears.authorized,
+                          canLogWake: idle && awaits)
+    }
+
     func handlePractice(_ request: [String: Any], foreground: Bool) {
         guard let id = request["id"] as? String, let action = request["action"] as? String else { return }
         if action == "close" {
@@ -134,11 +143,11 @@ import UserNotifications
         voice.hindi = example != .en
         announce(example.answer())
     }
-    func quit() { practice.close(); cancelWork(); dismissCards(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
+    func quit() { liveCheck.clear(); practice.close(); cancelWork(); dismissCards(); ears.stop(); voice.stop(); brain.quit(); dropPasted() }
 
     // MARK: Conversation
 
-    func ask(_ raw: String, spoken s: Bool = false, loose: Bool = false, selectedRoutine: Routine? = nil) {
+    func ask(_ raw: String, spoken s: Bool = false, loose: Bool = false, selectedRoutine: Routine? = nil, via source: LiveCheck.Source? = nil) {
         let text = raw.trimmed; guard !locked, !practice.active, !text.isEmpty else { return }
         if Speech.isHush(text) { return stop() }
         let reply = Speech.consent(text)
@@ -178,6 +187,7 @@ import UserNotifications
         }
         let app = lastApp, answer = lastAnswer, preference = recentPreference
         clearReferences()
+        if s, let source { liveCheck.begin(source, turn: turn) }
         let kind = plan.handledOnDevice || missing != nil ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? "model"
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
@@ -512,6 +522,7 @@ import UserNotifications
             history[i].say = s; history[i].ms = Int(Date().timeIntervalSince(started) * 1000)
             Trace.note("done", "instant \(history[i].ms)ms")
             ui(["t": "tool", "id": "now", "done": true, "text": s, "error": false]); ui(["t": "say", "d": s]); ui(["t": "end", "ms": history[i].ms, "stopped": false])
+            liveCheck.finish(t, .ended)
             if job.aloud, store.settings.voiceOn { voice.say(hindi ? r.hi : r.en) } else { voice.chime(.done) } // an answer is said, a deed only chimes
             settle()
         }
@@ -571,6 +582,7 @@ import UserNotifications
             Trace.note("done", "model \(history[i].ms)ms\(stopped ? " stopped" : "")\(trouble != nil ? " trouble" : "")")
             if stopped { voice.stop() } else { voice.flush() }
             ui(["t": "end", "ms": history[i].ms, "stopped": stopped]); if let trouble { explain(trouble, local: localFailure) }
+            liveCheck.finish(t, stopped ? .interrupted : trouble == nil ? .ended : .issue)
             if !voice.active { settle() } else { refresh() }
         default: break
         }
@@ -613,6 +625,7 @@ import UserNotifications
     private func interruptWork() {
         cancelWork()
         if busy {
+            liveCheck.finish(turn, .interrupted)
             brain.interrupt()
             busy = false
             turn += 1
@@ -632,7 +645,7 @@ import UserNotifications
     }
     func stop() { practice.close(); clearReferences(); lastCloudReply = nil; hindi = false; stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
     func hush() { practice.close(); clearReferences(); lastCloudReply = nil; stopListening(); voice.stop(); spoken = false; ui(["t": "quiet"]); refresh(); rest() }
-    func fresh() { stop(); attachedKeys.removeAll(); turn += 1; busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
+    func fresh() { liveCheck.clear(); stop(); attachedKeys.removeAll(); turn += 1; busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
 
     private func level(_ l: Float, _ b: [Float]) { ui(["t": "level", "l": Double(l), "b": b.map { (Double($0) * 100).rounded() / 100 }]) }
     private func refresh() {
@@ -669,21 +682,29 @@ import UserNotifications
     private func cutIn() { voice.stop(); interruptWork(); later = nil }
     private func listen(patience: Double, chime: Bool) {
         if locked { return rest() }
+        voiceSource = followUp == nil ? .talk : .follow
         listening = true; refresh(); if chime { voice.chime(.listen) }
         ears.listen(patience: patience, hints: hints, loose: followUp != nil); if store.settings.voiceOn { voice.preload() }; brain.warm()
     }
     private func hearAnswer() {
         guard !locked, let card = cards.first else { return }
+        voiceSource = nil
         answeringCardID = card.id
         listening = true; ears.speaking(nil); refresh(); voice.chime(.listen)
         ears.listen(patience: 12, hints: hints, deaf: 0.2)
     }
     /// Waiting for its name. Never behind a locked screen: whoever is in the room then may not be the person.
     private var awaits: Bool { !practice.active && store.settings.wake && !locked && Ears.authorized }
-    private func lock(_ on: Bool) { locked = on; if on { stop(); ears.stop() } else if !busy, !listening { rest() } }
-    private func stopListening() { answeringCardID = nil; followUp = nil; if listening { listening = false; ears.stop() } }
+    private func lock(_ on: Bool) { locked = on; if on { liveCheck.clear(); stop(); ears.stop() } else if !busy, !listening { rest() } }
+    private func unsubmittedVoice() {
+        if listening, cards.isEmpty, let voiceSource { liveCheck.empty(voiceSource) }
+        voiceSource = nil
+    }
+    private func stopListening() { unsubmittedVoice(); answeringCardID = nil; followUp = nil; if listening { listening = false; ears.stop() } }
     private func finished(_ transcript: String) {
         guard listening, !practice.active else { return }
+        let source = voiceSource
+        voiceSource = nil
         listening = false
         let expected = answeringCardID
         answeringCardID = nil
@@ -705,7 +726,10 @@ import UserNotifications
         }
         guard expected == nil else { return rest() }
         let s = Speech.spokenInput(transcript)
-        if s.isEmpty { spoken = false; refresh(); return rest() }
+        if s.isEmpty {
+            if let source { liveCheck.empty(source) }
+            spoken = false; refresh(); return rest()
+        }
         let loose = followUp != nil
         if let window = followUp {
             let model = store.settings.automatic && s.has(#"^ask (?:locally|groq)\b"#)
@@ -721,12 +745,13 @@ import UserNotifications
             case .submit: break
             }
         }
-        voice.chime(.heard); ask(s, spoken: true, loose: loose)
+        voice.chime(.heard); ask(s, spoken: true, loose: loose, via: source)
     }
     private func woken(_ alone: Bool) {
         guard !locked, !practice.active else { ears.stop(); return }
         if alone { voice.chime(.listen); return }
         guard awaits else { ears.stop(); return }
+        voiceSource = cards.isEmpty ? .wake : nil
         answeringCardID = cards.first?.id
         tools.hands.prepare()
         if cards.isEmpty { cutIn(); followUp = nil; if !onScreen() { present() } } else { voice.stop() }
@@ -886,6 +911,7 @@ import UserNotifications
             ui(["t": "show", "d": details])
         }
         ui(["t": "end", "ms": ms, "stopped": failed])
+        liveCheck.finish(turn, failed ? .issue : .ended)
         if store.settings.voiceOn { voice.say(message) } else { voice.chime(failed ? .fail : .done) }
         settle()
     }
@@ -1005,6 +1031,7 @@ import UserNotifications
     // MARK: The HUD has (re)loaded
 
     func ready() {
+        liveCheck.clear()
         closePractice()
         let h = Calendar.current.component(.hour, from: Date()), name = store.settings.name, hi = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
         let greet = name.isEmpty ? "\(h < 5 ? "Hello" : hi). What would you like to do?" : "\(hi), \(name). What are we working on?".swap("^Still up, (.*?)\\. What", "Still up, $1? What"), aloud = greetAloud && store.settings.voiceOn && history.isEmpty && !busy && !listening && !voice.active && !locked

@@ -34,6 +34,23 @@ If Kairo understands a typed phrase but seems to miss it out loud, compare the t
 
 Practice uses a fixed recording window and the same on-device speech engine as Kairo. It does not exercise live wake timing, turn detection, speech output, app availability or control. It recognizes a subset of built-in meanings. A matching result says nothing about whether a task will finish. The app does not run these commands, approve requests, contact an AI provider or add practice words to history or beta reports. It keeps the current take in memory and displays words on screen. Practice and the separate volunteer form are independent.
 
+## Live voice check
+
+Use this for a short personal trial on your Mac. It observes normal commands while you use Kairo. **Real actions can run and requests can reach your configured AI service.** Start with the built-in clock. Use **Commands → Practice** for an isolated preview before trying an unfamiliar command.
+
+1. Allow the microphone in **Settings → Mac** if needed. Finish the current conversation turn and remove attachments. Open **Settings → Live voice check** and click **Start live check**. This leaves microphone, wake and follow-up preferences unchanged.
+2. Press **Control + Option + K**. When Listening appears, ask the time naturally. Check the answer against your clock. If you expect speech, also listen for the first reply. Mark **Worked** only if the result met your goal. Otherwise choose **Missed**. A reply alone never earns a success.
+3. Try the date in a different language. If follow-ups are enabled, speak while **Listening · No wake word** is visible. With wake listening enabled, try a question beginning with “Kairo” after the follow-up window closes.
+4. Choose **False wake** on a wake attempt if you did not call Kairo. If you did call Kairo and nothing appeared, choose **Live → Log missed wake** once, after waiting for any delayed result. Do this only when wake listening was available and there is no existing row for that attempt. An empty attempt can be marked **Missed** directly.
+5. Select **Live** to review the latest attempt first. You can change a rating, select it again to undo, or remove a manually logged missed wake. **Finish check** stops measurement and lets any active command continue. Use the usual Stop control to interrupt a command. The check finishes automatically after 10 minutes or 20 attempts. A running twentieth attempt can finish within the time limit.
+
+**Reading the results**
+
+- Worked divided by Worked plus Missed is your own task score. Manual missed wakes count as misses. Unrated attempts and false wakes stay outside the denominator. The breakdown separates Talk, Wake and Follow-up. False wakes are a count you marked, with no estimate of wake accuracy per hour.
+- Median turn time covers processing from an accepted command to an ordinary turn end, including any time waiting on review. It excludes recognition before acceptance and does not wait for speech playback to finish. Issues, interruptions, unfinished turns, empty attempts and marked false wakes are excluded. An ended turn may still be rated Missed.
+- Typing, practice, approval replies, quiet follow-up timeouts and ignored background speech are outside this check. A Talk or Wake attempt without a submitted command can appear as **No command**. A stopped check cannot capture later results.
+- The check holds only session counters, sources, turn status, timers and your ratings in memory. It adds no audio capture, transcript storage, upload or export. Normal conversation history and AI handling still apply. **Clear results**, New Conversation, screen lock, an interface reload or quitting clears the check. Hiding the window leaves it running. A personal run cannot establish reliability for other speakers.
+
 ## Choose what opens at launch
 
 The first manual launch opens **Quick start**. Later launches can start with just the floating icon. To see the window as well, choose **Show Kairo** in the menu bar and enable **Settings → Hands-free → Show window on launch**. Quit and open Kairo again to test it. With the floating icon off, manual launches always show a window. Automatic launch at login stays in the background. Your listening preferences are independent of this choice.

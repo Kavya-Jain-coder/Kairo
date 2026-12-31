@@ -22,6 +22,8 @@ swiftc -swift-version 5 Sources/{Conversation,Performance,RecognitionTurn,VoiceG
 ./build/tests/core
 swiftc -swift-version 5 -warnings-as-errors -parse-as-library Sources/{PracticeSession,PracticeTake}.swift Tests/Practice.swift -o build/tests/practice
 ./build/tests/practice
+swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -parse-as-library Sources/LiveCheck.swift Tests/LiveCheckTests.swift -o build/tests/live
+./build/tests/live
 if [[ ${1:-} != --swift-only ]]; then
-  for file in UI/{app,core,doc,library,practice}.js Pilot/pilot.js; do node --check "$file"; done
+  for file in UI/{app,core,doc,library,practice,live}.js Pilot/pilot.js; do node --check "$file"; done
 fi

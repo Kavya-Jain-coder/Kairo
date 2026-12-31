@@ -112,13 +112,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 22")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 23")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "22", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "23", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -291,6 +291,102 @@ def check_commands(page):
     page.keyboard.press("Escape")
     event("cleared")
     print("Passed 90 library phrases, draft protection, interruptions and launch preference")
+
+
+def check_live_voice(page):
+    def event(t, **data):
+        page.evaluate("e => KairoUI.on(e)", dict(t=t, **data))
+
+    def last():
+        return page.evaluate("events.filter(e => e.t === 'liveCheck').at(-1)")
+
+    base = dict(id="session-a", running=True, rows=[], elapsed=0, worked=0, missed=0, accidental=0, timed=0)
+
+    def update(**args):
+        event("liveCheck", **{**base, **args})
+
+    def expect_fit(selector):
+        assert page.locator(selector).evaluate("node => node.scrollWidth <= node.clientWidth + 1"), selector
+
+    page.locator("#input").fill("Unsent draft")
+    start = page.evaluate("events.length")
+    event("settings", settings=dict(mic=False, wake=False))
+    page.locator("#open-settings").click()
+    page.locator("#live-check summary").click()
+    expect(page.locator("#live-start")).to_be_disabled()
+    expect(page.locator("#live-bar")).to_be_hidden()
+    event("settings", settings=dict(mic=True, wake=True))
+    page.locator("#live-start").click()
+    assert last() == dict(t="liveCheck", action="start", id="")
+    update(id="", running=False, refused=True)
+    expect(page.locator("#live-note")).to_contain_text("Finish")
+    page.locator("#live-start").click()
+    update()
+    expect(page.locator("#live-bar")).to_be_visible()
+    expect(page.locator("#input")).to_have_value("Unsent draft")
+    expect(page.locator("#live-quick")).to_contain_text("time")
+    first = dict(number=1, source="talk", status="running", rating="unrated")
+    update(rows=[first])
+    expect(page.locator("#live-quick button")).to_have_count(0)
+    first.update(status="ended", ms=500)
+    update(rows=[first], timed=1, median=500)
+    quick = page.locator("#live-quick")
+    quick.get_by_role("button", name="Worked").click()
+    assert last() == dict(t="liveCheck", id="session-a", action="rate", number=1, rating="worked")
+    first.update(rating="worked")
+    second = dict(number=2, source="wake", status="ended", rating="unrated", ms=800)
+    base.update(rows=[first, second], worked=1, timed=2, median=650)
+    update()
+    expect_fit("#live-bar")
+    quick.get_by_role("button", name="False wake").click()
+    assert last()["number"] == 2 and last()["rating"] == "accidental"
+    second.update(rating="accidental")
+    base.update(accidental=1, timed=1, median=500)
+    update()
+    expect(quick.get_by_role("button", name="False wake")).to_have_attribute("aria-pressed", "true")
+    page.locator("#live-review").click()
+    expect(page.locator("#live-totals")).to_have_text("1 of 1 rated tasks worked · 0 unrated")
+    expect(page.locator("#live-median")).to_have_text("500 ms")
+    expect(page.locator("#live-false")).to_have_text("1")
+    expect(page.locator("#live-sources")).to_have_text("Talk 1/1")
+    event("settings", settings={"wake": False})
+    expect(page.locator("#live-miss")).to_be_hidden()
+    event("settings", settings={"wake": True})
+    page.locator("#live-miss").click()
+    assert last()["action"] == "miss"
+    third = dict(number=3, source="wake", status="missedWake", rating="missed")
+    update(rows=[first, second, third], missed=1)
+    expect(page.locator("#live-sources")).to_have_text("Talk 1/1 · Wake 0/1")
+    expect_fit("#settings-main")
+    page.locator("#live-rows").get_by_role("button", name="Undo missed wake").click()
+    assert last()["action"] == "remove" and last()["number"] == 3
+    update()
+    event("approve", id="priority", title="Review on screen", manual=True)
+    expect(page.locator("#live-bar")).to_be_hidden()
+    expect(page.locator("#approve")).to_be_visible()
+    event("approveGone", id="priority")
+    page.locator("#live-review").click()
+    page.locator("#live-finish").click()
+    assert last()["action"] == "finish"
+    base.update(running=False, elapsed=32500)
+    update()
+    expect(page.locator("#live-finish")).to_be_hidden()
+    expect(page.locator("#live-help")).to_contain_text("32 s")
+    page.locator("#live-rows li").first.get_by_role("button", name="False wake").click()
+    assert last()["rating"] == "unrated"
+    page.locator("#live-clear").click()
+    assert last()["action"] == "clear"
+    update(id="", rows=[], timed=0, worked=0, accidental=0)
+    expect(page.locator("#live-rows li")).to_have_count(0)
+    expect(page.locator("#live-bar")).to_be_hidden()
+    expect(page.locator("#live-median")).to_be_empty()
+    page.locator("#live-check summary").click()
+    page.locator("#set-close").click()
+    assert page.evaluate("n => events.slice(n).every(e => ['liveCheck', 'hole'].includes(e.t))", start)
+    assert page.evaluate("n => !JSON.stringify(events.slice(n)).includes('Unsent draft')", start)
+    expect(page.locator("#input")).to_have_value("Unsent draft")
+    page.locator("#input").fill("")
+    print("Passed opt-in live check, ratings, timing, review priority, draft retention and clearing")
 
 
 def check_personal(page):
@@ -509,6 +605,7 @@ with sync_playwright() as pw:
         check_quick_start(page)
         check_commands(page)
         check_practice(page)
+        check_live_voice(page)
         check_personal(page)
         check_workspace(page)
         page.evaluate("""() => {

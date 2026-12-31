@@ -450,3 +450,42 @@ body:has(#settings.open) #rail { opacity: .78; }
   #practice label, #record-title { font-size:14px; }
   #practice #practice-clear { padding:5px; }
 }
+
+/* The optional live check uses the same settings drawer and dock as the assistant. */
+#live-check { margin: 12px 0 6px; border: 1px solid var(--hair); border-radius: 12px; background: var(--wash); font-size: 13px; }
+#live-check summary { color: var(--beam); padding: 11px 14px; font-size: 14px; cursor: pointer; }
+#live-badge { float: right; color: var(--mid); font: 12px/22px var(--mono); }
+#live-check[open] summary { border-bottom: 1px solid var(--hair); }
+#live-intro, #live-report { padding: 0 14px 13px; }
+#live-check p { color: var(--mid); line-height: 1.5; margin-top: 10px; text-wrap: pretty; }
+#live-check strong { color: var(--ice); font-weight: 600; }
+#live-check button, #live-bar button { border: 1px solid var(--hair); border-radius: 8px; background: var(--wash); color: var(--ink); cursor: pointer; padding: 6px 9px; font-size: 12px; line-height: 1.45; }
+#live-check .lc-main { font-weight: 600; color: #092238; background: var(--beam); }
+#live-start { margin-top: 12px; }
+#live-check button:disabled { opacity: .55; cursor: default; }
+#live-note { padding: 0 14px 14px; }
+#live-check #live-note { margin-top: 0; color: var(--amber); }
+.lc-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 13px 0 0; }
+.lc-metrics div { display: flex; flex-direction: column; gap: 2px; color: var(--mid); font-size: 12px; }
+.lc-metrics strong { font: 22px/1.25 var(--mono); }
+#live-check #live-worked { color: #8ce3ce; }
+#live-check #live-false { color: var(--amber); }
+.lc-time, .lc-entry { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+.lc-time { border-top: 1px solid var(--hair); margin-top: 10px; padding-top: 10px; color: var(--ice); }
+#live-check #live-timing { margin-top: 4px; font-size: 12px; }
+.lc-actions, .lc-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.lc-actions { margin-top: 13px; }
+#live-rows { list-style: none; margin-top: 12px; }
+#live-rows li { padding: 10px 0; border-top: 1px solid var(--hair); }
+.lc-entry { margin-bottom: 6px; color: var(--mid); font-size: 12px; font-variant-numeric: tabular-nums; }
+#live-bar:not([hidden]) { display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; color: var(--mid); font-size: 12px; }
+#live-bar:not([hidden]) ~ #tips, #approve:not([hidden]) ~ #live-bar, #recover:not([hidden]) ~ #live-bar, body:has(#welcome:not([hidden])) #live-bar { display: none; }
+#live-bar #live-review { color: var(--beam); font-variant-numeric: tabular-nums; background: #0e2030; }
+#live-bar.lc-active #live-review::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #85e4cc; margin: 0 6px 2px 0; }
+#live-bar button:not(:disabled):hover, #live-check button:not(:disabled):hover { border-color: var(--beam); }
+#live-bar [aria-pressed=true], #live-check [aria-pressed=true] { color: #0b1620; background: var(--amber); font-weight: 600; }
+#live-bar [data-choice=worked][aria-pressed=true], #live-check [data-choice=worked][aria-pressed=true] { background: #85e4cc; }
+@media (max-width: 450px) {
+  #live-bar:not([hidden]), #live-bar .lc-choices { gap: 4px; }
+  #live-bar button { padding: 6px; }
+}

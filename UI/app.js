@@ -532,6 +532,7 @@ function settings(s) {
   $('#space-count').textContent = S.workspaces?.length || '';
   updateAccess();
   updateBetaCheck();
+  LiveVoice.access(!!S.mic, !!S.wake);
   if (S.workspaces) $('#desk-count').textContent = S.workspaces.length + ' saved · Review apps, windows and links';
   $('#build').textContent = S.version && S.build ? S.version + ' · Build ' + S.build : '';
   $('#wake-hint').textContent = S.micDenied
@@ -667,6 +668,7 @@ function notice(e) {
 /* ---------- events from Swift ---------- */
 const H = {
   practice: VoicePractice.on,
+  liveCheck: LiveVoice.on,
   deskReview: reviewDesk,
   deskGone: clearDesk,
   deskError(e) { $('#desk-note').textContent = e.text; },

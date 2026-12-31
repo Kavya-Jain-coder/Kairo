@@ -91,6 +91,8 @@ Check the label above the request. On a voice-enabled card, **“Yes, go ahead�
 
 **Check what Kairo heard.** Go to **Commands → Practice**, type **Notes kholo** and click **Check**. To compare a spoken version, choose **Record for 5 seconds** and wait for **Speak now**. Kairo shows the final words and compares the built-in meanings without opening Notes. Practice pauses wake listening. Close it to return to your previous setting. [Voice practice and privacy](docs/guide.md#voice-practice)
 
+**Check real tasks.** In **Settings → Live voice check**, select **Start live check**. Use Talk to ask the time in your own words. Tap **Worked** or **Missed** above the message box, then select **Live → Finish check** to review results. Real commands run with your usual permissions and AI settings. The optional check adds no recording or transcript storage. It ends after 10 minutes or 20 attempts. [What the numbers mean](docs/guide.md#live-voice-check)
+
 **Prefer the full window?** Turn on **Settings → Hands-free → Show window on launch**. Kairo will open its window next time you launch the app yourself. Automatic login stays in the background. Use **Shift + Command + P** to switch between pocket and full size.
 
 **A still floating icon is normal.** Its animation pauses after 15 seconds at rest. Wake listening follows your settings. Say “Kairo, kya time ho raha hai?” in one go, or say “Kairo” and wait for the cue before continuing.

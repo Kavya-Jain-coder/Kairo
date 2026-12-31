@@ -74,7 +74,7 @@ with zipfile.ZipFile(path, "a") as archive:
     prefix = "Kairo-Setup/"
     manifest = "Distribution/dependencies.sha256"
     allowed = {"setup.sh", "build.sh", "Info.plist", "Kairo.icns", "README.md", manifest,
-               "Distribution/replace.zsh", "Sources/Bridging.h", "UI/app.js", "UI/library.js", "UI/practice.js", "UI/core.js", "UI/doc.js", "UI/style.css", "UI/index.html",
+               "Distribution/replace.zsh", "Sources/Bridging.h", "UI/app.js", "UI/library.js", "UI/practice.js", "UI/live.js", "UI/core.js", "UI/doc.js", "UI/style.css", "UI/index.html",
                "Distribution/Notices/Apache-2.0.txt", "Distribution/Notices/GPL-3.0.txt",
                "Distribution/Notices/Components.txt"}
     for line in archive.read(prefix + manifest).decode("ascii").splitlines():
@@ -126,7 +126,7 @@ mv "$zip.guide" "$stage/disk-guide.html"
   cd "$kit"
   shasum -a 256 -c Distribution/dependencies.sha256 >/dev/null
   bash -n setup.sh
-  for file in build.sh Sources/main.swift UI/index.html UI/{app,core,doc,library,practice}.js UI/style.css Kairo.icns 'Start Here.html' Distribution/Notices/Components.txt; do
+  for file in build.sh Sources/main.swift UI/index.html UI/{app,core,doc,library,practice,live}.js UI/style.css Kairo.icns 'Start Here.html' Distribution/Notices/Components.txt; do
     [[ -s "$file" ]] || fail "Missing $file."
   done
   [[ $(cat SOURCE.txt) == "$commit" ]] || fail "Wrong source revision."

@@ -35,7 +35,7 @@ final class Web: WKWebView {
 
     func on(_ e: [String: Any]) {
         #if PROBE
-        if e["t"] as? String != "practice" { tap(e) }
+        if e["t"] as? String != "practice", e["t"] as? String != "liveCheck" { tap(e) }
         #endif
         guard live, let d = try? JSONSerialization.data(withJSONObject: e) else { return }
         web.evaluateJavaScript("KairoUI.on(\(String(decoding: d, as: UTF8.self)))", completionHandler: nil)
