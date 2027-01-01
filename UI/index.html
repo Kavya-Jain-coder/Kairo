@@ -121,7 +121,15 @@
 
 <footer id="dock">
   <div id="approve" role="alertdialog" aria-labelledby="ap-title" aria-describedby="ap-guidance" hidden>
-    <div><span id="ap-guidance"></span><p id="ap-title"></p><textarea id="ap-detail" aria-labelledby="ap-title" rows="1" readonly spellcheck="false" hidden></textarea></div>
+    <div>
+      <span id="ap-guidance"></span><p id="ap-title"></p>
+      <textarea id="ap-detail" aria-labelledby="ap-title" rows="1" readonly spellcheck="false" hidden></textarea>
+      <section id="ap-results" aria-label="Change result" hidden>
+        <span>Change result</span>
+        <div id="ap-options" role="group" aria-label="Result numbers"></div>
+        <p>Press Control + Option + K to change by voice.</p>
+      </section>
+    </div>
     <button type="button" data-d="deny">Not now <kbd>esc</kbd></button>
     <button type="button" data-d="task" hidden>This task</button>
     <button type="button" data-d="always">Always allow</button>

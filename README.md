@@ -143,6 +143,7 @@ For a message, open the intended chat and select its empty message field. Try **
 | “Downloads mein latest 3 PDFs dikhao” | Shows up to three PDFs, most recently modified first. |
 | “Doosri file Finder mein dikhao” | As your next command, selects result 2 in Finder after a separate on-screen review. |
 | “Doosri file ka path copy karo” | After a search, review the full path for result 2 before replacing your clipboard. |
+| “Nahi, teesri wali” | Switches a pending Finder or full-path review to result 3. Check the new path before approving. |
 | “Uska path copy karo” | Refers to the only result of a complete search or the file you just approved for Finder. |
 | “Find PDFs modified today in Documents” | Uses the local calendar day shown on the review card. |
 | “Find the oldest 2 PDFs named invoice in Downloads” | Matches PDF filenames containing “invoice” and sorts by modification time. |
@@ -155,6 +156,8 @@ For a message, open the intended chat and select its empty message field. Try **
 After a search, click **Show in Finder** or say “Show result 2 in Finder” within two minutes, before another command. Check the path and choose **Allow once**. Kairo asks Finder to select the file. Finder may display a preview depending on your settings.
 
 For a single file, use **Copy full path** or say “Copy path for result 2”. The review shows the exact text, which may include your Mac username. **Allow once** writes the path to this Mac’s clipboard. Other apps may read it. **Copy all relative paths** copies the displayed list immediately.
+
+**Picked the wrong file?** Before approving, choose a different number under **Change result**, type “Result 3”, or press **Control + Option + K** and say “Nahi, teesri wali” when listening starts. Kairo shows the new path for the same action. Choose **Allow once** on the new card or say “No” to cancel.
 
 The built-in filename search works without an AI service. Inbox and calendar searches are unsupported in this path. [Search scope and privacy](docs/guide.md#searching-by-name)
 

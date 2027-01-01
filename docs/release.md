@@ -17,19 +17,22 @@ From a clean commit, use one of these commands.
 
 Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
 
-For a download in the current folder, run `shasum -a 256 Kairo-2.5-26-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-27-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
 
 ## Beta handoff
 
-Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-26-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
+Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-27-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
 
-- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-26-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
+- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-27-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
 - Test the extracted copy under a clean Mac account. The first-install command refuses an existing installation. For a prepared Mac, share only the form from this kit and use the installed matching build. See [the pilot guide](../Pilot/README.md).
 - Use the [invitation](../Pilot/Invite.txt) to recruit two people privately. Pause for any unexpected action, failure to stop or privacy concern. Record what changed before broadening the group. Report only real self-reported attempts and include skips and limitations.
 - When ready to stage a release, check the exact main commit, review all CI results and use `./release.sh beta-draft` with an authenticated GitHub CLI. This uploads the kit as a **draft**. Verify the newly generated checksum, download and test the draft artifact before making a separate publication decision. If a release needs to be withdrawn, stop distribution, mark the affected revision and tell testers to quit the app. Review the [uninstall guide](guide.md#uninstall).
 
-## Build 26 preflight
+## Build 27 preflight
 
+- Search for three sample PDFs. Choose **Show in Finder** on result 2, press **Control + Option + K** and say “Nahi, teesri wali”. Verify the new path and number. Say “yes” using the same shortcut. Check that Finder stays put until you click **Allow once**, then verify that Finder selects only result 3.
+- Repeat with **Copy full path**. Copy new text in another app before changing the result using the number buttons. Approve the new path and verify the clipboard still holds the newer text. Repeat with a typed “Result 3” and cancel with “Nahi”. Check that no path is copied.
+- Start a review near the end of the two-minute search window. Change results and wait for expiry. Confirm no file action runs and a new search is required.
 - Use sample files and a disposable clipboard value. With two search results, ask “Uska path copy karo”. Check that no write occurs. Repeat the search and say “Doosri file ka path copy karo”. Verify the full path on screen. Select **Not now** and check the old text is intact.
 - Try **Copy full path** again and copy different text in another app while the review is visible. Approve once. Check that the newer clipboard text survives. Separately, approve an unchanged path and paste into a blank TextEdit document. Verify the exact path and spaces.
 - Approve **Show in Finder** on the second result, then ask “Copy its path”. Confirm a separate manual review for the same file. Do not paste file paths into a shell.

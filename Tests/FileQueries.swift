@@ -224,6 +224,52 @@ func testFileQueries() throws {
     check(second.absolute.hasPrefix("/") && second.absolute.hasSuffix("/Desktop/Bravo.pdf"), "complete POSIX path")
     check(publish(success: false) == .failed && writes.count == 2, "write failure is not success")
     writes.removeAll()
+    let corrections: [(String, Int)] = [
+        ("Nahi, teesri wali", 3), ("Nahin teesri waali.", 3), ("Kairo, nahi doosri wali", 2),
+        ("Nhi pehli wali", 1), ("नहीं, तीसरी वाली।", 3), ("काइरो, दूसरी वाली", 2),
+        ("नतीजा ३", 3), ("फाइल नंबर ४", 4), ("No, the third one.", 3),
+        ("Kairo, switch to result 2", 2), ("Change to the first file", 1),
+        ("use the second one instead", 2), ("result number twelve", 12)
+    ] + (1...12).map { ("Result \($0)", $0) }
+    for (phrase, expected) in corrections {
+        check(ResultCorrection.parse(phrase) == .choose(expected), "file correction \(phrase)")
+        check(PermissionReply.evaluate(phrase, manual: true) != .allowOnce, "correction grants nothing \(phrase)")
+        check(PermissionReply.evaluate(phrase, manual: false) != .allowOnce, "no approval elsewhere \(phrase)")
+    }
+    for phrase in ["No", "no, the second one or the third one", "Nahi 3 aur 4", "नहीं, चौथी वाली मत दिखाओ",
+                   "Nahi, teesri wali aur copy karo", "No, result 2 then send", "No, result 99"] {
+        check(ResultCorrection.parse(phrase) == .cancel, "refusal cancels \(phrase)")
+    }
+    for phrase in ["yes", "allow once", "result 2 yes", "yes the second one", "send result 3",
+                   "choose result 01", "result 0", "result 1.5", "result -2", "result 13", "result 2?",
+                   "file 2\nand send", "the second one or third one", "Result 1\u{200B}2",
+                   "show result 2 in Finder", "copy path for result 2", "the second one and open it",
+                   "approve result 2", "/Users/someone/3", "Nahi? the third one", String(repeating: "x", count: 300)] {
+        check(ResultCorrection.parse(phrase) == .unrelated, "no inferred file correction \(phrase)")
+    }
+    for action in [LocalSearch.ResultAction.reveal, .copyPath] {
+        guard let firstReview = LocalSearch.Review(action, number: 1, selection: group, now: 15),
+              let replacement = LocalSearch.Review(replacing: firstReview, with: 2, now: 85),
+              let again = LocalSearch.Review(replacing: replacement, with: 1, now: 104) else {
+            return check(false, "replace a valid review")
+        }
+        check(firstReview.number == 1 && !firstReview.changed && firstReview.file.relative == newest.relative, "original review kept")
+        check(replacement.number == 2 && replacement.file.absolute == second.absolute && replacement.changed, "new target only")
+        check(replacement.selection.id == group.id && replacement.action == action, "scope and operation fixed")
+        check(replacement.choices.prefix(2) == [1,2], "eligible results only")
+        check(again.deadline == 105 && again.active(at: 104.99) && !again.active(at: 105), "90 second card deadline fixed")
+        for n in [-1,0,1,4,Int.max] {
+            check(LocalSearch.Review(replacing: firstReview, with: n, now: 50) == nil, "deny same or unknown option \(n)")
+        }
+        check(LocalSearch.Review(replacing: firstReview, with: 2, now: 105) == nil, "expired review")
+        let late = LocalSearch.Review(action, number: 2, selection: group, now: 119)
+        check(late?.deadline == 130 && late?.active(at: 130) == false, "two minute list deadline preserved")
+    }
+    if let shown, let only = LocalSearch.Review(.copyPath, number: nil, selection: shown, now: 125) {
+        check(only.choices.isEmpty && LocalSearch.Review(replacing: only, with: 1, now: 126) == nil,
+              "no switching away from an approved Finder reference")
+    } else { check(false, "eligible one-file follow-up") }
+
     let bravo = home.appendingPathComponent(second.relative)
     try fm.moveItem(at: bravo, to: home.appendingPathComponent("Desktop/moved.pdf"))
     check(second.verifiedURL() == nil, "moved target")
@@ -240,4 +286,8 @@ func testFileQueries() throws {
     let unusual = LocalSearch.scan(top, home: home)
     check(unusual?.selection(now: 1)?.buttons.first == "", "ambiguous names have no action")
     check(unusual?.selection(now: 1)?.target(1, now: 2) == nil, "no voice action for ambiguous name")
+    if let list = unusual?.selection(now: 1), let card = LocalSearch.Review(.reveal, number: 2, selection: list, now: 2) {
+        check(!card.choices.contains(1), "no correction button for a sanitized path")
+        check(LocalSearch.Review(replacing: card, with: 1, now: 3) == nil, "no spoken switch to a sanitized path")
+    } else { check(false, "expected one eligible result after the ineligible one") }
 }

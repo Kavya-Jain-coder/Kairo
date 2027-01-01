@@ -61,7 +61,17 @@ import UserNotifications
         var always = true, lasts = false, en = "", hi = ""
         var manual: Bool { key == "workspace" || key == "routine" || key == "dictation" || key == "web.search" || key == "local.search" || key == "file.reveal" || key == "file.copyPath" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
-    private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
+    private struct CardReply {
+        let decision: MacTools.Verdict
+        var review: LocalSearch.Review? = nil
+    }
+    private struct Card {
+        let id = UUID().uuidString
+        let ask: Ask
+        let review: LocalSearch.Review?
+        let done: CheckedContinuation<CardReply, Never>
+        var allowAfter: TimeInterval = 0
+    }
 
     private var listening = false, busy = false, spoken = false, clean = true, turn = 0, started = Date(), phase = ""
     private var answeringCardID: String?
@@ -415,34 +425,67 @@ import UserNotifications
         }
     }
 
+    private func fileQuestion(_ review: LocalSearch.Review) -> Ask {
+        switch review.action {
+        case .reveal:
+            return Ask(key: "file.reveal", title: "Show result \(review.number) in Finder?",
+                       detail: "Path from your home folder\n\(review.file.relative)\n\nSelect only. Finder may show a preview.",
+                       always: false)
+        case .copyPath:
+            return Ask(key: "file.copyPath", title: "Copy full path for result \(review.number)?",
+                       detail: "\(review.file.absolute)\n\nReplace the clipboard on this Mac with this text. Other apps may read it.",
+                       always: false)
+        }
+    }
+
+    // Retire the old ID synchronously. Only the new card can resume the
+    // single waiting task, with the exact review that was finally approved.
+    func changeResult(_ id: String, number: Int, foreground: Bool) {
+        guard foreground, !locked, busy, files.isEmpty, !scope.stopped,
+              let card = cards.first, card.id == id, let original = card.review else { return }
+        guard let next = LocalSearch.Review(replacing: original, with: number, now: uptime) else {
+            return answer(id, "deny")
+        }
+        cardClock?.cancel()
+        stopListening()
+        if awaits { ears.standby(hints: hints) }
+        cards[0] = Card(ask: fileQuestion(next), review: next, done: card.done, allowAfter: uptime + 0.45)
+        ui(["t": "approveGone", "id": id])
+        showCard()
+        refresh()
+    }
+
+    func fileReply(_ id: String, text: String) {
+        guard !locked, busy, let card = cards.first, card.id == id, card.review != nil else { return }
+        if Speech.isHush(text) { return stop() }
+        switch ResultCorrection.parse(text) {
+        case .choose(let number):
+            changeResult(id, number: number, foreground: true)
+        case .cancel:
+            answer(id, "deny")
+        case .unrelated:
+            if Speech.consent(text) == .no { return answer(id, "deny") }
+            ui(["t": "notice", "text": "Check the path and approve on screen, or choose Not now."])
+        }
+    }
+
     private func reviewResult(_ action: LocalSearch.ResultAction, number requested: Int?, selection: LocalSearch.Selection?) {
         let id = turn, generation = fileGeneration
         localJob = Task {
             guard id == turn, busy, !ActionScope.stopped else { return }
             let unavailable = hindi ? "यह नतीजा उपलब्ध नहीं है। फिर से खोजो।" : "That result is unavailable or has changed. Search again."
             guard generation == fileGeneration, files.isEmpty, let selection,
-                  let (number, target) = selection.resolve(action, number: requested, now: uptime) else {
+                  let original = LocalSearch.Review(action, number: requested, selection: selection, now: uptime) else {
                 let specific = hindi ? "फिर से खोजो और एक नतीजे का नंबर बताओ।" : "Search again, then name one result, like “Copy path for result 2”."
                 return finishLocal(requested == nil ? specific : unavailable, failed: true)
             }
-            let question: Ask
-            let revision: Int?
-            switch action {
-            case .reveal:
-                revision = nil
-                question = Ask(key: "file.reveal", title: "Show result \(number) in Finder?",
-                               detail: "Path from your home folder\n\(target.relative)\n\nSelect only. Finder may show a preview.",
-                               always: false)
-            case .copyPath:
-                // Check ownership changes without reading the clipboard.
-                revision = NSPasteboard.general.changeCount
-                question = Ask(key: "file.copyPath", title: "Copy full path for result \(number)?",
-                               detail: "\(target.absolute)\n\nReplace the clipboard on this Mac with this text. Other apps may read it.",
-                               always: false)
-            }
-            let decision = await approval(question)
+            // A correction never refreshes the clipboard snapshot or the original timeout.
+            let revision = action == .copyPath ? NSPasteboard.general.changeCount : nil
+            let reply = await requestApproval(fileQuestion(original), review: original)
             guard id == turn, busy, !ActionScope.stopped else { return }
-            guard decision == .yes, generation == fileGeneration, !locked, files.isEmpty else {
+            guard reply.decision == .yes, let approved = reply.review,
+                  approved.selection.id == selection.id, approved.action == action,
+                  generation == fileGeneration, !locked, files.isEmpty else {
                 if action == .copyPath {
                     return finishLocal(hindi ? "पाथ कॉपी नहीं किया।" : "I didn't copy the path.", failed: false)
                 }
@@ -451,9 +494,8 @@ import UserNotifications
             #if PROBE
             if MacTools.dry { return finishLocal("Skipped file action in dry run.", failed: false) }
             #endif
-            guard selection.target(number, now: uptime) != nil else {
-                return finishLocal(unavailable, failed: true)
-            }
+            guard approved.active(at: uptime) else { return finishLocal(unavailable, failed: true) }
+            let number = approved.number, target = approved.file
             switch action {
             case .reveal:
                 guard let url = target.verifiedURL() else { return finishLocal(unavailable, failed: true) }
@@ -839,6 +881,7 @@ import UserNotifications
         if let c = cards.first {
             refresh(); if awaits { ears.standby(hints: hints) }
             guard expected == c.id, !transcript.trimmed.isEmpty else { return }
+            if c.review != nil { return fileReply(c.id, text: transcript) }
             let prompts = [c.ask.en, c.ask.hi, Roman.from(c.ask.hi)]
             switch PermissionReply.evaluate(transcript, manual: c.ask.manual, prompts: prompts) {
             case .stop: return stop()
@@ -890,27 +933,46 @@ import UserNotifications
 
     private func granted(_ a: Ask) -> Bool { a.always && store.settings.allowed[a.key] != nil || a.lasts && scope.granted(a.key) }
     func approval(_ a: Ask) async -> MacTools.Verdict {
-        guard !locked, busy, !ActionScope.stopped else { return .no }
+        let reply = await requestApproval(a, review: nil)
+        return reply.decision
+    }
+    private func requestApproval(_ a: Ask, review: LocalSearch.Review?) async -> CardReply {
+        guard !locked, busy, !ActionScope.stopped else { return CardReply(decision: .no) }
         #if !PROBE
-        guard ActionScope.current === scope else { return .no }
+        guard ActionScope.current === scope else { return CardReply(decision: .no) }
         #endif
-        if granted(a) { return .yes }
-        return await withCheckedContinuation { k in cards.append(Card(ask: a, done: k)); if cards.count == 1 { showCard() } }
+        if review == nil, granted(a) { return CardReply(decision: .yes) }
+        return await withCheckedContinuation { k in
+            cards.append(Card(ask: a, review: review, done: k))
+            if cards.count == 1 { showCard() }
+        }
     }
     private func render(_ c: Card) {
-        ui(["t": "approve", "id": c.id, "title": c.ask.title, "detail": c.ask.detail,
-            "always": c.ask.always, "task": c.ask.lasts, "manual": c.ask.manual])
+        var event: [String: Any] = ["t": "approve", "id": c.id, "title": c.ask.title, "detail": c.ask.detail,
+            "always": c.ask.always, "task": c.ask.lasts, "manual": c.ask.manual]
+        if let review = c.review {
+            event["resultNumber"] = review.number
+            event["choices"] = review.choices
+            event["changed"] = review.changed
+        }
+        ui(event)
     }
     private func showCard() {
         guard let c = cards.first else { return }
-        if granted(c.ask) { return answer(c.id, "once") } // allowed a moment ago, on the card before it
+        if c.review == nil, granted(c.ask) { return answer(c.id, "once") } // allowed a moment ago, on the card before it
         if !onScreen() { present() }
         render(c)
         if c.ask.manual || !spoken { voice.chime(.listen) } else if store.settings.voiceOn { voice.say(hindi ? c.ask.hi : c.ask.en) } else { hearAnswer() } // asked out loud when the request was
-        let w = DispatchWorkItem { [weak self] in self?.answer(c.id, "silence") }; cardClock = w; DispatchQueue.main.asyncAfter(deadline: .now() + 90, execute: w)
+        let id = c.id
+        let timeout = c.review.map { max(0, $0.deadline - uptime) } ?? 90
+        let w = DispatchWorkItem { [weak self] in self?.answer(id, "silence") }
+        cardClock = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: w)
     }
     func answer(_ id: String, _ d: String) {
-        guard let c = cards.first, c.id == id else { return }; cards.removeFirst(); cardClock?.cancel(); ui(["t": "approveGone", "id": id])
+        guard let c = cards.first, c.id == id else { return }
+        if d == "once", uptime < c.allowAfter { return }
+        cards.removeFirst(); cardClock?.cancel(); ui(["t": "approveGone", "id": id])
         answeringCardID = nil
         if listening { listening = false; ears.stop(); if awaits { ears.standby(hints: hints) } }; voice.stop(); if store.settings.voiceOn, busy { voice.begin() }
         let permit = !locked && busy && scope.allows(d, task: c.ask.lasts, always: c.ask.always)
@@ -918,12 +980,13 @@ import UserNotifications
         if permit && d == "task" { scope.grant(c.ask.key) }
         if !permit { scope.blockActions() }
         refresh()
-        c.done.resume(returning: permit ? .yes : d == "silence" ? .silence : .no)
+        let decision: MacTools.Verdict = permit ? .yes : d == "silence" ? .silence : .no
+        c.done.resume(returning: CardReply(decision: decision, review: permit ? c.review : nil))
         showCard()
     }
     /// Did the person choose this app themselves, by having it in front when they asked or by naming it?
     func chose(_ id: String, _ name: String) -> Bool { id == facing || recent.contains { Speech.mentions($0.0, name) } }
-    private func dismissCards() { let all = cards; cards = []; cardClock?.cancel(); for c in all { ui(["t": "approveGone", "id": c.id]); c.done.resume(returning: .no) } }
+    private func dismissCards() { let all = cards; cards = []; cardClock?.cancel(); for c in all { ui(["t": "approveGone", "id": c.id]); c.done.resume(returning: CardReply(decision: .no)) } }
     private static func permission(_ a: Ask) -> String {
         ["screen": "look at the screen", "clipboard": "read the clipboard", "files.find": "search files by name and contents", "files.read": "read files", "hands": "click, type and read in the app in front"][a.key] ?? (a.key.hasPrefix("app:") ? a.title.swap("^Use (.*) for this\\?$", "use $1 even when it was not mentioned") : "run the shortcut “\(a.key.replacingOccurrences(of: "shortcut:", with: ""))”")
     }

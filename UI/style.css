@@ -128,7 +128,14 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: n
 #ap-guidance { display: block; margin-bottom: 3px; color: var(--amber); font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
 #ap-title { overflow-wrap: anywhere; max-height: 14vh; overflow-y: auto; }
 #ap-detail { display: block; margin-top: 6px; width: 100%; resize: none; white-space: pre-wrap; max-height: 30vh; overflow-y: auto; user-select: text; -webkit-user-select: text; }
-#approve button[hidden] { display: none; }
+#approve button[hidden], #ap-results[hidden] { display: none; }
+#ap-results { margin-top: 12px; padding-top: 10px; border-top: 1px solid #ffbe6629; color: #ffe2bf; font: 550 13px/1.4 var(--ui); }
+#ap-options { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+#approve #ap-options button { width: 32px; height: 32px; border: 1px solid #f6be725c; border-radius: 8px; padding: 0; font: 600 13px var(--mono); }
+#approve #ap-options [aria-pressed=true] { color: #241800; border-color: var(--amber); background: var(--amber); opacity: 1; }
+#ap-results p { margin-top: 8px; color: #e2c5a3; font: 12px/1.45 var(--ui); }
+#approve:has(#ap-results:not([hidden])) > div { flex-basis: 100%; }
+#approve:has(#ap-results:not([hidden])) { justify-content: flex-end; }
 #approve button:disabled { opacity: .55; }
 #approve { flex-wrap: wrap; }
  #approve button { padding: 7px 12px; border-radius: 6px; font-size: 13.5px; color: #ffd9ab; white-space: nowrap; } #approve button:hover { background: rgba(255, 183, 101, .14); } #approve .go { background: var(--amber); color: #221302; font-weight: 600; } #approve .go:hover { background: #ffc887; } kbd { font: 11px var(--ui); opacity: .7; margin-left: 3px; }

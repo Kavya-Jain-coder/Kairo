@@ -66,16 +66,19 @@ extension SearchIntent {
             guard let match = pattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
                   let range = Range(match.range(at: 1), in: line) ?? Range(match.range(at: 2), in: line)
             else { continue }
-            let token = String(line[range])
-            let number: Int
-            if token.has(#"^\p{Nd}{1,2}$"#), token.first?.wholeNumberValue != 0 {
-                number = token.compactMap(\.wholeNumberValue).reduce(0) { $0 * 10 + $1 }
-            } else if let index = positions.firstIndex(where: { $0.contains(token) }) {
-                number = index + 1
-            } else { return .resultHelp }
-            guard (1...FileQuery.maximum).contains(number) else { return .resultHelp }
+            guard let number = resultNumber(String(line[range])) else { return .resultHelp }
             return copying ? .copyPath(number) : .reveal(number)
         }
         return .resultHelp
+    }
+
+    static func resultNumber(_ token: String) -> Int? {
+        if token.has(#"^\p{Nd}{1,2}$"#), token.first?.wholeNumberValue != 0 {
+            let value = token.compactMap(\.wholeNumberValue).reduce(0) { $0 * 10 + $1 }
+            return (1...FileQuery.maximum).contains(value) ? value : nil
+        }
+        guard let index = positions.firstIndex(where: { $0.contains(token) }),
+              index < FileQuery.maximum else { return nil }
+        return index + 1
     }
 }

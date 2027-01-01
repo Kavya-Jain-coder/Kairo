@@ -169,6 +169,12 @@ final class Strip: NSView {
         case "hush": kairo.hush()
         case "hide": if window === small { tuckAway() }
         case "set": if let k = m["k"] as? String, let v = m["v"] { kairo.change(k, v, preview: true) }
+        case "changeResult":
+            if let value = m["number"] as? String, let number = Int(value) {
+                kairo.changeResult(id, number: number, foreground: seen && window.isKeyWindow)
+            }
+        case "fileReply":
+            if seen, window.isKeyWindow, let text = m["text"] as? String { kairo.fileReply(id, text: text) }
         case "approve": kairo.answer(id, m["d"] as? String ?? "deny")
         case "deskPresented": kairo.deskPresented(id)
         case "deskAction": kairo.deskAction(m)

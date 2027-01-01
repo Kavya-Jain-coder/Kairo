@@ -82,6 +82,26 @@ function finish() { if (ex) ex.live = false; }
 function paint() { if (!ex || !ex.dirty) return; ex.dirty = false; Doc.render(ex.doc, ex.show, ex.live); }
 function showMore(delta) { if (!ex) return; ex.show += delta; if (ex.show.trim()) { if (view !== 'dossier') show('dossier'); if (!ex.dirty) { ex.dirty = true; requestAnimationFrame(paint); } } }
 
+function reviewOptions(event) {
+  const panel = $('#ap-results'), options = $('#ap-options');
+  options.replaceChildren();
+  panel.hidden = !event?.manual || !Array.isArray(event.choices) || event.choices.length < 2;
+  if (panel.hidden) return;
+  for (const number of event.choices) {
+    const button = el('button', '', String(number));
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Result ' + number);
+    button.setAttribute('aria-pressed', String(number === event.resultNumber));
+    button.disabled = number === event.resultNumber;
+    button.onclick = () => {
+      if (approval === event && button.isConnected) {
+        send({ t: 'changeResult', id: event.id, number: String(number) });
+      }
+    };
+    options.append(button);
+  }
+}
+
 // History contains literal display text only. A fresh search can also
 // include opaque row IDs. Never construct a file URL from a displayed name.
 function expireFileButtons() {
@@ -781,6 +801,8 @@ const H = {
     toggleSettings(false);
     const detail = $('#ap-detail'), box = $('#approve');
     $('#ap-guidance').textContent = e.manual ? 'Approve on screen only' : 'Voice approval applies once';
+    if (e.changed) $('#ap-guidance').textContent = 'Result changed · Approve on screen only';
+    reviewOptions(e);
     $('#ap-title').textContent = e.title;
     detail.value = e.detail || '';
     detail.hidden = !detail.value;
@@ -788,6 +810,7 @@ const H = {
     $('#approve [data-d=always]').hidden = !e.always;
     $('#approve [data-d=task]').hidden = !e.task;
     box.hidden = false;
+    box.scrollTop = 0;
     approval.at = performance.now();
     detail.style.height = 'auto';
     detail.style.height = detail.scrollHeight + 'px';
@@ -797,7 +820,7 @@ const H = {
     const check = () => {
       if (approval !== e) return;
       const remaining = [detail, $('#ap-title')].some(p => p.scrollTop + p.clientHeight + 2 < p.scrollHeight);
-      for (const button of box.querySelectorAll('button:not([data-d=deny])')) button.disabled = remaining;
+      for (const button of box.querySelectorAll('button[data-d]:not([data-d=deny])')) button.disabled = remaining;
       box.querySelector('.go').textContent = remaining ? 'Scroll to review' : 'Allow once';
     };
     detail.onscroll = $('#ap-title').onscroll = check;
@@ -806,7 +829,7 @@ const H = {
     if (!detail.hidden && !$('#input').value.trim()) detail.focus();
     setMode(state);
   },
-  approveGone(e) { if (approval && approval.id === e.id) { approval = null; $('#approve').hidden = true; $('#input').focus(); setMode(state); } },
+  approveGone(e) { if (approval && approval.id === e.id) { approval = null; reviewOptions(null); $('#ap-detail').value = ''; $('#approve').hidden = true; $('#input').focus(); setMode(state); } },
   timers(e) { timers = e.list; if (!timers.length) onTimers(); clock(); }, settings(e) { settings(e.settings); },
   notice,
   view(e) { if (e.v === 'settings') toggleSettings(); if (e.v === 'history' && ($('#log').children.length || view === 'dossier')) show(view === 'dossier' ? 'core' : 'dossier'); if (e.v === 'focus' && $('#settings').inert) (guide.hidden ? input : $('#try-clock')).focus(); },
@@ -847,6 +870,7 @@ function updateComposer() {
 function fit() { updateComposer(); input.style.height = '38px'; input.style.height = Math.min(148, input.scrollHeight) + 'px'; }
 function submit(text) {
   text = text.trim(); if (!text) return; input.value = ''; $('#tips').hidden = false; fit();
+  if (approval?.resultNumber) return send({ t: 'fileReply', id: approval.id, text });
   send({ t: 'ask', text });
 }
 const active = () => busy || state === 'speaking' || state === 'listening';
@@ -856,7 +880,16 @@ input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing)
 $('#send').addEventListener('click', e => { if ((busy || state === 'speaking') && !input.value.trim()) { e.preventDefault(); send({ t: 'stop' }); } });
 $('#mic').onclick = () => send({ t: 'talk' });
 $('#deep').onclick = () => send({ t: 'set', k: 'deep', v: !S.deep }); $('#mute').onclick = () => send({ t: 'set', k: 'voiceOn', v: !S.voiceOn });
-for (const b of document.querySelectorAll('#approve button')) b.onclick = () => { if (!approval || (b.dataset.d !== 'deny' && performance.now() - approval.at < 450)) return; send({ t: 'approve', id: approval.id, d: b.dataset.d }); };
+for (const b of document.querySelectorAll('#approve button[data-d]')) {
+  // Never let a press begun on an older path approve a replacement.
+  let pressed;
+  b.onpointerdown = () => { pressed = approval?.id; };
+  b.onclick = e => {
+    if (!approval || (e.detail && pressed && pressed !== approval.id)) return;
+    if (b.dataset.d !== 'deny' && performance.now() - approval.at < 450) return;
+    send({ t: 'approve', id: approval.id, d: b.dataset.d });
+  };
+}
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; e.preventDefault();
   if (VoicePractice.visible) return VoicePractice.close();

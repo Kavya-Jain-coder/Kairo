@@ -112,13 +112,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 26")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 27")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "26", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "27", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -747,6 +747,50 @@ with sync_playwright() as pw:
         page.keyboard.press("Escape")
         assert page.evaluate("events.at(-1)") == {"t":"approve","id":"send","d":"deny"}
         page.evaluate("KairoUI.on({t:'approveGone',id:'send'})")
+        # Switching paths changes only the proposal. Guard the old and new IDs independently.
+        page.evaluate("""() => KairoUI.on({t:'approve',id:'path1',manual:true,resultNumber:1,
+            choices:[1,3,4,5,6,7,8,9,10,11,12],title:'Copy full path for result 1?',detail:'/example/First.pdf'})""")
+        options = page.locator("#ap-options")
+        expect(options.locator("button")).to_have_count(11)
+        expect(options.get_by_role("button", name="Result 1", exact=True)).to_be_disabled()
+        expect(options.get_by_role("button", name="Result 2", exact=True)).to_have_count(0)
+        assert page.locator("#approve").evaluate("e => e.scrollWidth <= e.clientWidth")
+        page.evaluate("window.oldChoice = document.querySelector('#ap-options button:nth-child(2)')")
+        options.get_by_role("button", name="Result 3", exact=True).click()
+        assert page.evaluate("events.at(-1)") == {"t":"changeResult","id":"path1","number":"3"}
+        # Simulate pressing Allow on the first path and releasing on the new one.
+        once.dispatch_event("pointerdown")
+        page.evaluate("""() => {
+            KairoUI.on({t:'approveGone',id:'path1'});
+            KairoUI.on({t:'approve',id:'path3',manual:true,resultNumber:3,changed:true,
+                choices:[1,3],title:'Copy full path for result 3?',detail:'/example/<img>Third.pdf'});
+            KairoUI.on({t:'approveGone',id:'path1'});
+            window.oldChoice.click();
+            document.querySelector('#approve .go').click();
+        }""")
+        assert page.evaluate("events.at(-1)") == {"t":"changeResult","id":"path1","number":"3"}
+        expect(page.locator("#ap-guidance")).to_have_text("Result changed · Approve on screen only")
+        expect(options.get_by_role("button", name="Result 3")).to_be_disabled()
+        assert detail.input_value() == '/example/<img>Third.pdf'
+        assert page.locator("#approve img, #approve [data-d=always]:visible, #approve [data-d=task]:visible").count() == 0
+        page.locator("#input").fill("Nahi, pehli wali")
+        page.locator("#input").press("Enter")
+        assert page.evaluate("events.at(-1)") == {"t":"fileReply","id":"path3","text":"Nahi, pehli wali"}
+        page.wait_for_timeout(500)
+        once.dispatch_event("click", {"detail":1})
+        assert page.evaluate("events.at(-1)") == {"t":"fileReply","id":"path3","text":"Nahi, pehli wali"}
+        once.click()
+        assert page.evaluate("events.at(-1)") == {"t":"approve","id":"path3","d":"once"}
+        page.evaluate("""() => {
+            KairoUI.on({t:'approveGone',id:'path3'});
+            KairoUI.on({t:'approve',id:'single',manual:true,resultNumber:2,choices:[],title:'Copy full path?',detail:'B.pdf'});
+        }""")
+        expect(page.locator("#ap-results")).to_be_hidden()
+        page.keyboard.press("Escape")
+        assert page.evaluate("events.at(-1)") == {"t":"approve","id":"single","d":"deny"}
+        page.evaluate("KairoUI.on({t:'approveGone',id:'single'})")
+        expect(options.locator("button")).to_have_count(0)
+        assert detail.input_value() == ""
         page.evaluate("KairoUI.on({t:'visible', on:true})")
         check_drawing_and_styles(page)
         page.evaluate("""() => {
