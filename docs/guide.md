@@ -36,6 +36,8 @@ Practice uses a fixed recording window and the same on-device speech engine as K
 
 ## Live voice check
 
+**Date check.** Ask “What’s the date of today?” or “Aaj ki date kya hai?” with no attachment or model prefix. Kairo reads the date and year from the Mac in its local time zone. Compare the answer with the date in System Settings → General → Date & Time. Practice shows **Read date** for these questions. Questions about events, documents or other time zones use separate routing.
+
 Use this for a short personal trial on your Mac. It observes normal commands while you use Kairo. **Real actions can run and requests can reach your configured AI service.** Start with the built-in clock. Use **Commands → Practice** for an isolated preview before trying an unfamiliar command.
 
 1. Allow the microphone in **Settings → Mac** if needed. Finish the current conversation turn and remove attachments. Open **Settings → Live voice check** and click **Start live check**. This leaves microphone, wake and follow-up preferences unchanged.

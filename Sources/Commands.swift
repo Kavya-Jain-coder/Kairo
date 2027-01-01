@@ -139,7 +139,12 @@ extension Speech {
     private static let day = [
         #"(?:what|which) (?:date|day) is it(?: today)?"#,
         #"tell me (?:what|which) (?:date|day) it is"#,
-        #"what(?:[' ]?s| is) (?:the |today[' ]s )?(?:date|day)(?: today)?"#,
+        // Accept "of today" as a complete date question. Never strip a
+        // trailing time zone, event or second instruction to manufacture one.
+        #"(?:what(?:[' ]?s| is)|tell me) (?:the )?(?:current )?(?:date|day)(?: (?:of |for )?to ?day)?(?: right now)?"#,
+        #"(?:what(?:[' ]?s| is)|tell me) (?:the )?today(?:[' ]?s)? (?:date|day)(?: today)?"#,
+        #"what the date (?:of |for )?today"#,
+        #"(?:what|which) (?:date|day) is today"#,
         #"aaj (?:ka )?day kya hai"#,
         #"(?:aaj ki )?(?:date|tareekh|tarikh|taareekh) (?:batao|batana|bata ?do|bata dijiye|bata dena)"#,
         #"aaj (?:ki )?(?:kya )?(?:date|tareekh|tarikh|taareekh)(?: kya)?(?: hai)?"#,
@@ -292,8 +297,15 @@ extension Speech {
         }
     }
 
-    static func told(_ what: String, at d: Date = Date()) -> (en: String, hi: String, show: String) {
-        let c = Calendar.current.dateComponents([.hour, .minute, .weekday, .day, .month], from: d), f = DateFormatter(); f.locale = Locale(identifier: "en_IN")
+    static func told(_ what: String, at d: Date = Date(), timeZone: TimeZone = .current) -> (en: String, hi: String, show: String) {
+        // Use one instant and time zone for speech and display, even at midnight.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let c = calendar.dateComponents([.hour, .minute, .weekday, .day], from: d)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_IN")
+        f.calendar = calendar
+        f.timeZone = timeZone
         if what == "time" {
             let h = c.hour ?? 0, m = c.minute ?? 0, h12 = h % 12 == 0 ? 12 : h % 12, part = h < 5 ? "रात के" : h < 12 ? "सुबह के" : h < 16 ? "दोपहर के" : h < 20 ? "शाम के" : "रात के"
             f.dateFormat = "h:mm a"; let en = f.string(from: d)
@@ -301,8 +313,12 @@ extension Speech {
             return ("It is \(en).", hi, "Abhi \(en) hue hain.")
         }
         let days = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"], w = days[((c.weekday ?? 1) - 1) % 7]
-        f.dateFormat = "EEEE, d MMMM"; let en = f.string(from: d); f.dateFormat = "MMMM"; let month = f.string(from: d); f.dateFormat = "EEEE"
-        return ("Today is \(en).", "आज \(w) है, \(hindiNumbers[min(59, c.day ?? 1)]) \(month)।", "Aaj \(f.string(from: d)) hai, \(c.day ?? 1) \(month).")
+        f.dateFormat = "EEEE, d MMMM yyyy"
+        let en = f.string(from: d)
+        f.dateFormat = "MMMM yyyy"
+        let monthAndYear = f.string(from: d)
+        f.dateFormat = "EEEE"
+        return ("Today is \(en).", "आज \(w) है, \(hindiNumbers[min(59, c.day ?? 1)]) \(monthAndYear)।", "Aaj \(f.string(from: d)) hai, \(c.day ?? 1) \(monthAndYear).")
     }
 }
 

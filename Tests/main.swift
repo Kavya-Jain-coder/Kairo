@@ -131,6 +131,44 @@ for cut in 0...reply.count {
 let previous = try JSONDecoder().decode(Settings.self, from: Data(#"{"name":"Test","widget":true,"wake":false}"#.utf8))
 check(previous.routines.isEmpty && previous.name == "Test" && !previous.wake, "old settings retain preferences")
 let sampleDate = Date(timeIntervalSince1970: 1_800_000_000)
+// This is the actual transcript that used to fall back to a model.
+let todayQuestion = "What's the date of today?"
+let dateWindow = FollowUpWindow(spoken: true, completed: true, enabled: true, seconds: 20, now: 1)
+for phrase in [todayQuestion, "Kairo, what’s the date of today?", "Whats the date of today",
+               "What is the date of today?", "What's the date for today?", "Tell me the date of today.",
+               "What's the date today?", "What's the date to day?", "What's today's date?",
+               "Whats todays date", "What is today date", "Tell me today's date",
+               "What's the current date?", "What's the date today right now?", "What day is today?",
+               "What the date today", "Aaj ki date kya hai?", "आज की तारीख क्या है"] {
+    for line in [phrase, Speech.spokenInput(phrase)] {
+        let plan = AutoRoute(line, attached: false, deep: true, continuingTask: true)
+        check(plan.tryInstant && !plan.handledOnDevice && ReferenceIntent.parse(line) == nil &&
+              Speech.quick(line) == .tell("date"), "date must run before a model \(line)")
+        check(dateWindow?.next(line, now: 2, answeringQuestion: false, explicit: false) == .submit, "date follow-up \(line)")
+        check(PracticePreview.read(line).label == "Read date", "date practice \(line)")
+    }
+}
+for text in ["What's the date of today's meeting?", "What is the date of my exam?", "What's the date today in Japan?",
+             "What's the date of today in London?", "What date is it tomorrow?", "Don't tell me today's date",
+             "Tell me the date of today and send a message", "What was the date yesterday?"] {
+    check(Speech.quick(text) == nil, "unrelated request must not read local date \(text)")
+}
+for prefix in ["Ask Groq, ", "Local: "] {
+    check(!AutoRoute(prefix + todayQuestion, attached: false, deep: false).tryInstant, "explicit provider for date")
+}
+check(!AutoRoute(todayQuestion, attached: true, deep: false).tryInstant, "date with attached file")
+do {
+    let midnight = ISO8601DateFormatter().date(from: "2027-12-31T18:30:00Z")!
+    let india = TimeZone(identifier: "Asia/Kolkata")!
+    let before = Speech.told("date", at: midnight.addingTimeInterval(-1), timeZone: india)
+    let after = Speech.told("date", at: midnight, timeZone: india)
+    let utc = Speech.told("date", at: midnight, timeZone: TimeZone(secondsFromGMT: 0)!)
+    check(before.en == "Today is Friday, 31 December 2027." && utc.en == before.en, "same instant, previous day in UTC")
+    check(after.en == "Today is Saturday, 1 January 2028.", "local year rolls at midnight")
+    check(after.hi.contains("शनिवार") && after.hi.contains("January 2028") && after.show.contains("1 January 2028"), "date speech and display agree")
+    let leap = ISO8601DateFormatter().date(from: "2028-02-29T09:00:00Z")!
+    check(Speech.told("date", at: leap, timeZone: india).en.contains("29 February 2028"), "leap date")
+}
 let clockWords = Speech.told("time", at: sampleDate)
 check(Speech.ClockExample.allCases.map { $0.answer(at: sampleDate) } == [clockWords.en, clockWords.hi, clockWords.show], "three local clock examples")
 check(Speech.ClockExample(rawValue: "open Notes") == nil, "example selectors are not commands")
@@ -487,6 +525,14 @@ check(!oldSettings.automatic, "old settings remain manual")
 
 var chat = LocalChat()
 for i in 1...5 { chat.remember("question \(i)", "answer \(i)") }
+// Inspect only the request body. No Ollama connection is made.
+for now in [sampleDate, sampleDate.addingTimeInterval(86400 * 3)] {
+    let local = try chat.request("What is tomorrow?", loose: true, now: now)
+    let json = try JSONSerialization.jsonObject(with: local.httpBody!) as! [String: Any]
+    let turns = json["messages"] as! [[String:String]]
+    check(turns.first?["role"] == "system" && turns.first?["content"]?.contains(Speech.told("date", at: now).en) == true,
+          "local chat receives the Mac date at request time")
+}
 let request = try chat.request("hello", loose: false)
 check(request.url?.absoluteString == "http://127.0.0.1:11434/api/chat", "local endpoint")
 check(request.value(forHTTPHeaderField:"Authorization") == nil, "no Groq key in local chat")
