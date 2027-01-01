@@ -112,13 +112,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 25")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 26")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "25", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "26", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -776,7 +776,7 @@ with sync_playwright() as pw:
         assert page.locator(".file-name").first.text_content() == raw.split('/', 2)[2]
         assert page.locator(".file-results a, .file-results img, .file-results button").count() == 0
         assert page.locator(".file-results").evaluate("p => p.scrollWidth <= p.clientWidth + 1")
-        page.locator(".ex").last.get_by_role("button", name="Copy paths").click()
+        page.locator(".ex").last.get_by_role("button", name="Copy all relative paths").click()
         assert page.evaluate("events.at(-1)") == {"t":"copy", "text":"\n".join(row["path"] for row in latest)}
         # Only live results carry native IDs. The UI can request a review, never send a path.
         page.evaluate("""rows => {
@@ -790,11 +790,22 @@ with sync_playwright() as pw:
         expect(active.locator(".file-results a, .file-results img")).to_have_count(0)
         active.get_by_role("button", name="Show in Finder, result 2").click()
         assert page.evaluate("events.at(-1)") == {"t":"revealResult", "id":"second-id"}
+        copy_one = active.get_by_role("button", name="Copy full path, result 1")
+        copy_one.click()
+        assert page.evaluate("events.at(-1)") == {"t":"copyResultPath", "id":"first-id"}
+        page.evaluate("window.oldCopy = document.querySelector('.file-actions button:last-child')")
         page.evaluate("KairoUI.on({t:'filesExpired'})")
-        expect(page.locator(".file-reveal, .file-hint")).to_have_count(0)
+        assert page.evaluate("""() => {
+            const count = events.length;
+            window.oldCopy.click();
+            return count === events.length;
+        }""")
+        expect(page.locator(".file-actions, .file-hint")).to_have_count(0)
         expect(active.locator(".file-match")).to_have_count(2)
         page.evaluate("rows => KairoUI.on({t:'fileMatches',rows,buttons:['','only-id']})", latest)
-        expect(active.locator(".file-reveal")).to_have_count(1)
+        expect(active.locator(".file-actions")).to_have_count(1)
+        expect(active.locator(".file-match").first.locator("button")).to_have_count(0)
+        expect(active.get_by_role("button", name="Copy full path, result 2")).to_have_count(1)
         expect(active.locator(".file-hint")).to_contain_text("result 2")
         # Search results contain untrusted filenames. They must stay literal in the answer pane.
         sample = "Downloads/[read](https://example.com) <b>Budget</b>.txt"
@@ -805,7 +816,7 @@ with sync_playwright() as pw:
             KairoUI.on({t:'end',ms:5,stopped:false});
         }""", sample)
         assert page.locator(".blk pre code").last.text_content().strip() == sample
-        expect(page.locator(".file-reveal, .file-hint")).to_have_count(0)
+        expect(page.locator(".file-actions, .file-hint")).to_have_count(0)
         assert page.locator(".blk a, .blk b").count() == 0
         assert not errors, errors
         assert not page.evaluate("events.some(e => e.t === 'log')")

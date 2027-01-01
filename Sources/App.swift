@@ -158,7 +158,8 @@ final class Strip: NSView {
         switch m["t"] as? String {
         case "ready": kairo.ready(); shown()
         case "ask": kairo.ask(m["text"] as? String ?? "")
-        case "revealResult": kairo.revealResult(id, foreground: seen && window.isKeyWindow)
+        case "revealResult": kairo.chooseResult(id, action: .reveal, foreground: seen && window.isKeyWindow)
+        case "copyResultPath": kairo.chooseResult(id, action: .copyPath, foreground: seen && window.isKeyWindow)
         case "pageLost": kairo.invalidateFileReview(); kairo.liveCheck.clear(); kairo.closePractice()
         case "liveCheck": kairo.handleLiveCheck(m, foreground: seen && window.isKeyWindow)
         case "practice": kairo.handlePractice(m, foreground: seen && window.isKeyWindow)

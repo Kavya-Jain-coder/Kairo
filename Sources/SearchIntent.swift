@@ -22,7 +22,7 @@ enum SearchIntent: Equatable {
     }
 
     case files(Folder, FileQuery)
-    case reveal(Int), resultHelp
+    case reveal(Int), copyPath(Int?), resultHelp
     case web(String, String)
     case reviewGoogle(String)
     case clarify, unsupported, filters, blocked, attachment
@@ -44,7 +44,7 @@ enum SearchIntent: Equatable {
     var keepsQueryLocal: Bool {
         switch self {
         case .reviewGoogle, .web: return false
-        case .files, .reveal, .resultHelp, .attachment, .unsupported, .filters, .blocked, .clarify, .playback, .externalPlayer: return true
+        case .files, .reveal, .copyPath, .resultHelp, .attachment, .unsupported, .filters, .blocked, .clarify, .playback, .externalPlayer: return true
         }
     }
 

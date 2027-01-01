@@ -17,6 +17,7 @@ extension Example {
             guard let term = query.name, query == FileQuery(name: term) else { return "wrong.details" }
             return match("search", "files", folder.rawValue, term)
         case .search(.reveal): return "finder.reveal"
+        case .search(.copyPath): return "finder.copyPath"
         case .search(.resultHelp): return "finder.clarify"
         case .search(.filters): return "search.filters"
         case .search(.unsupported): return match("search", "unsupported")

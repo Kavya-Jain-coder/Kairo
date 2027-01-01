@@ -125,6 +125,43 @@ func testFileQueries() throws {
         check(PracticePreview.read(phrase).label == "Review result \(number) in Finder", "practice Finder \(phrase)")
         check(window.next(phrase, now: 1, answeringQuestion: false, explicit: false) == .submit, "spoken follow-up \(phrase)")
     }
+    for phrase in ["How do I copy a path?", "Explain how to copy a file path", "How can I copy a full path on macOS?"] {
+        check(SearchIntent.resultRequest(phrase) == nil && !plan(phrase).isSearch, "ordinary path question \(phrase)")
+    }
+    check(SearchIntent.resultRequest("Search Google for how to copy a path") == nil, "preserve explicit general web query")
+    for phrase in ["How do I copy a path for result 2?", "How do I copy the path /Users/someone/sample?", "How do I copy its path?"] {
+        check(plan(phrase).isSearch && plan(phrase).text.isEmpty, "private path question stays local \(phrase)")
+    }
+    let copyPhrases: [(String, Int?)] = [
+        ("Copy the second file’s path.", 2), ("Copy the full path of the first result", 1),
+        ("Copy the path for result two", 2), ("Copy path of the third one", 3),
+        ("Copy result #5's absolute path", 5), ("Doosri file ka path copy karo", 2),
+        ("Result 3 ka full path copy kar do", 3), ("दूसरी फ़ाइल का पाथ कॉपी करो।", 2),
+        ("नतीजा ४ का पथ कॉपी कर दो", 4), ("Copy its path", nil),
+        ("Copy the path of that file", nil), ("Copy this file’s full path", nil),
+        ("Uska path copy karo", nil), ("Iska full path copy kar do", nil), ("उसका पाथ कॉपी करो", nil)
+    ] + (1...12).map { ("Copy path for result \($0)", Optional($0)) }
+    for (phrase, number) in copyPhrases {
+        let route = plan(phrase, deep: true, follow: true)
+        check(route.destination == .search(.copyPath(number)), "copy path \(phrase) got \(route.destination)")
+        check(route.handledOnDevice && route.text.isEmpty && !route.tryInstant && Speech.quick(phrase) == nil, "no shortcut or model \(phrase)")
+        check(plan(Speech.spokenInput("Kairo, " + phrase)).destination == .search(.copyPath(number)), "wake to copy \(phrase)")
+        check(plan(phrase, files: true).destination == .search(.attachment), "copy attachment \(phrase)")
+        check(plan("Ask Groq, " + phrase).destination == .search(.clarify), "copy provider \(phrase)")
+        check(PracticePreview.read(phrase).label.hasPrefix("Review full path"), "practice copy \(phrase)")
+        check(window.next(phrase, now: 1, answeringQuestion: false, explicit: false) == .submit, "follow-up copy \(phrase)")
+    }
+    for phrase in ["Don't copy its path", "Uska path copy mat karo", "दूसरी फ़ाइल का पाथ कॉपी मत करो",
+                   "Copy path for result -1", "Copy path for result 13", "Copy path for result 0",
+                   "Copy paths for results 1 and 2", "Copy the path for result 2 and open it",
+                   "Copy path\nfor result 1", "Copy path for /tmp/fake", "Copy the path for result 1.5",
+                   "Copy result 2 and share its path", "Copy the second file's path or the first file's path",
+                   "Copy path for result 2 then send", "Doosri file ka path copy karo aur bhejo"] {
+        let route = plan(phrase)
+        check(route.destination == .search(.blocked) || route.destination == .search(.resultHelp),
+              "reject mixed or invalid copy \(phrase) got \(route.destination)")
+        check(route.handledOnDevice && route.text.isEmpty && !route.tryInstant && Speech.quick(phrase) == nil, "copy held \(phrase)")
+    }
     for phrase in ["Don't show result 2 in Finder", "Doosri file Finder mein mat dikhao",
                    "दूसरी फ़ाइल फाइंडर में मत दिखाओ", "Show result 2 in Finder and delete it",
                    "Show result 0 in Finder", "Show result -1 in Finder", "Show result 13 in Finder",
@@ -152,6 +189,41 @@ func testFileQueries() throws {
     for n in [0, 4, -1, Int.max, Int.min] { check(group.target(n, now: 11) == nil, "bounds \(n)") }
     check(group.target(1, now: 9) == nil && group.target(1, now: 130) == nil, "time check on voice and after review")
     check(ActionScope.$current.withValue(stop) { second.verifiedURL() } == nil, "stopped before Finder")
+    check(group.resolve(.copyPath, number: nil, now: 11) == nil, "never infer from several results")
+    check(group.resolve(.copyPath, number: 2, now: 12)?.1.absolute == second.absolute, "copy matches displayed number")
+    check(group.resolve(.copyPath, number: 4, now: 11) == nil, "no unlisted result")
+    check(group.resolve(.copyPath, number: 2, now: 130) == nil, "copy expiry")
+    let shown = group.afterReveal(2, now: 120)
+    check(shown?.resolve(.copyPath, number: nil, now: 129)?.1.absolute == second.absolute, "refer only to approved file")
+    check(shown?.resolve(.copyPath, number: 2, now: 129)?.0 == 2, "retain original result number")
+    check(shown?.resolve(.copyPath, number: 1, now: 129) == nil, "discard other files")
+    check(shown?.resolve(.copyPath, number: nil, now: 130) == nil && shown?.expiresAt == group.expiresAt, "no extension after reveal")
+    check(shown?.buttons == [] && shown?.position(for: group.buttons[1], now: 121) == nil, "do not reactivate old controls")
+    check(shown?.resolve(.reveal, number: 2, now: 121) == nil && shown?.afterReveal(2, now: 121) == nil, "no repeating reveal")
+    let sole = LocalSearch.scan(first, home: home)?.selection(now: 1)
+    check(sole?.resolve(.copyPath, number: nil, now: 2)?.1.relative == "Downloads/sub/old-0.pdf", "sole result")
+    check(sole?.resolve(.reveal, number: nil, now: 2) == nil, "reveal still requires a number")
+    let incompleteHome = home.appendingPathComponent("partial")
+    try fixture("partial/Downloads/sole.pdf", start)
+    let incomplete = LocalSearch.scan(first, home: incompleteHome)
+    check(incomplete?.partial == true && incomplete?.paths.count == 1, "one partial match")
+    check(incomplete?.selection(now: 1)?.resolve(.copyPath, number: nil, now: 2) == nil, "no implicit copy on incomplete search")
+    check(incomplete?.selection(now: 1)?.resolve(.copyPath, number: 1, now: 2) != nil, "allow explicit review of partial match")
+    // Use a mock writer only. Leave the tester's clipboard untouched.
+    var writes: [String] = []
+    func publish(_ revision: Int? = 7, changingTo current: Int = 7, success: Bool = true) -> LocalSearch.FinderTarget.CopyOutcome {
+        second.copyReviewedPath(revision: revision, currentRevision: { current }) { value in
+            writes.append(value)
+            return success
+        }
+    }
+    check(publish(nil) == .clipboardChanged && writes.isEmpty, "no revision means no write")
+    check(publish(changingTo: 8) == .clipboardChanged && writes.isEmpty, "preserve a newer clipboard")
+    check(ActionScope.$current.withValue(stop) { publish() } == .unavailable && writes.isEmpty, "no write after stop")
+    check(publish() == .copied && writes == [second.absolute], "only the reviewed absolute path")
+    check(second.absolute.hasPrefix("/") && second.absolute.hasSuffix("/Desktop/Bravo.pdf"), "complete POSIX path")
+    check(publish(success: false) == .failed && writes.count == 2, "write failure is not success")
+    writes.removeAll()
     let bravo = home.appendingPathComponent(second.relative)
     try fm.moveItem(at: bravo, to: home.appendingPathComponent("Desktop/moved.pdf"))
     check(second.verifiedURL() == nil, "moved target")
@@ -160,6 +232,7 @@ func testFileQueries() throws {
     try fm.removeItem(at: bravo)
     try fm.createSymbolicLink(at: bravo, withDestinationURL: home.appendingPathComponent("Other/outside.pdf"))
     check(second.verifiedURL() == nil, "symlink substitution")
+    check(publish() == .unavailable && writes.isEmpty, "no copy after substitution")
     try Data("changed".utf8).write(to: home.appendingPathComponent(newest.relative))
     try fm.setAttributes([.modificationDate: tomorrow], ofItemAtPath: home.appendingPathComponent(newest.relative).path)
     check(newest.verifiedURL() == nil, "modified during review")

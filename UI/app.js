@@ -85,16 +85,22 @@ function showMore(delta) { if (!ex) return; ex.show += delta; if (ex.show.trim()
 // History contains literal display text only. A fresh search can also
 // include opaque row IDs. Never construct a file URL from a displayed name.
 function expireFileButtons() {
-  for (const node of document.querySelectorAll('#log .file-reveal, #log .file-hint')) node.remove();
+  for (const node of document.querySelectorAll('#log .file-actions, #log .file-hint')) node.remove();
 }
-function finderButton(id, position) {
-  const button = el('button', 'file-reveal', 'Show in Finder');
-  button.type = 'button';
-  button.setAttribute('aria-label', 'Show in Finder, result ' + position);
-  button.onclick = () => {
-    if (!busy && !approval && button.isConnected) send({ t: 'revealResult', id });
-  };
-  return button;
+function fileActions(id, position) {
+  const actions = el('div', 'file-actions');
+  function action(label, type) {
+    const button = el('button', '', label);
+    button.type = 'button';
+    button.setAttribute('aria-label', label + ', result ' + position);
+    button.onclick = () => {
+      if (!busy && !approval && button.isConnected) send({ t: type, id });
+    };
+    actions.append(button);
+  }
+  action('Show in Finder', 'revealResult');
+  action('Copy full path', 'copyResultPath');
+  return actions;
 }
 function showFileMatches(rows, buttons = []) {
   if (!ex || !Array.isArray(rows) || !rows.length) return;
@@ -107,14 +113,14 @@ function showFileMatches(rows, buttons = []) {
     info.append(el('bdi', 'file-name', path.slice(cut + 1)), el('bdi', 'file-folder', path.slice(0, cut)));
     if (modified) info.append(el('span', 'file-date', 'Modified ' + modified));
     item.append(el('span', 'file-number', String(index + 1)), info);
-    if (buttons[index]) item.append(finderButton(buttons[index], index + 1));
+    if (buttons[index]) item.append(fileActions(buttons[index], index + 1));
     list.append(item);
   }
   ex.hasFiles = true;
   ex.show = rows.map(row => row.path).join('\n');
   ex.doc.replaceChildren(list);
   const example = buttons.findIndex(Boolean);
-  if (example >= 0) ex.doc.append(el('p', 'file-hint', 'Next, try “Show result ' + (example + 1) + ' in Finder” within 2 minutes. Review the path before allowing.'));
+  if (example >= 0) ex.doc.append(el('p', 'file-hint', 'Next, try “Copy path for result ' + (example + 1) + '” within 2 minutes. Review the path before allowing.'));
 
   show('dossier');
 }
@@ -750,7 +756,7 @@ const H = {
   end(e) { busy = false; tools.clear(); for (const li of $('#feed').querySelectorAll('.run')) li.className = ''; if (!ex) return; if (!cap.text && !ex.show.trim() && e.stopped) capPlain(''); paint(); finish(); if (e.stopped) lightAll();
     ex.meta.replaceChildren(el('span', '', e.stopped ? 'Stopped' : (e.ms / 1000).toFixed(1) + ' s'));
     if (ex.show.trim()) {
-      const src = ex, label = src.hasFiles ? 'Copy paths' : 'Copy answer';
+      const src = ex, label = src.hasFiles ? 'Copy all relative paths' : 'Copy answer';
       const b = el('button', '', label);
       b.onclick = () => {
         send({ t: 'copy', text: src.hasFiles ? src.show : src.show.trim() });

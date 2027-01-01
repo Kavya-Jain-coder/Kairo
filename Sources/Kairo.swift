@@ -59,7 +59,7 @@ import UserNotifications
     struct Ask {
         let key, title, detail: String
         var always = true, lasts = false, en = "", hi = ""
-        var manual: Bool { key == "workspace" || key == "routine" || key == "dictation" || key == "web.search" || key == "local.search" || key == "file.reveal" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
+        var manual: Bool { key == "workspace" || key == "routine" || key == "dictation" || key == "web.search" || key == "local.search" || key == "file.reveal" || key == "file.copyPath" || key == "memory" || key == "recipient" || key == "external" || detail.count > 140 || detail.contains("\n") || title.count > 80 }
     }
     private struct Card { let id = UUID().uuidString, ask: Ask, done: CheckedContinuation<MacTools.Verdict, Never> }
 
@@ -350,9 +350,11 @@ import UserNotifications
     private func handleSearch(_ request: SearchIntent, selection: LocalSearch.Selection?) {
         switch request {
         case .reveal(let number):
-            confirmReveal(number, selection: selection)
+            reviewResult(.reveal, number: number, selection: selection)
+        case .copyPath(let number):
+            reviewResult(.copyPath, number: number, selection: selection)
         case .resultHelp:
-            finishLocal(hindi ? "एक नतीजा चुनो। जैसे, दूसरी फ़ाइल फाइंडर में दिखाओ।" : "After a file search, try “Show result 2 in Finder”. Choose one result at a time.", failed: false)
+            finishLocal(hindi ? "एक नतीजा चुनो। जैसे, दूसरी फ़ाइल का पाथ कॉपी करो।" : "After a file search, try “Show result 2 in Finder” or “Copy path for result 2”. Choose one result at a time.", failed: false)
         case .playback:
             finishLocal(hindi ? "कहाँ चलाना है? निजी रिकॉर्डिंग उसके ऐप में खोलो। मैंने ऑनलाइन कुछ नहीं खोजा।" : "Where should I play it? Open private recordings in their own app. For a public video, say “Play rain sounds on YouTube”. Nothing was searched.", failed: false)
         case .externalPlayer:
@@ -383,53 +385,98 @@ import UserNotifications
     func invalidateFileReview() {
         expireFiles()
         fileGeneration = UUID()
-        if let card = cards.first, card.ask.key == "file.reveal" { answer(card.id, "deny") }
+        if let card = cards.first, ["file.reveal", "file.copyPath"].contains(card.ask.key) {
+            answer(card.id, "deny")
+        }
     }
 
     private func holdFiles(_ result: LocalSearch) {
-        guard let selection = result.selection(now: uptime) else { return }
+        if let selection = result.selection(now: uptime) { rememberFiles(selection) }
+    }
+
+    private func rememberFiles(_ selection: LocalSearch.Selection) {
         fileSelection = selection
         let id = selection.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + LocalSearch.Selection.lifetime) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, selection.expiresAt - uptime)) { [weak self] in
             if self?.fileSelection?.id == id { self?.expireFiles() }
         }
     }
 
     // A row click and a spoken number use the same routing and approval.
     // Only the native session knows which file a row represents.
-    func revealResult(_ token: String, foreground: Bool) {
+    func chooseResult(_ token: String, action: LocalSearch.ResultAction, foreground: Bool) {
         guard foreground, !locked, !busy, !practice.active, cards.isEmpty, desk == nil, files.isEmpty else { return }
         guard let number = fileSelection?.position(for: token, now: uptime) else {
             return ui(["t": "notice", "text": "That result is unavailable. Search again."])
         }
-        ask("Show result \(number) in Finder")
+        switch action {
+        case .reveal: ask("Show result \(number) in Finder")
+        case .copyPath: ask("Copy path for result \(number)")
+        }
     }
 
-    private func confirmReveal(_ number: Int, selection: LocalSearch.Selection?) {
+    private func reviewResult(_ action: LocalSearch.ResultAction, number requested: Int?, selection: LocalSearch.Selection?) {
         let id = turn, generation = fileGeneration
         localJob = Task {
             guard id == turn, busy, !ActionScope.stopped else { return }
             let unavailable = hindi ? "यह नतीजा उपलब्ध नहीं है। फिर से खोजो।" : "That result is unavailable or has changed. Search again."
             guard generation == fileGeneration, files.isEmpty, let selection,
-                  let target = selection.target(number, now: uptime) else {
-                return finishLocal(unavailable, failed: true)
+                  let (number, target) = selection.resolve(action, number: requested, now: uptime) else {
+                let specific = hindi ? "फिर से खोजो और एक नतीजे का नंबर बताओ।" : "Search again, then name one result, like “Copy path for result 2”."
+                return finishLocal(requested == nil ? specific : unavailable, failed: true)
             }
-            let question = Ask(key: "file.reveal", title: "Show result \(number) in Finder?",
+            let question: Ask
+            let revision: Int?
+            switch action {
+            case .reveal:
+                revision = nil
+                question = Ask(key: "file.reveal", title: "Show result \(number) in Finder?",
                                detail: "Path from your home folder\n\(target.relative)\n\nSelect only. Finder may show a preview.",
                                always: false)
+            case .copyPath:
+                // Check ownership changes without reading the clipboard.
+                revision = NSPasteboard.general.changeCount
+                question = Ask(key: "file.copyPath", title: "Copy full path for result \(number)?",
+                               detail: "\(target.absolute)\n\nReplace the clipboard on this Mac with this text. Other apps may read it.",
+                               always: false)
+            }
             let decision = await approval(question)
             guard id == turn, busy, !ActionScope.stopped else { return }
             guard decision == .yes, generation == fileGeneration, !locked, files.isEmpty else {
+                if action == .copyPath {
+                    return finishLocal(hindi ? "पाथ कॉपी नहीं किया।" : "I didn't copy the path.", failed: false)
+                }
                 return finishLocal(hindi ? "मैंने फ़ाइल नहीं दिखाई।" : "I didn't show the file.", failed: false)
             }
             #if PROBE
-            if MacTools.dry { return finishLocal("Skipped Finder in dry run.", failed: false) }
+            if MacTools.dry { return finishLocal("Skipped file action in dry run.", failed: false) }
             #endif
-            guard selection.target(number, now: uptime) != nil, let url = target.verifiedURL() else {
+            guard selection.target(number, now: uptime) != nil else {
                 return finishLocal(unavailable, failed: true)
             }
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-            finishLocal(hindi ? "फ़ाइंडर से नतीजा \(number) दिखाने को कहा।" : "I asked Finder to select result \(number).", failed: false)
+            switch action {
+            case .reveal:
+                guard let url = target.verifiedURL() else { return finishLocal(unavailable, failed: true) }
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+                if let shown = selection.afterReveal(number, now: uptime) { rememberFiles(shown) }
+                finishLocal(hindi ? "फ़ाइंडर से नतीजा \(number) दिखाने को कहा।" : "I asked Finder to select result \(number).", failed: false)
+            case .copyPath:
+                let board = NSPasteboard.general
+                let result = target.copyReviewedPath(revision: revision, currentRevision: { board.changeCount }) { path in
+                    _ = board.prepareForNewContents(with: .currentHostOnly)
+                    return board.setString(path, forType: .string)
+                }
+                switch result {
+                case .copied:
+                    finishLocal(hindi ? "नतीजा \(number) का पाथ कॉपी कर दिया।" : "Copied the full path for result \(number).", failed: false)
+                case .clipboardChanged:
+                    finishLocal(hindi ? "क्लिपबोर्ड बदल गया। पाथ कॉपी नहीं किया।" : "The clipboard changed. I left it alone.", failed: true)
+                case .unavailable:
+                    finishLocal(unavailable, failed: true)
+                case .failed:
+                    finishLocal(hindi ? "पाथ कॉपी नहीं हुआ।" : "I couldn't copy the path. Check your clipboard.", failed: true)
+                }
+            }
         }
     }
 

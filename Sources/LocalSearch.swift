@@ -72,9 +72,20 @@ struct LocalSearch: Sendable {
             }
         }
 
-        fileprivate let absolute: String
+        let absolute: String
         fileprivate let version: Version
         let relative: String
+
+        enum CopyOutcome { case copied, unavailable, clipboardChanged, failed }
+
+        // The writer is called only for the path on the approved card. Check
+        // the clipboard revision after the filesystem check, just before writing.
+        func copyReviewedPath(revision: Int?, currentRevision: () -> Int, write: (String) -> Bool) -> CopyOutcome {
+            guard verifiedURL() != nil else { return .unavailable }
+            guard let revision, currentRevision() == revision else { return .clipboardChanged }
+            guard !ActionScope.stopped else { return .unavailable }
+            return write(absolute) ? .copied : .failed
+        }
 
         // Recheck immediately after one-time approval. A symlink, moved file,
         // changed version or replacement invalidates this exact result.
@@ -89,23 +100,54 @@ struct LocalSearch: Sendable {
         }
     }
 
+    enum ResultAction: Sendable { case reveal, copyPath }
+
     struct Selection: Sendable {
         static let lifetime: TimeInterval = 120
         let id = UUID()
         private let created: TimeInterval
+        var expiresAt: TimeInterval { created + Self.lifetime }
+        private let partial: Bool
+        private let shown: Int?
         private let targets: [FinderTarget?]
         let buttons: [String]
 
-        fileprivate init(_ targets: [FinderTarget?], now: TimeInterval) {
+        fileprivate init(_ targets: [FinderTarget?], now: TimeInterval, partial: Bool, shown: Int? = nil) {
+            self.partial = partial
+            self.shown = shown
             self.created = now
             self.targets = targets
-            buttons = targets.map { $0 == nil ? "" : UUID().uuidString }
+            buttons = shown == nil ? targets.map { $0 == nil ? "" : UUID().uuidString } : []
         }
 
         func target(_ position: Int, now: TimeInterval) -> FinderTarget? {
             guard now >= created, now - created < Self.lifetime,
                   position > 0, position <= targets.count else { return nil }
             return targets[position - 1]
+        }
+
+        // Keep only the approved result for one follow-up. No button, other
+        // file or new time allowance survives a Finder request.
+        func afterReveal(_ number: Int, now: TimeInterval) -> Self? {
+            guard shown == nil, let file = target(number, now: now) else { return nil }
+            var one = [FinderTarget?](repeating: nil, count: number)
+            one[number - 1] = file
+            return Self(one, now: created, partial: partial, shown: number)
+        }
+
+        func resolve(_ action: ResultAction, number: Int?, now: TimeInterval) -> (Int, FinderTarget)? {
+            let choice: Int
+            if let number {
+                guard action == .copyPath || shown == nil else { return nil }
+                choice = number
+            } else {
+                guard action == .copyPath else { return nil }
+                if let shown { choice = shown }
+                else if !partial, targets.count == 1 { choice = 1 }
+                else { return nil }
+            }
+            guard let file = target(choice, now: now) else { return nil }
+            return (choice, file)
         }
 
         func position(for token: String, now: TimeInterval) -> Int? {
@@ -117,7 +159,7 @@ struct LocalSearch: Sendable {
 
     func selection(now: TimeInterval) -> Selection? {
         guard hits.contains(where: { $0.target != nil }) else { return nil }
-        return Selection(hits.map(\.target), now: now)
+        return Selection(hits.map(\.target), now: now, partial: partial)
     }
 
     private struct Hit: Sendable {
@@ -254,7 +296,7 @@ struct LocalSearch: Sendable {
                 guard !relative.split(separator: "/").contains(where: { $0.hasPrefix(".") }) else { continue }
                 // A sanitized or visually ambiguous name is display-only.
                 var target: FinderTarget?
-                if relative.utf8.count <= 1024, !relative.has(#"[\p{C}\p{Zl}\p{Zp}`�]"#),
+                if relative.utf8.count <= 1024, !file.has(#"[\p{C}\p{Zl}\p{Zp}`�]"#),
                    file.utf8.elementsEqual(url.path.utf8),
                    let version = FinderTarget.Version(attributes) {
                     target = FinderTarget(absolute: file, version: version, relative: relative)
