@@ -107,7 +107,9 @@ struct FileQuery: Equatable, Sendable {
             let text = input.original[input.words.startIndex...].joined(separator: " ")
             return text.count >= 2 ? Self(name: text) : nil
         }
-        _ = input.take("all the", "all", "the", "my", "saari", "sabhi", "सभी", "सारी")
+        let possessive = input.take("all my", "my")
+        if !possessive { _ = input.take("all the", "all", "the", "saari", "sabhi", "सभी", "सारी") }
+        let nameStart = input.words.startIndex
         var day = input.takeDay()
         let leading = input.takeCount()
         let order = input.takeOrder()
@@ -117,6 +119,14 @@ struct FileQuery: Equatable, Sendable {
         guard let kind = input.takeType() else {
             // Never silently drop a requested order, date or invalid count.
             if day != nil || order != nil { return nil }
+            if possessive && leading == nil {
+                let text = input.original[nameStart...].joined(separator: " ")
+                guard text.count >= 2 else { return nil }
+                // The approval shows this exact substring. Keep literal names
+                // intact for "named …", extensions and multi-word queries.
+                let nouns = ["invoices", "receipts", "reports", "assignments", "screenshots"]
+                return Self(name: nouns.contains(text.lowercased()) ? String(text.dropLast()) : text)
+            }
             return Self(name: term)
         }
         let plural = kind.plural || ["files", "फ़ाइलें", "फाइलें"].contains(input.words.first ?? "")

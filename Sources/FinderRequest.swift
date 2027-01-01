@@ -51,6 +51,11 @@ extension SearchIntent {
         let finderReference = raw.has(#"\b(?:in finder|\#(finder))\b"#)
             && raw.has(#"\b(?:\#(noun)|one|it|this|that)\b"#)
         guard copying || hasReference || finderReference else { return nil }
+        // "PDF file" names a type, not a previous row. Re-enter the normal
+        // search path, including all of its refusal, scope and review checks.
+        if !copying, !hasReference, finderReference,
+           case .files(.finder, let filter) = fileRequest(Speech.bare(raw).swap(#"\s+"#, " ")),
+           filter.type != nil { return nil }
         // Keep ordinary how-to questions in chat. A path, possessive or
         // numbered reference still goes through local handling.
         if copying, !hasReference, !finderReference,

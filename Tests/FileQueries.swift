@@ -29,6 +29,16 @@ func testFileQueries() throws {
                   "डाउनलोड्स में सबसे नई तीन पी डी एफ दिखाओ"] {
         expect(words, .downloads, latest)
     }
+    for text in ["Show the latest PDF file in Finder", "Show the latest PDF in Finder",
+                 "Kairo, show me my most recent PDF file in Finder"] {
+        expect(text, .finder, FileQuery(type: "pdf", order: .newest, limit: 1))
+    }
+    expect("Find all my PDF files in Downloads", .downloads, FileQuery(type: "pdf"))
+    expect("Find my invoices in Downloads", .downloads, FileQuery(name: "invoice"))
+    expect("Find my Quarterly Report in Documents", .documents, FileQuery(name: "Quarterly Report"))
+    expect("Find named my invoices in Downloads", .downloads, FileQuery(name: "my invoices"))
+    check(plan("Show file 2 in Finder").destination == .search(.reveal(2)), "numbered file stays a reference")
+    check(plan("Show that file in Finder").destination == .search(.resultHelp), "no invented file reference")
     expect("Show my latest PDF in Finder", .finder, FileQuery(type: "pdf", order: .newest, limit: 1))
     expect("Find named latest plan.pdf in Documents", .documents, FileQuery(name: "latest plan.pdf"))
     expect("Find the oldest 2 CSVs on my Desktop", .desktop, FileQuery(type: "csv", order: .oldest, limit: 2))

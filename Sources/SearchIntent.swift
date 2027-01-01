@@ -155,7 +155,7 @@ enum SearchIntent: Equatable {
         }
     }
 
-    private static func fileRequest(_ words: String) -> Self? {
+    static func fileRequest(_ words: String) -> Self? {
         for (regex, location, query) in forms {
             guard let match = regex.firstMatch(in: words, range: NSRange(words.startIndex..., in: words)),
                   let at = Range(match.range(at: location), in: words), let name = Range(match.range(at: query), in: words),

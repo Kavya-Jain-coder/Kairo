@@ -9,7 +9,9 @@ import UserNotifications
     var present: () -> Void = {}, onScreen: () -> Bool = { true }
     let store = Store.shared, voice = Voice(), ears = Ears(), tools = MacTools()
     let practice = PracticeSession()
-    let liveCheck = LiveCheck()
+    private let turns = CommandTurns()
+    var liveCheck: LiveCheck { turns.live }
+    private var turn: Int { turns.id }
     private var voiceSource: LiveCheck.Source?
     private var talkGeneration = 0
     let desks = DeskLibrary(url: Store.dir.appendingPathComponent("workspaces.json"))
@@ -73,7 +75,7 @@ import UserNotifications
         var allowAfter: TimeInterval = 0
     }
 
-    private var listening = false, busy = false, spoken = false, clean = true, turn = 0, started = Date(), phase = ""
+    private var listening = false, busy = false, spoken = false, clean = true, started = Date(), phase = ""
     private var answeringCardID: String?
     private var history: [Exchange] = [], cards: [Card] = [], cardClock: DispatchWorkItem?
     private var hindi = false, half = ""
@@ -211,11 +213,11 @@ import UserNotifications
         let selection = fileSelection
         expireFiles()
         clearReferences()
-        if s, let source { liveCheck.begin(source, turn: turn) }
         let kind = plan.handledOnDevice || missing != nil ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? "model"
         Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
         stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
-        turn += 1; busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
+        turns.begin(spoken: s, source: source)
+        busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
         hindi = store.settings.replyLanguage.usesHindi(text, previous: hindi); voice.hindi = hindi
         // Only a request that can use tools can authorize a later action in another app.
         if !plan.handledOnDevice && reference == nil && missing == nil && !informational && (route == nil || route?.destination == .groq || quick != nil) {
@@ -254,6 +256,9 @@ import UserNotifications
                 case .routine(let request):
                     showRoute("On Mac · Routine")
                     startRoutine(request)
+                case .messageReminder:
+                    showRoute("On Mac · Reminder")
+                    finishLocal(hindi ? "कोई रिमाइंडर नहीं बना और कोई मैसेज नहीं भेजा। नाम और समय Reminders में डालें।" : "I didn’t set a reminder or send a message. To keep the contact private, add the name and time in Reminders.", failed: true)
                 case .dictation(let request):
                     showRoute("On Mac · Dictation")
                     handleDictation(request)
@@ -279,7 +284,7 @@ import UserNotifications
     }
     #if PROBE // a request that no one is thinking about, so that single tools can be tried
     func pretendLock(_ on: Bool) { lock(on) }
-    func pretend(_ text: String, spoken s: Bool) { scope = ActionScope(); turn += 1; busy = true; spoken = s; clean = true; hindi = Speech.isHindi(text); voice.hindi = hindi; recent = [(text, Date())]; facing = ""; history.append(Exchange(q: text)); ui(["t": "ask", "text": text]); refresh(); if awaits { ears.standby(hints: hints) } }
+    func pretend(_ text: String, spoken s: Bool) { scope = ActionScope(); turns.invalidate(); busy = true; spoken = s; clean = true; hindi = Speech.isHindi(text); voice.hindi = hindi; recent = [(text, Date())]; facing = ""; history.append(Exchange(q: text)); ui(["t": "ask", "text": text]); refresh(); if awaits { ears.standby(hints: hints) } }
     func pretendOver() { busy = false; ui(["t": "end", "ms": 0, "stopped": false]); settle() }
     #endif
     private func showRoute(_ label: String) {
@@ -795,10 +800,9 @@ import UserNotifications
     private func interruptWork() {
         cancelWork()
         if busy {
-            liveCheck.finish(turn, .interrupted)
+            turns.invalidate()
             brain.interrupt()
             busy = false
-            turn += 1
             let ms = Int(Date().timeIntervalSince(started) * 1000)
             if let i = history.indices.last { history[i].stopped = true; history[i].ms = ms }
             ui(["t": "end", "ms": ms, "stopped": true])
@@ -815,7 +819,7 @@ import UserNotifications
     }
     func stop() { expireFiles(); practice.close(); clearReferences(); lastCloudReply = nil; hindi = false; stopListening(); voice.stop(); interruptWork(); ui(["t": "quiet"]); refresh(); rest() }
     func hush() { practice.close(); clearReferences(); lastCloudReply = nil; stopListening(); voice.stop(); spoken = false; ui(["t": "quiet"]); refresh(); rest() }
-    func fresh() { liveCheck.clear(); stop(); attachedKeys.removeAll(); turn += 1; busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
+    func fresh() { liveCheck.clear(); stop(); attachedKeys.removeAll(); turns.invalidate(); busy = false; history = []; told = ""; did = []; recent = []; files = []; showFiles(); dropPasted(); localChat = LocalChat(); lastCloudReply = nil; brain.reset(); ui(["t": "cleared"]); phase = ""; refresh() }
 
     private func level(_ l: Float, _ b: [Float]) { ui(["t": "level", "l": Double(l), "b": b.map { (Double($0) * 100).rounded() / 100 }]) }
     private func refresh() {
@@ -1174,7 +1178,7 @@ import UserNotifications
         store.settings = settings
         brain = thinker(); brain.on = { [weak self] e, t in self?.heard(e, t) }; brain.think(deep: store.settings.deep)
         if let mcp { brain.connect(mcp) }
-        turn += 1; busy = false; told = ""; did = []; recent = []; pushSettings()
+        turns.invalidate(); busy = false; told = ""; did = []; recent = []; pushSettings()
         ui(["t": "notice", "text": "Now thinking with \(s.label), \(s.source)."]); Trace.note("service", s.id)
     }
 

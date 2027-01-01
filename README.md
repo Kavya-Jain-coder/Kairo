@@ -141,6 +141,8 @@ For a message, open the intended chat and select its empty message field. Try **
 | “Search my Downloads for budget” | Review the folder and name, then select **Allow once**. Kairo checks filenames locally. |
 | “Find all PDFs in Downloads” | After approval, matches the .pdf extension, including .PDF. A text file named PDF-guide.txt stays out. |
 | “Downloads mein latest 3 PDFs dikhao” | Shows up to three PDFs, most recently modified first. |
+| “Find my invoices in Downloads” | Reviews a filename search for “invoice”. Use “Find named my invoices in Downloads” to keep those exact words. |
+| “Show the latest PDF file in Finder” | Reviews a search for the most recently modified PDF across Downloads, Documents and Desktop. |
 | “Doosri file Finder mein dikhao” | As your next command, selects result 2 in Finder after a separate on-screen review. |
 | “Doosri file ka path copy karo” | After a search, review the full path for result 2 before replacing your clipboard. |
 | “Nahi, teesri wali” | Switches a pending Finder or full-path review to result 3. Check the new path before approving. |
@@ -164,6 +166,7 @@ The built-in filename search works without an AI service. Inbox and calendar sea
 ### Check where a command goes
 
 - **Private commands** such as “Just remember that my project is Pine” and “Please, message Sam saying I’ll be late” go to a local review. Check the exact text before approving. For a dry run, open **Commands → Practice** and use sample data.
+- **WhatsApp drafts** such as “WhatsApp Sam saying Meet at gate four” and “Sam ko WhatsApp pe bhejo ki main late hoon” use the local message review. Select the WhatsApp Mac app first. A reminder to message someone stays local and asks you to use Reminders. It creates no reminder or draft.
 - **Playback** requires a clear destination for a named item. “Play music” controls playback on your Mac. “Play rain sounds on YouTube” sends a query to YouTube. A request for a private recording or a Spotify playlist stays on the Mac and prompts you to use its app.
 - **App names** such as “Open Find My”, “Open Google Photos” and “Open Google Translate” require the matching installed app. When Kairo cannot find it, it explains what happened.
 

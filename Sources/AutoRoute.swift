@@ -3,7 +3,7 @@ import Foundation
 /// Decide before any model sees the request. The instant command parser still
 /// gets first refusal on single commands, unless the person picked a model.
 struct AutoRoute {
-    enum Destination: Equatable { case local, groq, blocked, workspace(WorkspaceIntent), personal(PersonalIntent), routine(Routine.Request), search(SearchIntent), dictation(DictationIntent), clarify }
+    enum Destination: Equatable { case local, groq, blocked, messageReminder, workspace(WorkspaceIntent), personal(PersonalIntent), routine(Routine.Request), search(SearchIntent), dictation(DictationIntent), clarify }
     private(set) var exactLaunch = false
     var isSearch: Bool {
         if case .search = destination { return true }
@@ -11,7 +11,7 @@ struct AutoRoute {
     }
     var handledOnDevice: Bool {
         switch destination {
-        case .search, .dictation, .routine, .personal, .workspace: return true
+        case .search, .dictation, .routine, .personal, .workspace, .messageReminder: return true
         default: return false
         }
     }
@@ -46,6 +46,14 @@ struct AutoRoute {
         // A provider override is never permission to turn a private search
         // into a prompt or to perform an action in a chat-only request.
         let request = explicit ? spoken.swap(spoken.has(local) ? local : cloud, "", [.caseInsensitive]).trimmed : input
+        // This is a reminder about a person, never permission to send the
+        // message or to disclose the contact or draft to a provider.
+        if CommandInput.body(request).has(#"^remind me to (?:message|text|whats\s*app)\b"#) {
+            destination = .messageReminder
+            text = ""
+            tryInstant = false
+            return
+        }
         if let literal = DictationIntent.parse(request) {
             destination = .dictation(attached ? .attachment : explicit ? .clarify : literal)
             text = ""
@@ -111,6 +119,8 @@ struct AutoRoute {
     private static func unresolvedPrivateRequest(_ raw: String) -> Destination? {
         // Leave ordinary explanations and generic chat-only instructions alone.
         let command = CommandInput.body(raw)
+        if DictationIntent.privateChannel(command) { return .dictation(.clarify) }
+        if Self.conversationalUse(command) { return nil }
         if CommandInput.generalQuestion(command) || command.has(#"^send (?:a |the )?(?:message|text)[.!]?$"#) { return nil }
         // This lossy view is used only for withholding. Never use it as a payload.
         let words = raw.precomposedStringWithCompatibilityMapping
@@ -127,6 +137,17 @@ struct AutoRoute {
             return .dictation(.clarify)
         }
         return nil
+    }
+
+    // Restrict exceptions to full question or advice forms. A quoted body,
+    // second command, personal label or action stays behind the privacy gate.
+    private static func conversationalUse(_ input: String) -> Bool {
+        guard input.utf8.count <= 240, !input.has(#"[:;\p{C}]|\b(?:my|our|then|and|or|actually|instead|saying|send|type this|message to|recall|forget|workspace|run|open|save|password|pin|secret)\b"#) else { return false }
+        let line = input.swap(#"[.?!]$"#, "").trimmed
+        return line.has(#"^(?:what|which) type of (?:[\p{L}-]+ ){1,5}should (?:i|we) (?:buy|choose|get|use|pick)$"#)
+            || line.has(#"^what does (?:this|that|the|an?) (?:error |warning |status )?message mean$"#)
+            || line.has(#"^how (?:do|can) i (?:better )?remember (?:new |more |english |foreign )?(?:vocabulary|words|names|facts|formulas|dates|numbers|things)(?: better)?$"#)
+            || line.has(#"^(?:make|create|suggest|design|give) (?:me )?(?:a |an )?(?:(?:daily|weekly|morning|evening|beginner|simple|short|home) ){0,2}(?:workout|fitness|exercise|study|stretching|yoga|skincare|sleep|morning|evening) routine$"#)
     }
 
     private static func deviceCommand(_ words: String) -> Bool {

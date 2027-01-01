@@ -94,10 +94,15 @@ Kairo separates an instruction from the words you want to type. Try a non-sensit
 | “Type the words do not disturb” | Preview `do not disturb` for the selected field. |
 | “लिखो कि आज छुट्टी नहीं है।” | Preview `आज छुट्टी नहीं है।` |
 | “Message Sam saying I can't come today” | Check Sam and preview `I can't come today`. |
+| “WhatsApp Sam saying Meet at gate four” | Review Sam and the draft in the WhatsApp Mac app. |
+| “Send Sam a WhatsApp saying Meet at gate four” | Same review with the app name after the recipient. |
+| “Sam ko WhatsApp pe bhejo ki main late hoon” | Review the draft even when the word “message” is absent. |
 | “Send Riya a message saying I will not be late” | Keep `not` in the draft for Riya. |
 | “Riya ko message bhejo ki main nahi aaunga” | Keep `main nahi aaunga` in Roman script. |
 | “रिया को मैसेज भेजो कि मैं आज नहीं आऊँगा।” | Keep the Hindi message in Devanagari. |
 | “Don't message Sam” or “Riya ko message mat bhejo” | Stop without typing or sending. |
+
+**Before trying it live.** Use a made-up name in **Commands → Practice**. The expected label is **Message needs a review**. In a live conversation, leave the first review unapproved if you only want to check recognition. An incomplete request such as “WhatsApp Sam” should ask for clarification. A request such as “Remind me to message Sam at six” stays on this Mac. Kairo asks you to add it in Reminders and creates no reminder, draft or message.
 
 **Typing.** Put the cursor in an editable field such as a blank TextEdit document. Check that you have no text selected, since typing can replace a selection. Kairo requires macOS Accessibility permission and avoids password, terminal and search fields. Choose **Allow once** for this insertion. Kairo leaves Return to you. In a recognized chat composer, typing requires an empty draft and a verified recipient.
 
@@ -116,6 +121,7 @@ If you say “Send a message to Asha”, “Asha ko message kar do” or “आ�
 Try “Search Downloads for invoice”, “Find budget.xlsx in Documents”, “Desktop mein report search karo” or “डाउनलोड्स में रसीद खोजो”. Select **Allow once** on the permission card to search the displayed folders. A spoken “yes” cannot approve this search. macOS may also ask for folder access.
 
 - **Scope.** Choose Downloads, Desktop or Documents. “Search Finder for budget” checks those three folders under your home directory. For a name such as “Project A.pdf”, Kairo looks for the text anywhere in the filename, ignoring case and accents. It skips hidden entries, symlinks, application bundles, package contents and common key files.
+- **Possessive wording.** “Find all my PDFs in Downloads” filters by extension. “Find my invoices in Downloads” looks for “invoice” anywhere in a filename. The same singular substring rule applies to receipts, reports, assignments and screenshots after “my”. Use “Find named my invoices in Downloads” to preserve the full phrase. “Show the latest PDF file in Finder” starts a new search. “Show file 2 in Finder” refers to a previous search.
 - **Types.** “Find PDF in Downloads”, “Find PDFs in Downloads” and “Find all the PDF files in Downloads” all show the same extension filter. It also recognizes CSV, ZIP, TXT, DOCX, XLSX and PPTX. Check the extension or name on the review card. “All” keeps the same limits.
 - **Sort by modification time.** Try “Show me the latest 3 PDFs in Downloads”, “Downloads mein sabse nayi PDF dikhao” or “डाउनलोड्स में सबसे नई तीन पीडीएफ दिखाओ”. The date comes from the file’s last modification, which can be earlier than the download. Choose 1 to 12 matches. With no number, “latest PDF” returns one and “latest PDFs” returns up to 12. “Oldest” reverses the order.
 - **Choose a day.** “Find PDFs modified today in Documents”, “Documents mein aaj ki PDFs dhundo” and “डॉक्यूमेंट्स में आज की पीडीएफ खोजो” use your Mac’s local calendar. “Yesterday” or “kal ki” means the previous calendar day. The review specifies the date, which stays fixed if midnight passes while you decide.

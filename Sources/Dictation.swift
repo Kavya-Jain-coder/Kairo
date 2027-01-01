@@ -18,8 +18,13 @@ enum DictationIntent: Equatable, Sendable {
     // of the sentence retains its original spelling, punctuation and language.
     private static let recipient = #"([\p{L}\p{M}\p{N}.'’+ -]{1,80}?)"#
     private static let separator = #"(?:(?:\s*,)?\s+(?:saying that|saying|that|reading)\b[,:]?\s+|\s*:\s*)"#
+    private static let whatsapp = #"(?:whats[\p{Zs}]*app|व्हाट्सऐप|व्हाट्सएप)"#
+    private static let directWhatsApp = try! NSRegularExpression(
+        pattern: #"^\#(whatsapp)\s+\#(recipient)\#(separator)(.+)$"#, options: .caseInsensitive)
     private static let channel = #"(whatsapp|messages|telegram|slack|व्हाट्सऐप|व्हाट्सएप)"#
     private static let patterns: [NSRegularExpression] = [
+        #"^send\s+\#(recipient)\s+(?:a\s+)?(\#(whatsapp))\#(separator)(.+)$"#,
+        #"^\#(recipient)\s+(?:ko|को)\s+(\#(whatsapp))\s+(?:pe|par|पर)\s+(?:bhejo|bhej do|भेजो|भेज दो)\s+(?:ki|कि)\b[,:]?\s+(.+)$"#,
         #"^(?:message|text)\s+\#(recipient)(?:\s+on\s+\#(channel))?\#(separator)(.+)$"#,
         #"^send\s+(?:a\s+)?(?:message|text)\s+to\s+\#(recipient)(?:\s+on\s+\#(channel))?\#(separator)(.+)$"#,
         #"^send\s+\#(recipient)\s+(?:a\s+)?(?:message|text)(?:\s+on\s+\#(channel))?\#(separator)(.+)$"#,
@@ -59,13 +64,28 @@ enum DictationIntent: Equatable, Sendable {
         return body
     }
 
+    // Only withhold ambiguous channel requests. Never use normalized text
+    // as the recipient or message. Plain app launches and help still work.
+    static func privateChannel(_ input: String) -> Bool {
+        let command = input.precomposedStringWithCompatibilityMapping
+            .swap(#"[\p{Cf}]"#, "").swap(#"\s+"#, " ")
+        guard command.has(#"\b\#(whatsapp)\b"#) else { return false }
+        let bare = Speech.bare(command)
+        if bare.has(#"^(?:(?:open|launch|quit|close) (?:the )?\#(whatsapp)(?: app)?|\#(whatsapp)(?: ko)? (?:kholo|khol do|band karo|open karo|खोलो|बंद करो))$"#) { return false }
+        if bare.has(#"^(?:how (?:do i|can i|to)|explain how to) (?:send (?:a |an )?(?:message|text|photo|video)|make (?:a )?call) (?:on|using|with) \#(whatsapp)$"#) { return false }
+        if command.has(#"\b(?:say|saying|that|reading|send|bhej\w*|भेज\w*|ki|कि|ko|को|message|text|to|on|via)\b|[:;\r\n]"#) { return true }
+        return !CommandInput.generalQuestion(command)
+    }
+
     static func parse(_ input: String) -> Self? {
-        guard input.has(#"\b(?:type|dictate|message|msg|text|likho|likh do|मैसेज|संदेश|टाइप|लिखो|लिख दो)\b"#) else { return nil }
+        let hasChannel = input.has(#"\b\#(whatsapp)\b"#)
+        guard hasChannel || input.has(#"\b(?:type|dictate|message|msg|text|likho|likh do|मैसेज|संदेश|टाइप|लिखो|लिख दो)\b"#) else { return nil }
         let request = CommandInput.body(input)
         let starts = request.has(#"^(?:type|dictate|message|text|likho|likh do|टाइप|लिखो|लिख दो)\b"#)
         let named = request.has(#"^send\b.{0,100}\b(?:message|text)\b.{0,110}(?:\b(?:saying|that|reading)\b|:)|^.{1,100} (?:ko|को) .{0,42}(?:message|msg|text|मैसेज|संदेश) .{1,30} (?:ki|कि)\b"#)
         let refusal = #"\b(?:don['’]?t|do not|never|not|no|mat|na|nahi+n?|nhi|ना|मत|नहीं)\b"#
-        guard starts || named else {
+        let direct = hasChannel && request.has(#"^(?:\#(whatsapp)\s+.{1,96}(?:\b(?:saying|reading|that)\b|:)|send\b.{0,100}\b\#(whatsapp)\b|.{1,80}\s+(?:ko|को)\s+\#(whatsapp)\s+(?:pe|par|पर)\s+(?:bhej\w*|भेज\w*)\b)"#)
+        guard starts || named || direct else {
             if request.has(#"^(?:please |kairo )?\#(refusal)|\b(?:message|msg|text|मैसेज|संदेश)[ ,]+\#(refusal)"#) { return .cancelled }
             // A named message with no body is still private. Never guess its
             // text or send the recipient to a model to fill in the blanks.
@@ -85,6 +105,13 @@ enum DictationIntent: Equatable, Sendable {
                   let body = content(literal) else { return .clarify }
             return .type(body)
         }
+        if direct, let match = directWhatsApp.firstMatch(in: request, range: range),
+           let name = Range(match.range(at: 1), in: request),
+           let text = Range(match.range(at: 2), in: request) {
+            let to = String(request[name]).trimmed
+            guard validTarget(to), let body = content(String(request[text])) else { return .clarify }
+            return .message(to: to, body: body, app: "whatsapp")
+        }
         for pattern in patterns {
             guard let match = pattern.firstMatch(in: request, range: range),
                   let name = Range(match.range(at: 1), in: request),
@@ -92,7 +119,8 @@ enum DictationIntent: Equatable, Sendable {
             let to = String(request[name]).trimmed
             guard validTarget(to), let body = content(String(request[text])) else { return .clarify }
             let app = Range(match.range(at: 2), in: request).map { String(request[$0]).lowercased() }
-            return .message(to: to, body: body, app: app)
+            let service = app?.has(#"^\#(whatsapp)$"#) == true ? "whatsapp" : app
+            return .message(to: to, body: body, app: service)
         }
         return request.has(refusal) ? .cancelled : .clarify
     }

@@ -28,6 +28,7 @@ struct PracticePreview: Equatable {
         switch route.destination {
         case .personal(.save), .personal(.correct), .personal(.forget), .personal(.note):
             return Self("Personal memory needs a review")
+        case .messageReminder: return Self("Private reminder · Use Reminders")
         case .dictation(.type): return Self("Dictation needs a review")
         case .dictation(.message): return Self("Message needs a review")
         case .workspace(.capture(let name)): return Self("Save workspace · " + name, comparable: true)

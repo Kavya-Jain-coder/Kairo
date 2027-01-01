@@ -228,6 +228,13 @@ func plan(_ text: String, files: Bool = false, deep: Bool = false, follow: Bool 
     AutoRoute(text, attached: files, deep: deep, continuingTask: follow)
 }
 let literals: [(String, DictationIntent)] = [
+    ("Message Sam on WhatsApp saying Meet at gate four", .message(to: "Sam", body: "Meet at gate four", app: "whatsapp")),
+    ("WhatsApp Sam saying Meet at gate four", .message(to: "Sam", body: "Meet at gate four", app: "whatsapp")),
+    ("Send Sam a WhatsApp saying Meet at gate four", .message(to: "Sam", body: "Meet at gate four", app: "whatsapp")),
+    ("Sam ko WhatsApp pe message bhejo ki main late hoon", .message(to: "Sam", body: "main late hoon", app: "whatsapp")),
+    ("Sam ko WhatsApp pe bhejo ki main late hoon", .message(to: "Sam", body: "main late hoon", app: "whatsapp")),
+    ("Please, Whats App Ana-Maria: I can't make it at 4:30!", .message(to: "Ana-Maria", body: "I can't make it at 4:30!", app: "whatsapp")),
+    ("रिया को व्हाट्सऐप पर भेजो कि मैं देर से आऊँगी।", .message(to: "रिया", body: "मैं देर से आऊँगी।", app: "whatsapp")),
     ("Message Sam saying I can't come today", .message(to: "Sam", body: "I can't come today", app: nil)),
     ("Send Riya a message saying I will not be late", .message(to: "Riya", body: "I will not be late", app: nil)),
     ("Kairo, send a text to Sam Lee saying I won’t be there.", .message(to: "Sam Lee", body: "I won’t be there.", app: nil)),
@@ -267,6 +274,39 @@ for (sentence, expected) in literals {
         let override = plan(prefix + sentence)
         check(override.destination == .dictation(.clarify) && !override.tryInstant && !override.reviewedLiteral, "model override cannot activate literal")
     }
+}
+for text in ["WhatsApp Sam", "Send Sam a WhatsApp", "WhatsApp Sam saying", "Sam ko WhatsApp pe bhejo",
+             "Don't WhatsApp Sam saying hi", "Sam ko WhatsApp pe mat bhejo ki I am late",
+             "Maybe WhatsApp Riya saying Meet at gate four", "WhatsApp Sam and Dev saying Hello",
+             "WhatsApp Sam saying Hi and then open Chrome", "Send him a WhatsApp saying Hi",
+             "What does this error message mean? Then WhatsApp Sam saying Hi",
+             "Whats\u{200B}App Sam saying please wait", "WhatsApp Sam\nsaying Hello",
+             "Tell Riya via WhatsApp that I will be late", "What is WhatsApp Sam saying I will be late"] {
+    for input in [text, "Kairo, just " + text, "Ask Groq, " + text, "Local: " + text] {
+        let r = plan(input, deep: true, follow: true)
+        check(r.handledOnDevice && !r.reviewedLiteral && !r.tryInstant && r.text.isEmpty, "private ambiguity \(input) => \(r.destination)")
+    }
+}
+for words in ["What type of laptop should I buy?", "Which type of monitor should we get?",
+              "Make me a workout routine", "Suggest a weekly study routine",
+              "How do I remember vocabulary?", "How can I remember new words better?",
+              "What does this error message mean?", "What does that warning message mean?",
+              "How do I use WhatsApp?", "How do I send a message on WhatsApp?"] {
+    let r = plan(words)
+    check(r.destination == .local && !r.handledOnDevice && Speech.quick(words) == nil, "chat \(words) => \(r.destination)")
+}
+for words in ["Remind me to message Sam at six", "Remind me to WhatsApp Riya saying Hello",
+              "Ask Groq, remind me to text Sam at 5 PM"] {
+    let r = plan(words, deep: true)
+    check(r.destination == .messageReminder && r.text.isEmpty && r.handledOnDevice && !r.tryInstant, "private reminder \(words)")
+}
+for words in ["Open WhatsApp", "WhatsApp kholo"] {
+    let r = plan(words)
+    check(r.tryInstant && r.destination == .clarify && !r.handledOnDevice, "launch \(words)")
+}
+for words in ["How do I remember my password?", "Make me a workout routine then run routine Gym",
+              "What does this error message mean: my PIN is 1234", "What type of laptop should I buy and message Sam saying hi?"] {
+    check(plan(words, deep: true).handledOnDevice, "ambiguity still withheld \(words)")
 }
 // Incomplete requests stay on-device even with a cloud override.
 for sentence in ["Mummy ko WhatsApp pe message bhejo", "Please send a text to Mira",
@@ -649,10 +689,20 @@ do {
     for path in pdfs.dropFirst() + ["Downloads/PDF-guide.txt", "Downloads/version.pdf.txt", "Downloads/.hidden/secret.pdf"] {
         try fixture(path)
     }
-    for phrase in ["PDF", "the PDF", "PDFs", "all PDFs", "all the PDF files", ".pdf", "pDf file"] {
+    for phrase in ["PDF", "the PDF", "PDFs", "all PDFs", "all the PDF files", "all my PDFs", "all my PDF files", ".pdf", "pDf file"] {
         let request = plan("Find \(phrase) in Downloads", deep: true)
         check(request.destination == .search(.files(.downloads, FileQuery(type: "pdf"))), "whole extension request \(phrase)")
         expectNames(LocalSearch.scan(.init(.downloads, filter: FileQuery.parse(phrase)!), home: filesTest), pdfs, "filter \(phrase)")
+    }
+    try fixture("Downloads/Invoice 2026.txt")
+    try fixture("Downloads/Invoices Q1.txt")
+    for (words, expected) in [
+        ("Find my invoices in Downloads", ["Downloads/Invoice 2026.txt", "Downloads/Invoices Q1.txt"]),
+        ("Find named Invoices in Downloads", ["Downloads/Invoices Q1.txt"]),
+        ("Find named my invoices in Downloads", [])
+    ] {
+        guard case let .search(.files(folder, filter)) = plan(words).destination else { fatalError("missing local search \(words)") }
+        expectNames(LocalSearch.scan(.init(folder, filter:filter), home:filesTest), expected, words)
     }
     expectNames(LocalSearch.scan(.init(.downloads, filter: FileQuery(name: "PDF-guide")), home: filesTest), ["Downloads/PDF-guide.txt"], "literal name")
     for ext in ["csv", "zip", "txt", "docx", "xlsx", "pptx"] {

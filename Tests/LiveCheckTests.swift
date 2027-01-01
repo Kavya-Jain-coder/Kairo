@@ -3,7 +3,8 @@ import Foundation
 @main struct LiveCheckTests {
     @MainActor static func main() {
         var now: TimeInterval = 0
-        let check = LiveCheck(now: { now })
+        let turns = CommandTurns(now: { now })
+        let check = turns.live
         var updates = [[String: Any]]()
         check.send = { updates.append($0) }
 
@@ -21,6 +22,37 @@ import Foundation
             now += length
             check.finish(n, end)
         }
+
+        // Use the same allocator as Kairo.ask, including controller interruptions.
+        // Never provide a hand-picked ID to begin a measured turn here.
+        request("start")
+        for source in [LiveCheck.Source.talk, .wake, .follow] {
+            turns.begin(spoken: true, source: source)
+            now += 0.25
+            check.finish(turns.id, .ended)
+        }
+        request("rate", 1, "worked")
+        value("timed", 3)
+        value("median", 250)
+        value("worked", 1)
+        precondition(rows().map { $0["status"] as? String } == ["ended", "ended", "ended"])
+        turns.begin(spoken: true, source: .talk)
+        let previous = turns.id
+        turns.invalidate()
+        turns.begin(spoken: true, source: .wake)
+        check.finish(previous, .ended)
+        precondition(rows()[3]["status"] as? String == "interrupted" && rows()[4]["status"] as? String == "running")
+        check.finish(turns.id, .issue)
+        turns.begin(spoken: false, source: .talk)
+        check.finish(turns.id, .ended)
+        turns.begin(spoken: true, source: nil)
+        check.finish(turns.id, .ended)
+        precondition(rows().count == 5 && rows()[4]["status"] as? String == "issue")
+        value("timed", 3)
+        check.clear()
+        updates.removeAll()
+        now = 0
+        print("Passed controller turn IDs, timing, ratings, interruption, stale completions and typed exclusions.")
 
         turn(0, .talk, 2, .ended)
         check.empty(.wake)

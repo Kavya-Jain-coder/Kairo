@@ -11,6 +11,7 @@ extension Example {
             return details == parts ? label : "wrong.details"
         }
         switch route.destination {
+        case .messageReminder: return "reminder.private"
         case .personal: return "personal"
         case .workspace: return "workspace"
         case .search(.files(let folder, let query)):

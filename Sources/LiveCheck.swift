@@ -167,3 +167,24 @@ import Foundation
         send(data)
     }
 }
+
+/// The controller and the measurement use one ID. Start only after the previous
+/// task has been interrupted. Invalidating a turn also retires stale callbacks.
+@MainActor final class CommandTurns {
+    private(set) var id = 0
+    let live: LiveCheck
+
+    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        live = LiveCheck(now: now)
+    }
+
+    func begin(spoken: Bool, source: LiveCheck.Source?) {
+        id += 1
+        if spoken, let source { live.begin(source, turn: id) }
+    }
+
+    func invalidate() {
+        live.finish(id, .interrupted)
+        id += 1
+    }
+}
