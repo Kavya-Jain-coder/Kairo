@@ -350,7 +350,7 @@ extension MacTools {
 
     // MARK: Done at once, without asking Claude
 
-    struct Instant { let now, what: String; var aloud = false; var exactApp: URL? = nil; let run: @MainActor () async -> (ok: Bool, en: String, hi: String) }
+    typealias Instant = InstantCommand
     static let sites: [String: String] = ["youtube": "www.youtube.com", "you tube": "www.youtube.com", "gmail": "mail.google.com", "google": "www.google.com", "instagram": "www.instagram.com", "insta": "www.instagram.com", "facebook": "www.facebook.com", "twitter": "x.com", "linkedin": "www.linkedin.com", "linked in": "www.linkedin.com", "github": "github.com", "chatgpt": "chatgpt.com", "chat gpt": "chatgpt.com", "claude": "claude.ai", "reddit": "www.reddit.com", "netflix": "www.netflix.com", "amazon": "www.amazon.in", "flipkart": "www.flipkart.com", "google maps": "maps.google.com", "google drive": "drive.google.com", "google docs": "docs.google.com", "google sheets": "sheets.google.com", "google calendar": "calendar.google.com", "google meet": "meet.google.com", "google photos": "photos.google.com", "hotstar": "www.hotstar.com", "wikipedia": "www.wikipedia.org", "whatsapp": "web.whatsapp.com", "whatsapp web": "web.whatsapp.com", "telegram": "web.telegram.org", "spotify": "open.spotify.com", "pinterest": "www.pinterest.com", "quora": "www.quora.com", "perplexity": "www.perplexity.ai"]
 
     /// The first video that YouTube finds for these words, so that "… chalao" plays instead of showing a list.
@@ -408,8 +408,7 @@ extension MacTools {
         case .close(let n)?:
             guard let a = NSWorkspace.shared.runningApplications.first(where: { $0.activationPolicy == .regular && $0.processIdentifier != getpid() && $0.bundleIdentifier != "com.apple.finder" && ($0.localizedName.map { $0.lowercased() == n.lowercased() || Speech.mentions(n, $0) } ?? false) }), let name = Hands.name(a) ?? a.localizedName else { return nil }
             return Instant(now: "Closing", what: name) { (await tool("quit_app", ["name": name]), "Closed \(name).", "\(name) बंद कर दिया।") }
-        case .tell(let what)?:
-            return Instant(now: what == "time" ? "The time" : "The date", what: "", aloud: true) { let t = Speech.told(what); return (true, t.en, t.hi) }
+        case .tell(let what)?: return .clock(what)
         }
     }
 }

@@ -181,71 +181,43 @@ import UserNotifications
             if reply == .no { return answer(card.id, "deny") }
             return ui(["t": "notice", "text": "Review the request and use the on-screen buttons."])
         }
-        let plan = selectedRoutine.map { AutoRoute(routine: $0) } ?? AutoRoute(text, attached: !files.isEmpty, deep: store.settings.deep,
+        guard let plan = CommandPlan(text, spoken: s, automatic: store.settings.automatic,
+            attached: !files.isEmpty, deep: store.settings.deep,
             continuingTask: (lastCloudReply?.timeIntervalSinceNow ?? -100) > -60,
-            personalKeys: Set(personal.snapshot.entries.map(\.label)))
-        let protectedLaunch = plan.exactLaunch
-        let route = store.settings.automatic || plan.handledOnDevice || protectedLaunch ? plan : nil
-        let spokenCommand = !plan.handledOnDevice && files.isEmpty && s ? Speech.quick(text) : nil
-        if spokenCommand == .nothing { Trace.note("ask", "only an acknowledgement"); spoken = false; refresh(); return rest() }
-        let reference = plan.handledOnDevice || route?.explicit == true ? nil : ReferenceIntent.parse(text)
-        let informational: Bool
-        if case .routine(let request) = plan.destination {
-            informational = request == .blocked
-        } else {
-            informational = reply != nil || !plan.reviewedLiteral && (Speech.blocksActions(text) || (reference != nil && reference != .closeApp))
-        }
-        let quick: MacTools.Instant?
-        let missing: Speech.Quick.Missing?
-        if plan.handledOnDevice && !plan.isSearch {
-            quick = nil
-            missing = nil
-        } else if case let .search(search) = plan.destination {
-            quick = search.instant.flatMap { tools.instant($0) }
-            missing = nil
-        } else {
-            let candidate = files.isEmpty && reference == nil && route?.tryInstant != false
-                ? (s ? spokenCommand : Speech.quick(text)) : nil
-            quick = tools.instant(candidate)
-            missing = quick == nil ? candidate?.missingRequirement : nil
+            personalKeys: Set(personal.snapshot.entries.map(\.label)), selectedRoutine: selectedRoutine,
+            consent: reply, resolveDevice: { tools.instant($0) }) else {
+            Trace.note("ask", "only an acknowledgement")
+            spoken = false; refresh(); return rest()
         }
         let app = lastApp, answer = lastAnswer, preference = recentPreference
         let selection = fileSelection
         expireFiles()
         clearReferences()
-        let kind = plan.handledOnDevice || missing != nil ? "built-in" : reference != nil ? "follow-up" : quick.map { "instant " + $0.now } ?? "model"
-        Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(kind)")
-        stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: informational, targetPID: Hands.target?.processIdentifier)
+        Trace.note("ask", "\(s ? loose ? "heard-after" : "spoken" : "typed") words=\(text.split(separator: " ").count) -> \(plan.trace)")
+        stopListening(); voice.stop(); interruptWork(); later = nil; scope = ActionScope(informational: plan.informational, targetPID: Hands.target?.processIdentifier)
         turns.begin(spoken: s, source: source)
         busy = true; spoken = s; clean = true; started = Date(); names = [:]; lastToolSucceeded = false; half = ""
         hindi = store.settings.replyLanguage.usesHindi(text, previous: hindi); voice.hindi = hindi
-        // Only a request that can use tools can authorize a later action in another app.
-        if !plan.handledOnDevice && reference == nil && missing == nil && !informational && (route == nil || route?.destination == .groq || quick != nil) {
+        if plan.canReferenceTarget {
             recent = recent.filter { $0.1.timeIntervalSinceNow > -600 }.suffix(3) + [(text, Date())]
         }
         facing = Hands.target?.bundleIdentifier ?? ""
-        // Keep the proposed value on the review card, out of the conversation log.
-        let display: String
-        switch plan.destination {
-        case .personal: display = "Personal memory"
-        case .workspace: display = "Workspace"
-        default: display = text
-        }
+        let display = plan.display
         history.append(Exchange(q: display)); if history.count > 40 { history.removeFirst() }
         ui(["t": "ask", "text": display]); refresh(); if awaits { ears.standby(hints: hints) }
         ActionScope.$current.withValue(scope) {
-            if route != nil {
-                lastCloudReply = nil
-                if plan.isSearch { showRoute(quick == nil ? "On Mac · Search" : "Web · Search") }
-                else if quick != nil || missing != nil { showRoute("On Mac · Command") }
-            }
-            if let reference {
+            if plan.resetCloudContext { lastCloudReply = nil }
+            if let label = plan.routeLabel { showRoute(label) }
+            switch plan.operation {
+            case .follow(let reference):
                 follow(reference, text: text, loose: loose, app: app, answer: answer)
-            } else if let quick {
-                act(quick, text, remember: !plan.handledOnDevice)
-            } else if let missing {
+            case .instant(let job, let remember):
+                act(job, text, remember: remember)
+            case .missing(let missing):
                 explainMissing(missing)
-            } else if let route {
+            case .selectedProvider:
+                think(text, loose)
+            case .routed(let route):
                 switch route.destination {
                 case .workspace(let request):
                     showRoute("On Mac · Workspace")
@@ -266,7 +238,7 @@ import UserNotifications
                     handleSearch(request, selection: selection)
                 case .clarify:
                     showRoute("On Mac · Clarify")
-                    if protectedLaunch {
+                    if route.exactLaunch {
                         return finishLocal(hindi ? "इस नाम का ऐप नहीं मिला। कोई वेबसाइट नहीं खोली।" : "I couldn't find that exact app on this Mac. I didn't open a website.", failed: false)
                     }
                     finishLocal(hindi ? "मैं यह कमांड पक्की नहीं कर पाया। ऐप या काम का नाम साफ़ बोलो।" : "I couldn't confirm that command. Try one action with a specific target, like “open Notes” or “scroll down”.", failed: false)
@@ -279,7 +251,7 @@ import UserNotifications
                     showRoute("Cloud · Groq")
                     think(route.text, loose)
                 }
-            } else { think(text, loose) }
+            }
         }
     }
     #if PROBE // a request that no one is thinking about, so that single tools can be tried
@@ -680,26 +652,25 @@ import UserNotifications
     private func act(_ job: MacTools.Instant, _ text: String, remember: Bool = true) {
         let t = turn, i = history.count - 1; ui(["t": "tool", "id": "now", "label": job.now, "detail": job.what])
         localJob = Task {
-            guard t == turn, !ActionScope.stopped else { return }
-            let r = await job.run(); guard t == turn, busy, !ActionScope.stopped else { return }
-            guard r.ok else {
-                ui(["t": "tool", "id": "now", "done": true, "text": "\(job.now) \(job.what) did not work", "error": true])
-                return finishLocal("I couldn't verify that command. Check the app before trying again. I didn't retry it.", failed: true)
+            await turns.perform(job, for: t, active: { self.busy }) { [self] r in
+                guard r.ok else {
+                    ui(["t": "tool", "id": "now", "done": true, "text": "\(job.now) \(job.what) did not work", "error": true])
+                    return finishLocal("I couldn't verify that command. Check the app before trying again. I didn't retry it.", failed: true)
+                }
+                if let url = job.exactApp, let pid = scope.verifiedLaunch {
+                    lastApp = OpenedApp(pid: pid, url: url, now: uptime)
+                }
+                if job.aloud { lastAnswer = LastAnswer(.instant, at: uptime, spoken: hindi ? r.hi : r.en) }
+                let s = hindi ? Roman.from(r.hi) : r.en
+                scope.stop()
+                busy = false
+                if remember && !store.settings.automatic { did.append("“\(text)”: \(r.en)") }
+                history[i].say = s; history[i].ms = Int(Date().timeIntervalSince(started) * 1000)
+                Trace.note("done", "instant \(history[i].ms)ms")
+                ui(["t": "tool", "id": "now", "done": true, "text": s, "error": false]); ui(["t": "say", "d": s]); ui(["t": "end", "ms": history[i].ms, "stopped": false])
+                if job.aloud, store.settings.voiceOn { voice.say(hindi ? r.hi : r.en) } else { voice.chime(.done) } // an answer is said, a deed only chimes
+                settle()
             }
-            if let url = job.exactApp, let pid = scope.verifiedLaunch {
-                lastApp = OpenedApp(pid: pid, url: url, now: uptime)
-            }
-            if job.aloud { lastAnswer = LastAnswer(.instant, at: uptime, spoken: hindi ? r.hi : r.en) }
-            let s = hindi ? Roman.from(r.hi) : r.en
-            scope.stop()
-            busy = false
-            if remember && !store.settings.automatic { did.append("“\(text)”: \(r.en)") }
-            history[i].say = s; history[i].ms = Int(Date().timeIntervalSince(started) * 1000)
-            Trace.note("done", "instant \(history[i].ms)ms")
-            ui(["t": "tool", "id": "now", "done": true, "text": s, "error": false]); ui(["t": "say", "d": s]); ui(["t": "end", "ms": history[i].ms, "stopped": false])
-            liveCheck.finish(t, .ended)
-            if job.aloud, store.settings.voiceOn { voice.say(hindi ? r.hi : r.en) } else { voice.chime(.done) } // an answer is said, a deed only chimes
-            settle()
         }
     }
     /// Hindi arrives in Devanagari for the voice and is shown in Roman letters, a whole word at a time.
@@ -742,12 +713,14 @@ import UserNotifications
                 ui(["t": "tool", "id": id, "done": true, "text": failed ? l.failed : l.done, "error": failed])
             }
         case .done(let stopped, let trouble):
-            if store.settings.automatic && localJob == nil && !stopped && trouble == nil { lastCloudReply = Date() }
             scope.stop(); tools.shot = nil; tools.shotWindow = nil; tools.hands.resetDraft(); caption("", last: true); tools.hands.rest()
             // A completed action can be the entire reply. Silence without an action
             // can indicate background talk, which must not start another window.
-            clean = FollowUpWindow.hasReply(said: history[i].say, shown: history[i].show, toolSucceeded: lastToolSucceeded)
-            busy = false; dismissCards(); history[i].ms = Int(Date().timeIntervalSince(started) * 1000); history[i].stopped = stopped; if stopped || trouble != nil { clean = false }
+            let end = LiveCheck.End.model(stopped: stopped, failed: trouble != nil,
+                hasReply: FollowUpWindow.hasReply(said: history[i].say, shown: history[i].show, toolSucceeded: lastToolSucceeded))
+            clean = end == .ended
+            if store.settings.automatic && localJob == nil && clean { lastCloudReply = Date() }
+            busy = false; dismissCards(); history[i].ms = Int(Date().timeIntervalSince(started) * 1000); history[i].stopped = stopped
             if clean, let replySource, !history[i].say.trimmed.isEmpty || !history[i].show.trimmed.isEmpty {
                 lastAnswer = LastAnswer(replySource, at: uptime, spoken: speechBuffer ?? "")
             }
@@ -756,8 +729,15 @@ import UserNotifications
             speechBuffer = ""
             Trace.note("done", "model \(history[i].ms)ms\(stopped ? " stopped" : "")\(trouble != nil ? " trouble" : "")")
             if stopped { voice.stop() } else { voice.flush() }
-            ui(["t": "end", "ms": history[i].ms, "stopped": stopped]); if let trouble { explain(trouble, local: localFailure) }
-            liveCheck.finish(t, stopped ? .interrupted : trouble == nil ? .ended : .issue)
+            ui(["t": "end", "ms": history[i].ms, "stopped": stopped])
+            if let trouble {
+                explain(trouble, local: localFailure)
+            } else if end == .issue {
+                // No answer and no verified result. Repeating a command could duplicate an action.
+                complain(hindi ? "जवाब नहीं मिला। कमांड दोहराने से पहले ऐप चेक करो।"
+                               : "I didn’t get a reply. Check the app before repeating an action.")
+            }
+            liveCheck.finish(t, end)
             if !voice.active { settle() } else { refresh() }
         default: break
         }

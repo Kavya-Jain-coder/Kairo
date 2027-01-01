@@ -17,18 +17,20 @@ From a clean commit, use one of these commands.
 
 Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
 
-For a download in the current folder, run `shasum -a 256 Kairo-2.5-29-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-30-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
 
 ## Beta handoff
 
-Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-29-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
+Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-30-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
 
-- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-29-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
+- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-30-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
 - Test the extracted copy under a clean Mac account. The first-install command refuses an existing installation. For a prepared Mac, share only the form from this kit and use the installed matching build. See [the pilot guide](../Pilot/README.md).
 - Use the [invitation](../Pilot/Invite.txt) to recruit two people privately. Pause for any unexpected action, failure to stop or privacy concern. Record what changed before broadening the group. Report only real self-reported attempts and include skips and limitations.
 - When ready to stage a release, check the exact main commit, review all CI results and use `./release.sh beta-draft` with an authenticated GitHub CLI. This uploads the kit as a **draft**. Verify the newly generated checksum, download and test the draft artifact before making a separate publication decision. If a release needs to be withdrawn, stop distribution, mark the affected revision and tell testers to quit the app. Review the [uninstall guide](guide.md#uninstall).
 
-## Build 29 preflight
+## Build 30 preflight
+
+Run `./Tests/run.sh` first. The command flow test exercises routing, both clock reply languages, file selection changes, cancellation and live timing. It uses a temporary directory and a simulated clipboard. Run the following checks separately on a Mac to verify speech, permissions and the interface.
 
 - Compare the result of `date "+%A, %d %B %Y"` with a fresh “What's the date of today?” question in Talk and in the text box. Check the weekday, day, month and year. Use no attachment or provider override. Repeat during follow-up listening. No AI service should be needed.
 - Start **Settings → Live voice check**. Ask the time, then the date, then the time again. Wait for each reply and rate the first. Confirm three completed rows with timings, one saved rating and no row stuck on **Working**. Interrupt a fourth request and confirm the next request can still finish.

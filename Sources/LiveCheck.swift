@@ -4,7 +4,14 @@ import Foundation
 /// numbers enter here. No access to the mic, transcript, tools or chat history.
 @MainActor final class LiveCheck {
     enum Source: String { case talk, wake, follow }
-    enum End: String { case ended, issue, interrupted }
+    enum End: String {
+        case ended, issue, interrupted
+
+        static func model(stopped: Bool, failed: Bool, hasReply: Bool) -> Self {
+            if stopped { return .interrupted }
+            return failed || !hasReply ? .issue : .ended
+        }
+    }
     private enum Rating: String { case worked, missed, accidental, unrated }
     private enum Status: String { case running, ended, issue, interrupted, empty, missedWake, cutoff }
     private struct Row {
