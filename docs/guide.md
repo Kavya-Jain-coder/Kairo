@@ -247,6 +247,26 @@ Recognized personal commands skip AI calls. Remove attachments and leave off the
 
 **AI chat memories** retain the existing `memory.json` data. These notes can be included in manual AI prompts. Automatic mode omits the list. Review any AI request to save or delete a note on screen. To remove one yourself, use **Settings → Personal memory → AI chat memories → Forget → Confirm forget**, then start a new conversation. This cannot retract information already sent to a provider.
 
+## Local task plans
+
+Give Kairo two or more instructions in order. Use the text box or press **Control + Option + K**, wait for **Listening** and speak. For hands-free wake, start with “Kairo”. Leave attachments out. To explicitly request the local planner in the text box, start with **Plan:**. An unsupported explicit plan stops before any step runs. You can also try a phrase in **Commands → Practice** without performing it.
+
+| Try this | What to check |
+| --- | --- |
+| Open Calculator, then timer 15 min | Edit the second step to “Timer 10 min” or skip it. |
+| नोट्स खोलो फिर वॉल्यूम 25 करो और 15 मिनट का टाइमर लगाओ | Check the app, output volume and delay before running. |
+| Resume my Study workspace, find all PDFs in Downloads, show result 2 in Finder, then start a 25-minute timer | Choose the workspace items and verify the second PDF before starting the timer. |
+| Coding workspace kholo, Downloads mein latest brief Finder mein dikhao aur uske baad 45 minute ka timer lagao | Check the filename and modification date. Select a different brief if needed. |
+
+**What fits in one plan.** Combine up to six steps. Restore a saved workspace, launch one uniquely matched app per step, change volume from 0 to 100, mute or unmute, search local filenames, reveal a search result in Finder and set up to one 1–180 minute timer. Positive volume settings also unmute the current output. A search followed by its Finder selection counts as one step. A timer starts at its turn in the sequence. Put it last if it should wait for everything else. Plans use Kairo’s built-in commands. An app or website you choose to open can still use the network.
+
+1. **Review plan.** Check the order, app identity and proposed changes. **Edit** accepts one supported command. **Skip** removes a step from the run and **Restore** puts it back. Correct or skip any unavailable targets. Choose **Run plan**, or **Resume** after an edit. An approval applies only to the displayed revision.
+2. **Review each source.** A workspace has its own review. **Allow search** authorizes one search of the displayed folder. The search checks filenames and metadata. “Latest brief” shows up to three matches containing “brief”, newest modification first. Use a narrower query if the search is incomplete.
+3. **Choose a result.** Click a row or press **Speak** and say “Nahi, teesri wali”. Recheck the selected path. Spoken agreement cannot approve a step. A list-only search waits for **Continue**. To reveal a file, choose **Show in Finder**. Finder can display a preview. Return to Kairo and choose **Selection correct · continue** only if Finder selected the right item. macOS gives Kairo no selection receipt. Kairo checks the file identity again before proceeding.
+4. **Recover or stop.** A missing or changed file before reveal pauses the plan. Correct it and choose **Resume** to approve a fresh search. Completed steps stay complete. You can also deliberately skip a missing step and review what remains. Say “timer hata do” with **Speak** to skip a pending timer. **Pause** waits for an action already in progress. **Stop** or Escape cancels remaining work. Actions already started may finish. Check the step summary before repeating anything.
+
+The plan lives in this unlocked session. Each stage has up to three minutes. File choice and Finder verification share 90 seconds from the search result. The whole plan expires after ten minutes. A screen lock, cancellation or an uncertain effect ends the run. Kairo does not retry an unverified action automatically. **Stop** leaves any already started timer running. Cancel that timer separately.
+
 ## Voice routines
 
 Follow the [Study time example](../README.md#study-time). Choose a name up to 40 characters long without the wake word. Enter one to eight steps, one per line.
@@ -390,6 +410,9 @@ Run `./Tests/run.sh` for the offline cases. For a supervised check, use test con
 
 | Area | Main files |
 | --- | --- |
+| Local task plans | [CommandPlan.swift](../Sources/CommandPlan.swift), [WorkflowPlan.swift](../Sources/WorkflowPlan.swift), [WorkflowRun.swift](../Sources/WorkflowRun.swift), [KairoWorkflow.swift](../Sources/KairoWorkflow.swift), [workflow.js](../UI/workflow.js) |
+| Conversation and execution | [KairoListening.swift](../Sources/KairoListening.swift), [KairoConversation.swift](../Sources/KairoConversation.swift), [KairoExecution.swift](../Sources/KairoExecution.swift) |
+| Action reviews | [KairoApprovals.swift](../Sources/KairoApprovals.swift), [KairoFileReview.swift](../Sources/KairoFileReview.swift), [KairoWorkspace.swift](../Sources/KairoWorkspace.swift), [KairoPersonal.swift](../Sources/KairoPersonal.swift) |
 | Request routing and local chat | [Kairo.swift](../Sources/Kairo.swift), [AutoRoute.swift](../Sources/AutoRoute.swift), [LocalChat.swift](../Sources/LocalChat.swift) |
 | Speech, language and commands | [Mic.swift](../Sources/Mic.swift), [Ears.swift](../Sources/Ears.swift), [Voice.swift](../Sources/Voice.swift), [Text.swift](../Sources/Text.swift), [Commands.swift](../Sources/Commands.swift) |
 | Recognition and playback state | [RecognitionTurn.swift](../Sources/RecognitionTurn.swift), [VoiceGeneration.swift](../Sources/VoiceGeneration.swift), [SingleUse.swift](../Sources/SingleUse.swift) |

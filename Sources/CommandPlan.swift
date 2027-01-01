@@ -21,6 +21,7 @@ struct InstantCommand {
 /// follow-up or missing permission cannot fall through to a model.
 @MainActor struct CommandPlan {
     enum Operation {
+        case workflow(WorkflowPlan)
         case follow(ReferenceIntent)
         case instant(InstantCommand, remember: Bool)
         case missing(Speech.Quick.Missing)
@@ -43,6 +44,16 @@ struct InstantCommand {
           deep: Bool, continuingTask: Bool, personalKeys: Set<String>,
           selectedRoutine: Routine?, consent: Speech.Consent?,
           resolveDevice: (Speech.Quick) -> InstantCommand?) {
+        if selectedRoutine == nil, let request = WorkflowPlan.read(text, attached: attached) {
+            operation = .workflow(request)
+            informational = false
+            display = "Local task plan"
+            canReferenceTarget = false
+            resetCloudContext = true
+            routeLabel = "On Mac · Task plan"
+            trace = "built-in"
+            return
+        }
         let plan = selectedRoutine.map(AutoRoute.init(routine:)) ??
             AutoRoute(text, attached: attached, deep: deep, continuingTask: continuingTask, personalKeys: personalKeys)
         let route = automatic || plan.handledOnDevice || plan.exactLaunch ? plan : nil

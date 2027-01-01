@@ -8,7 +8,16 @@ extension MacTools {
     static func spelled(_ s: String) -> String { nick[s] ?? s }
     static func findApp(_ q: String) -> URL? { match(q)?.0 }
     /// The installed app that fits a spoken or written name best, and how well it fits (200 is exact).
-    static func match(_ q: String) -> (URL, Int)? {
+    static func match(_ q: String) -> (URL, Int)? { resolve(q, unique: false) }
+
+    static func plannedApp(_ name: String) -> (URL, String)? {
+        let aliases = ["नोट्स": "Notes", "कैलकुलेटर": "Calculator", "सफारी": "Safari", "क्रोम": "Chrome"]
+        guard let (url, _) = resolve(aliases[name] ?? name, unique: true),
+              let id = Bundle(url: url)?.bundleIdentifier, !Hands.isClosed(id) else { return nil }
+        return (url, id)
+    }
+
+    private static func resolve(_ q: String, unique: Bool) -> (URL, Int)? {
         let fm = FileManager.default, home = NSHomeDirectory(); var all = [URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")]
         for d in ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "\(home)/Applications", "\(home)/Applications/Chrome Apps.localized"] { all += (try? fm.contentsOfDirectory(at: URL(fileURLWithPath: d), includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "app" } ?? [] }
         func plain(_ s: String) -> String { s.lowercased().swap("\\.app$", "").swap("[^\\p{L}\\p{N}]+", " ").trimmed }
@@ -17,6 +26,11 @@ extension MacTools {
             let n = plain(u.lastPathComponent), extra = min(20, abs(n.count - want.count))
             if n == want { return 200 }; if n.hasPrefix(want) { return 150 - extra }; if (" " + n).contains(" " + want) { return 110 - extra }; if n.contains(want) || (n.count > 3 && want.contains(n)) { return 70 - extra }
             let w = want.split(separator: " "); return w.count > 1 && w.allSatisfy { n.contains($0) } ? 45 - extra : 0
+        }
+        if unique {
+            let matches = all.filter { score($0) == 200 }
+            guard matches.count == 1, let one = matches.first else { return nil }
+            return (one, 200)
         }
         let minimum = SearchIntent.exactApp(want) ? 200 : 1
         return all.map { ($0, score($0)) }.filter { $0.1 >= minimum }.max { $0.1 < $1.1 }
@@ -38,7 +52,7 @@ extension MacTools {
         }
     }
 
-    private func launch(_ u: URL, expected: String? = nil) async throws -> [Out] {
+    func launch(_ u: URL, expected: String? = nil) async throws -> [Out] {
         if let expected, Bundle(url: u)?.bundleIdentifier != expected { throw Fail("App changed.") }
         #if PROBE
         if Self.dry { return [.text("Opened \(u.deletingPathExtension().lastPathComponent).")] }

@@ -307,6 +307,20 @@
   </section>
 </aside>
 
+<dialog id="task-plan" aria-labelledby="task-title" aria-describedby="task-note">
+  <header class="task-top">
+    <div><span>ON THIS MAC</span><span id="task-count"></span></div>
+    <h2 id="task-title">Review plan</h2>
+    <p id="task-note" role="status"></p>
+  </header>
+  <div id="task-body">
+    <div id="task-review"></div>
+    <ol id="task-steps" aria-label="Plan steps"></ol>
+    <p id="task-hint"></p>
+  </div>
+  <div id="task-controls"></div>
+</dialog>
+
 <dialog id="desk-dialog" aria-labelledby="desk-title" aria-describedby="desk-hint">
   <div class="desk-heading">
     <div class="desk-top"><span>Workspaces</span><span>On this Mac</span></div>
@@ -331,6 +345,7 @@
 <script src="library.js"></script>
 <script src="practice.js"></script>
 <script src="live.js"></script>
+<script src="workflow.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

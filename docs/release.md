@@ -17,20 +17,31 @@ From a clean commit, use one of these commands.
 
 Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
 
-For a download in the current folder, run `shasum -a 256 Kairo-2.5-30-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-31-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
 
 ## Beta handoff
 
-Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-30-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
+Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-31-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
 
-- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-30-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
+- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-31-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
 - Test the extracted copy under a clean Mac account. The first-install command refuses an existing installation. For a prepared Mac, share only the form from this kit and use the installed matching build. See [the pilot guide](../Pilot/README.md).
 - Use the [invitation](../Pilot/Invite.txt) to recruit two people privately. Pause for any unexpected action, failure to stop or privacy concern. Record what changed before broadening the group. Report only real self-reported attempts and include skips and limitations.
 - When ready to stage a release, check the exact main commit, review all CI results and use `./release.sh beta-draft` with an authenticated GitHub CLI. This uploads the kit as a **draft**. Verify the newly generated checksum, download and test the draft artifact before making a separate publication decision. If a release needs to be withdrawn, stop distribution, mark the affected revision and tell testers to quit the app. Review the [uninstall guide](guide.md#uninstall).
 
-## Build 30 preflight
+## Build 31 preflight
 
 Run `./Tests/run.sh` first. The command flow test exercises routing, both clock reply languages, file selection changes, cancellation and live timing. It uses a temporary directory and a simulated clipboard. Run the following checks separately on a Mac to verify speech, permissions and the interface.
+
+### Supervised task plan checks
+
+Use a disposable Mac account or sample folders without private files. Quit Ollama and leave cloud services unconfigured. Use workspaces that contain only Calculator or TextEdit. Record observed app states, paths and timer counts separately from written benchmark results. Cancel test timers and restore the original sound setting afterwards.
+
+- **Study setup.** Save Study. Put syllabus.pdf in Downloads. Say “Resume my Study workspace, show the latest syllabus in Downloads in Finder, then timer 25 min”. Check that the preview changes nothing. Run it and approve the workspace and folder separately. Check Finder, return to Kairo and verify there is no timer yet. Confirm once and verify exactly one new 25-minute timer and three completed steps.
+- **Presentation prep.** Use two sample PDFs with “deck” in their names. Type “Show the latest deck in Downloads in Finder, then mute”. Select the first match, then use **Speak** and say “Nahi, doosri file”. Verify that only the corrected path is sent to Finder. Check that mute waits for selection confirmation. Separately replace the selected file before reveal and check the plan pauses without muting.
+- **Client work.** Save Client. Use an empty Downloads folder. Type “Resume my Client workspace, show the latest brief in Downloads in Finder, then timer 45 min”. Confirm the workspace stays open when no file matches. Add client-brief.txt, resume and confirm a new search without repeating the workspace. Use “timer hata do” at the Finder check and verify no timer starts.
+- **Interruptions.** Repeat with a paused plan, a denied workspace, a locked screen and an expired search. Check for stale controls and unexpected timers. Verify a different foreground app cannot approve a plan. Compare typed and spoken runs. Treat microphone failures separately.
+
+### Existing command checks
 
 - Compare the result of `date "+%A, %d %B %Y"` with a fresh “What's the date of today?” question in Talk and in the text box. Check the weekday, day, month and year. Use no attachment or provider override. Repeat during follow-up listening. No AI service should be needed.
 - Start **Settings → Live voice check**. Ask the time, then the date, then the time again. Wait for each reply and rate the first. Confirm three completed rows with timings, one saved rating and no row stuck on **Working**. Interrupt a fourth request and confirm the next request can still finish.

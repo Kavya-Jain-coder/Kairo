@@ -176,6 +176,7 @@ final class Strip: NSView {
         case "fileReply":
             if seen, window.isKeyWindow, let text = m["text"] as? String { kairo.fileReply(id, text: text) }
         case "approve": kairo.answer(id, m["d"] as? String ?? "deny")
+        case "taskAction": kairo.workflowAction(m, foreground: seen && window.isKeyWindow)
         case "deskPresented": kairo.deskPresented(id)
         case "deskAction": kairo.deskAction(m)
         case "deskStart": kairo.deskStart(m)

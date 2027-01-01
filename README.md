@@ -214,6 +214,18 @@ Complete both setups above, leaving **Groq** selected. In **Settings → Mac**, 
 
 The full window shows which route was selected. Routing uses keyword rules and can make mistakes. **Attachments and Deep questions normally go to Groq.** Recognized searches and dictation are checked first, including in manual mode. Type `Local:` before sensitive text or say “Ask locally” to force local chat. Remove attachments first. Use `Groq:` or “Ask Groq” to request the cloud model. [How switching handles data](docs/guide.md#automatic-mode).
 
+## Run a task across apps
+
+Try **“Open Calculator, then timer 15 min”** without an attachment. Kairo shows the steps first. To test the controls without starting a timer, choose **Skip** beside the timer and then **Resume**. Only Calculator should open.
+
+For a longer task, save a workspace named Coding and put a sample file named project-brief.txt in Downloads. Say or type
+
+> Coding workspace kholo, Downloads mein latest brief Finder mein dikhao aur uske baad 45 minute ka timer lagao.
+
+Review the plan, choose which workspace items to restore and approve the folder search. Pick a file, then choose **Show in Finder**. Check the selection and return to Kairo. **Selection correct · continue** releases the timer. If the file is missing, Kairo holds the timer and keeps the completed workspace step.
+
+[Local task plans](docs/guide.md#local-task-plans) work without a model or API key. They support up to six steps with separate reviews for workspace items and file searches.
+
 ## Study time
 
 Go to **Settings → Voice routines → + New routine**. Name it **Study time** and paste these three lines into **Steps**.

@@ -32,6 +32,7 @@ extension MacTools {
         """)]
     }
     func volume(_ a: Args) async throws -> [Out] {
+        try ActionScope.check()
         guard Sound.volume != nil else { throw Fail("The current sound output has no software volume control.") }
         if let l = num(a, "level") { Sound.set(Float(min(100, max(0, l)) / 100)); if l > 0 { Sound.mute(false) } }
         if let m = flag(a, "mute") { Sound.mute(m) }

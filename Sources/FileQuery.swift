@@ -13,6 +13,14 @@ struct FileQuery: Equatable, Sendable {
     let order: Order?
     let limit: Int
 
+    init(newestContaining text: String) {
+        type = nil
+        name = text
+        day = nil
+        order = .newest
+        limit = 3
+    }
+
     init(name: String) {
         self.name = name
         type = nil

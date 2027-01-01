@@ -23,6 +23,12 @@ struct PracticePreview: Equatable {
             return Self("Refusal", comparable: true, protective: true)
         }
         if Speech.consent(input) != nil { return Self("No permission card in practice") }
+        if let plan = WorkflowPlan.read(input, attached: false) {
+            switch plan {
+            case .steps(let list): return Self("Review task · " + list.map(\.title).joined(separator: " → "))
+            case .refused: return Self("Task needs clarification", protective: true)
+            }
+        }
         let route = AutoRoute(input, attached: false, deep: false)
         if route.explicit { return Self("AI is off in practice") }
         switch route.destination {

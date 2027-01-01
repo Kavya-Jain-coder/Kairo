@@ -6,6 +6,75 @@ import os
 import sys
 
 
+def check_task_plan(page):
+    rows = [
+        dict(title="Resume “Coding”", detail="Choose the items in a separate review.", status="Pending", edit=True, skip=False),
+        dict(title="Search Downloads → Finder", detail="brief · Up to 3 · newest first", status="Pending", edit=True, skip=False),
+        dict(title="Start a 45-minute timer", detail="Runs once, after the preceding steps.", status="Pending", edit=True, skip=False)
+    ]
+    def show(key, stage="preview", **extra):
+        data = dict(t="taskPlan", id=key, stage=stage, items=rows, index=0, choices=[],
+                    note="Review the order. File searches and workspaces need separate approval.",
+                    action="Run plan", enabled=True, finder=False, selected=0)
+        data.update(extra)
+        page.evaluate("data => KairoUI.on(data)", data)
+    def last():
+        return page.evaluate("events.filter(e=>e.t==='taskAction').at(-1)")
+    def fits():
+        assert page.locator("#task-plan").evaluate("e=>e.scrollHeight<=e.clientHeight+1 && e.scrollWidth<=e.clientWidth+1")
+        assert page.locator("#task-body").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    show("a")
+    box = page.locator("#task-plan")
+    confirm = page.locator("#task-confirm")
+    expect(box).to_be_visible()
+    fits()
+    page.evaluate("window.retiredPlanButton=document.querySelector('#task-confirm')")
+    box.get_by_role("button",name="Edit step 3").click()
+    field=box.get_by_role("textbox",name="Replace step 3")
+    field.fill("Timer 20 min")
+    field.press("Enter")
+    assert last() == dict(t="taskAction",id="a",action="edit",number=3,text="Timer 20 min")
+    show("b","paused",action="Resume")
+    page.evaluate("retiredPlanButton.disabled=false; retiredPlanButton.click()")
+    assert last()["action"]=="edit"
+    box.get_by_role("button",name="Skip step 1").click()
+    assert last()["action"]=="skip" and last()["number"]==1
+    expect(confirm).to_be_enabled()
+    confirm.click()
+    assert last() == dict(t="taskAction",id="b",action="confirm")
+    for row in rows:
+        row["edit"]=False
+    show("c","folder",index=1,scope="Downloads\nNo file contents",action="Allow search")
+    expect(box).to_contain_text("No file contents")
+    fits()
+    sample = "Downloads/<img src=x onerror=alert(1)>brief.pdf"
+    matches = [dict(path=sample), dict(path="Downloads/"+"long-"*26+"brief.pdf",modified="Today")]
+    show("d","results",index=1,choices=matches,finder=True,enabled=False,action="Show in Finder")
+    expect(box.locator("img")).to_have_count(0)
+    expect(box).to_contain_text(sample)
+    expect(confirm).to_be_disabled()
+    fits()
+    box.locator(".task-file").nth(1).click()
+    assert last() == dict(t="taskAction",id="d",action="choose",number=2)
+    show("e","results",index=1,choices=matches,finder=True,selected=2,path=matches[1]["path"],action="Show in Finder")
+    expect(box.locator(".task-file").nth(1)).to_have_attribute("aria-pressed","true")
+    fits()
+    page.evaluate("KairoUI.on({t:'state',s:'listening',busy:true})")
+    expect(confirm).to_be_disabled()
+    page.evaluate("KairoUI.on({t:'state',s:'thinking',busy:true})")
+    expect(confirm).to_be_enabled()
+    box.get_by_role("button",name="Pause").click()
+    assert last()["action"]=="pause"
+    show("f","checking",path=sample,index=1,action="Selection correct · continue")
+    fits()
+    page.keyboard.press("Escape")
+    assert last()==dict(t="taskAction",id="f",action="cancel")
+    page.evaluate("KairoUI.on({t:'taskGone'});KairoUI.on({t:'state',s:'idle',busy:false})")
+    expect(box).to_be_hidden()
+    assert sample not in box.text_content()
+    print("Passed plan editing, cancellation, stale controls, file review and literal paths")
+
+
 def check_practice(page):
     def event(t, **args):
         page.evaluate("e => KairoUI.on(e)", {"t": t, **args})
@@ -112,13 +181,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 30")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 31")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "30", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "31", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -608,6 +677,7 @@ with sync_playwright() as pw:
         check_live_voice(page)
         check_personal(page)
         check_workspace(page)
+        check_task_plan(page)
         page.evaluate("""() => {
             KairoUI.on({t:'init',settings:{name:'Test',routines:[],voiceOn:false}});
             KairoUI.on({t:'view',v:'settings'});

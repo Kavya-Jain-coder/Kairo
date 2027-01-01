@@ -733,6 +733,8 @@ function notice(e) {
 const H = {
   practice: VoicePractice.on,
   liveCheck: LiveVoice.on,
+  taskPlan: TaskReview.show,
+  taskGone: TaskReview.close,
   deskReview: reviewDesk,
   deskGone: clearDesk,
   deskError(e) { $('#desk-note').textContent = e.text; },
@@ -846,12 +848,14 @@ window.KairoUI = {
     if (!f) return;
     try {
       // A pending approval, new turn or attachment must never sit behind the library.
-      if (['init', 'approve', 'ask', 'cleared', 'deskReview', 'line'].includes(e.t)
+      if (['init', 'approve', 'ask', 'cleared', 'deskReview', 'taskPlan', 'line'].includes(e.t)
         || (e.t === 'files' && e.list.length) || (e.t === 'state' && (e.busy || e.s === 'listening'))) {
         CommandLibrary.close();
         VoicePractice.close();
       }
       if ((e.t === 'visible' && !e.on) || (e.t === 'view' && e.v !== 'focus')) VoicePractice.close();
+      if (['init', 'cleared', 'end', 'deskReview'].includes(e.t)) TaskReview.close();
+      if (e.t === 'state') TaskReview.listening(e.s === 'listening');
       f(e);
     } catch (x) {
       console.error(e.t, x);
@@ -892,6 +896,7 @@ for (const b of document.querySelectorAll('#approve button[data-d]')) {
 }
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; e.preventDefault();
+  if (TaskReview.visible()) return TaskReview.stop();
   if (VoicePractice.visible) return VoicePractice.close();
   if (CommandLibrary.visible) return CommandLibrary.close();
   if (deskDialog.open) return cancelDesk();
