@@ -17,20 +17,27 @@ From a clean commit, use one of these commands.
 
 Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
 
-For a download in the current folder, run `shasum -a 256 Kairo-2.5-32-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-33-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
 
 ## Beta handoff
 
-Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-32-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
+Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-33-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
 
-- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-32-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
+- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-33-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
 - Test the extracted copy under a clean Mac account. The first-install command refuses an existing installation. For a prepared Mac, share only the form from this kit and use the installed matching build. See [the pilot guide](../Pilot/README.md).
 - Use the [invitation](../Pilot/Invite.txt) to recruit two people privately. Pause for any unexpected action, failure to stop or privacy concern. Record what changed before broadening the group. Report only real self-reported attempts and include skips and limitations.
 - When ready to stage a release, check the exact main commit, review all CI results and use `./release.sh beta-draft` with an authenticated GitHub CLI. This uploads the kit as a **draft**. Verify the newly generated checksum, download and test the draft artifact before making a separate publication decision. If a release needs to be withdrawn, stop distribution, mark the affected revision and tell testers to quit the app. Review the [uninstall guide](guide.md#uninstall).
 
-## Build 32 preflight
+## Build 33 preflight
 
 Run `./Tests/run.sh` first. The command flow test exercises routing, both clock reply languages, file selection changes, cancellation and live timing. It uses a temporary directory and a simulated clipboard. Run the following checks separately on a Mac to verify speech, permissions and the interface.
+
+### Meeting notes and speaker checks
+
+1. Paste the README example. Check the missing date, source references and wording. Correct a name, change only paragraph two, undo, and verify what remains. Use the editor with Tab and Return and check larger text.
+2. Try “Refund of ₹1,450.50 for order #K-442 is pending.” in Hindi support mode. Verify the amount, identifier and pending status. Paste a quoted instruction and confirm it stays text.
+3. With a blank TextEdit document, change windows during review or choose **Speak instead** and say “Mat bhejo”. Check that no text appears. Repeat with disposable contacts, including lookalike names. Decline any uncertain match. Confirm one valid insertion and check that one draft appears and no send occurs.
+4. Quit Kairo and set a comfortable volume. Optionally run `bash Benchmarks/speaker-check.sh 1 switch` and disconnect the headset during reply one. Use `bash Benchmarks/speaker-check.sh 100` for the longer listening study. This launches a fresh speaker-only process for each pair and asks which replies you actually heard. Scheduling latency and completion counters cannot establish audibility. Record device and observed issues separately. No microphone is used. Stop with q between pairs.
 
 ### Document study checks
 

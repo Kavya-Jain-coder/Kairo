@@ -13,13 +13,23 @@ extension Kairo {
     }
     func talk() {
         guard !locked, !practice.active else { return }
+        if let session = study, let notes = session.notes {
+            notes.cancel()
+            voice.stop()
+            noteEvent(session,["interrupted":true])
+        }
         let generation = talkGeneration
         if listening { return ears.finishNow() }
         Task {
             let allowed = await Ears.allowed()
             guard !locked, !practice.active, generation == talkGeneration else { return }
             pushSettings()
-            guard allowed else { return micHelp() }
+            guard allowed else {
+                if let session = study, session.notes != nil {
+                    return noteEvent(session, ["error":"Enable microphone and speech access in Settings or use the keyboard."])
+                }
+                return micHelp()
+            }
             if let study {
                 guard study.state == .ready else { return }
                 voice.stop()
@@ -64,7 +74,7 @@ extension Kairo {
         listening = false
         if study != nil {
             refresh()
-            return studyWords(Speech.spokenInput(transcript))
+            return studyWords(study?.notes == nil ? Speech.spokenInput(transcript) : transcript.trimmed)
         }
         if let token = workflowVoiceID {
             workflowVoiceID = nil
@@ -106,7 +116,7 @@ extension Kairo {
             let model = store.settings.automatic && s.has(#"^ask (?:locally|groq)\b"#)
             let question = history.last?.say.trimmed.hasSuffix("?") == true
             switch window.next(s, now: uptime, answeringQuestion: question,
-                               explicit: model || StudyIntent.matches(s) || WorkflowPlan.read(s, attached: false) != nil || Routine.invocation(s) != nil || WorkspaceIntent.parse(s) != nil ||
+                               explicit: model || NoteIntent.matches(s) || StudyIntent.matches(s) || WorkflowPlan.read(s, attached: false) != nil || Routine.invocation(s) != nil || WorkspaceIntent.parse(s) != nil ||
                                 PersonalIntent.parse(s, saved: Set(personal.snapshot.entries.map(\.label))) != nil) {
             case .stop: return stop()
             case .resume(let remaining):

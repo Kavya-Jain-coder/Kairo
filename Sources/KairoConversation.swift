@@ -229,6 +229,7 @@ extension Kairo {
 
     /// Everything has gone quiet: announce what was waiting, keep the conversation open, or rest.
     func settle() {
+        if study?.notes != nil { return refresh() }
         guard !practice.active, !voice.active, !listening else { return refresh() }
         if spoken, !cards.isEmpty { return hearAnswer() }
         guard !busy else { return refresh() }

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 extension Kairo {
     func closeStudy(_ reason: String = "") {
         guard let current = study else { return }
+        if current.notes != nil { voice.stop() }
         study = nil
         current.discard()
         talkGeneration &+= 1
@@ -15,7 +16,7 @@ extension Kairo {
         if !locked { rest() }
     }
 
-    func startStudy(result: String? = nil, picker: Bool = false, guided: Bool = false) {
+    func startStudy(result: String? = nil, picker: Bool = false, guided: Bool = false, writing: Bool = false) {
         guard !locked, !busy, cards.isEmpty, !practice.active, study == nil, desk == nil, !listening else { return }
         guard files.isEmpty else {
             return ui(["t":"notice","text":"Remove attachments first. Study uses a separate local file review.","bad":true])
@@ -39,6 +40,12 @@ extension Kairo {
         clearReferences()
         lastCloudReply = nil
         revealDesk()
+        if writing {
+            let session = StudySession([],now:uptime)
+            study = session
+            beginNotes(session)
+            return armStudy(session)
+        }
         if candidates.isEmpty && result == nil {
             let panel = NSOpenPanel()
             panel.title = "Choose up to four study files"
@@ -90,6 +97,10 @@ extension Kairo {
 
     func studyWords(_ text: String) {
         guard let session = study, !checkStudy(session) else { return }
+        if let notes = session.notes {
+            notes.cancel()
+            return noteEvent(session, ["words":String(text.prefix(4000))])
+        }
         if Speech.isHush(text) || Speech.consent(text) == .no { return closeStudy() }
         guard session.state == .ready else { return }
         ui(["t":"studyQuestion","id":session.id,"text":String(text.prefix(400))])
@@ -97,6 +108,7 @@ extension Kairo {
 
     func studyAction(_ message: [String:Any], foreground: Bool) {
         guard let action = message["action"] as? String else { return }
+        if action == "write" && foreground { return startStudy(picker:true,writing:true) }
         if action == "open" && foreground {
             guard let token = message["result"] as? String, !token.isEmpty else { return }
             return startStudy(result:token)
@@ -105,6 +117,8 @@ extension Kairo {
         guard let session = study, let token = message["id"] as? String, token == session.id else { return }
         if action == "close" { return closeStudy() }
         guard foreground, !checkStudy(session), files.isEmpty else { return }
+        if let notes = session.notes { return noteAction(session,notes,action,message) }
+        if action == "notes", !listening, session.state == .ready { return beginNotes(session) }
         if action == "listen", session.state == .ready { return talk() }
         if action == "back", session.state == .preview || session.state == .sending {
             session.back()

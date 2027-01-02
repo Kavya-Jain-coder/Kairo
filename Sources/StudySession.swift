@@ -84,6 +84,14 @@ struct StudyPacket: Sendable {
     enum State { case review, reading, ready, preview, sending }
     let candidates: [Target]
     var guided = false
+    private(set) var notes: NoteSession?
+    func beginNotes(now: TimeInterval) -> Bool {
+        guard notes == nil, fresh(now), state == .ready || (state == .review && candidates.isEmpty) else { return false }
+        if candidates.isEmpty { expires = now + 900 }
+        notes = NoteSession()
+        change(.ready, now:now)
+        return true
+    }
     private(set) var sources: [Target] = []
     private(set) var documents: [StudyDocument] = []
     private(set) var id = UUID().uuidString
@@ -125,7 +133,7 @@ struct StudyPacket: Sendable {
         return true
     }
     func preview(_ token: String, _ request: StudyPacket, now: TimeInterval) -> Bool {
-        guard token == id, state == .ready, fresh(now) else { return false }
+        guard token == id, state == .ready, notes == nil, fresh(now) else { return false }
         packet = request
         change(.preview, now:now)
         return true
@@ -143,6 +151,8 @@ struct StudyPacket: Sendable {
         change(.ready, now:0)
     }
     func discard() {
+        notes?.cancel()
+        notes = nil
         timer?.cancel()
         back()
         documents = []

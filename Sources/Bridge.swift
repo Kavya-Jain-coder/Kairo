@@ -37,7 +37,7 @@ final class Web: WKWebView {
         #if PROBE
         // Probe needs approval IDs, never result paths or one-use row IDs.
         switch e["t"] as? String {
-        case "practice", "liveCheck", "fileMatches", "studyReview", "studyReady", "studyPacket",
+        case "notesOpen", "notesEvent", "practice", "liveCheck", "fileMatches", "studyReview", "studyReady", "studyPacket",
              "studyAnswer", "studyQuestion", "studyWait", "studyWarning": break
         case "approve": tap(e.filter { $0.key != "detail" })
         default: tap(e)

@@ -187,6 +187,7 @@ import Foundation
         checkRouting()
         try WorkflowTests.check()
         try StudyTests.check()
+        try await NoteTests.run()
         try checkFiles()
         await checkCancellation()
         try await checkTurns()

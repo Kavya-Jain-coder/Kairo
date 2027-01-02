@@ -696,6 +696,7 @@ function updateNavigation() {
   $('#nav-start').disabled = unavailable;
   $('#nav-library').disabled = unavailable;
   $('#nav-study').disabled = unavailable;
+  $('#nav-notes').disabled = unavailable;
   $('#compact-library').disabled = unavailable;
   $('#rail').inert = !$('#settings').inert || !!approval;
   $('#tips').inert = unavailable || !['idle', 'speaking'].includes(state);
@@ -707,6 +708,7 @@ $('#nav-home').onclick = () => { show('core'); input.focus(); };
 $('#nav-chat').onclick = () => show('dossier');
 $('#nav-start').onclick = () => displayGuide(true);
 $('#nav-library').onclick = openLibrary;
+$('#nav-notes').onclick = () => send({t:'studyAction',action:'write'});
 $('#nav-study').onclick = () => send({t:'studyAction',action:'pick'});
 $('#library-practice').onclick = () => {
   if (!CommandLibrary.visible) return;
@@ -742,6 +744,7 @@ function notice(e) {
 const H = {
   practice: VoicePractice.on,
   liveCheck: LiveVoice.on,
+  notesOpen: StudyPanel.writing, notesEvent: WritingDesk.receive,
   studyReview: StudyPanel.review, studyReady: StudyPanel.ready, studyWait: StudyPanel.wait,
   studyQuestion: StudyPanel.speech, studyGone: StudyPanel.close, studyPacket: StudyPanel.packet,
   studyAnswer: StudyPanel.answer, studyWarning(e) { StudyPanel.note(e.text); },
@@ -860,7 +863,7 @@ window.KairoUI = {
     if (!f) return;
     try {
       // A pending approval, new turn or attachment must never sit behind the library.
-      if (['init', 'approve', 'ask', 'cleared', 'deskReview', 'taskPlan', 'studyReview', 'line'].includes(e.t)
+      if (['init', 'approve', 'ask', 'cleared', 'deskReview', 'taskPlan', 'notesOpen', 'studyReview', 'line'].includes(e.t)
         || (e.t === 'files' && e.list.length) || (e.t === 'state' && (e.busy || e.s === 'listening'))) {
         CommandLibrary.close();
         VoicePractice.close();
@@ -868,6 +871,7 @@ window.KairoUI = {
       if ((e.t === 'visible' && !e.on) || (e.t === 'view' && e.v !== 'focus')) VoicePractice.close();
       if (['init', 'cleared', 'end', 'deskReview'].includes(e.t)) TaskReview.close();
       if (['init','cleared'].includes(e.t)) StudyPanel.close();
+      if (e.t === 'state') WritingDesk.state(e.s);
       if (e.t === 'state') StudyPanel.listening(e.s === 'listening');
       if (e.t === 'state') TaskReview.listening(e.s === 'listening');
       f(e);

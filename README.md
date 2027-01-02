@@ -214,6 +214,22 @@ Complete both setups above, leaving **Groq** selected. In **Settings → Mac**, 
 
 The full window shows which route was selected. Routing uses keyword rules and can make mistakes. **Attachments and Deep questions normally go to Groq.** Recognized searches and dictation are checked first, including in manual mode. Type `Local:` before sensitive text or say “Ask locally” to force local chat. Remove attachments first. Use `Groq:` or “Ask Groq” to request the cloud model. [How switching handles data](docs/guide.md#automatic-mode).
 
+## Meeting notes
+
+Say **“Kairo, meeting notes”** or choose **Meeting notes** in the full window. Paste notes, dictate a short message or bring in a transcript from **Study files → Draft from files**.
+
+> Decision: Run a small campus pilot.
+>
+> Maya will prepare the demo by Friday.
+>
+> Action: Test offline mode | Owner: Dev
+>
+> Question: Which lab is available?
+
+Choose **Review facts**. Dev’s deadline stays blank until you supply it. Check the original lines, then create minutes, a team update, email, chat or support reply. Choose **Speak edit** and try “Replace Maya with Riya”. Compare the revisions or undo the edit.
+
+The local editor works without an AI service. It uses templates and keeps unmatched wording in the original language. It never starts a meeting recording or sends a message. [Learn about selection, privacy and insertion](docs/guide.md#meeting-notes-and-drafts).
+
 ## Study files
 
 Say **“Study mode”** or choose **Study files** in the full window. You can also use **Study these files** on recent search results. Check up to four PDF, PowerPoint (.pptx), Markdown or text files in the order you want to compare them, then choose **Read on this Mac**.

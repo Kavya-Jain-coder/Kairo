@@ -98,8 +98,17 @@ import UserNotifications
     init() {
         tools.host = self
         brain = thinker(); brain.on = { [weak self] e, t in self?.heard(e, t) }
-        voice.onChunk = { [weak self] s, d in self?.ears.speaking(s); self?.ui(["t": "spoken", "text": s, "dur": d]); self?.refresh() }
+        voice.onChunk = { [weak self] text, duration in
+            guard let self else { return }
+            ears.speaking(text)
+            if let session = study, session.notes != nil { noteEvent(session, ["caption":text]) }
+            else { ui(["t":"spoken", "text":text, "dur":duration]) }
+            refresh()
+        }
         voice.onOutputFailure = { [weak self] in
+            if let self, let session = self.study, session.notes != nil {
+                return self.noteEvent(session, ["error":"Could not play the draft. Check Sound output."])
+            }
             self?.ui(["t": "notice", "bad": true, "text": "Could not play the reply. Check Sound → Output or run Kairo --check-voice."])
         }
         voice.onStop = { [weak ears = self.ears] in ears?.speaking(nil) }
@@ -109,7 +118,16 @@ import UserNotifications
         ears.onPartial = { [weak self] s in if self?.listening == true, self?.study == nil, !s.isEmpty { self?.ui(["t": "partial", "text": s]) } }
         ears.onFinal = { [weak self] s in self?.finished(s) }
         ears.onWake = { [weak self] alone in self?.woken(alone) }
-        ears.onTrouble = { [weak self] s in self?.unsubmittedVoice(); self?.listening = false; self?.complain(s); self?.rest() }
+        ears.onTrouble = { [weak self] message in
+            guard let self else { return }
+            unsubmittedVoice()
+            listening = false
+            if let session = study, session.notes != nil {
+                noteEvent(session, ["error":"Speech was interrupted. Try again or use the keyboard."])
+                refresh()
+            } else { complain(message) }
+            rest()
+        }
         applyVoice(); brain.think(deep: store.settings.deep)
         for a in store.alarms { a.at.timeIntervalSinceNow > -43200 ? arm(a) : cancelAlarm(a.id) }
     }
@@ -189,6 +207,7 @@ import UserNotifications
         }
         if Speech.isHush(text) { return stop() }
         if study != nil { return studyWords(text) }
+        if selectedRoutine == nil, NoteIntent.matches(text) { return startStudy(picker:true,writing:true) }
         if selectedRoutine == nil, StudyIntent.matches(text) { return startStudy(guided:StudyIntent.guided(text)) }
         let reply = Speech.consent(text)
         // A text entry cannot substitute for clicking a specific card. Do

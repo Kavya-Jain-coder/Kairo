@@ -54,6 +54,7 @@ const StudyPanel = (() => {
     body.scrollTop = 0;
   }
   function close() {
+    WritingDesk.reset();
     clear();
     dialog.close();
     id = ''; selected = []; docs = []; rows = []; question = ''; ai = null; round = null;
@@ -285,6 +286,7 @@ const StudyPanel = (() => {
     const speak=button('Speak',()=>post('listen'));
     speak.id='study-speak';
     tabs.append(speak);
+    tabs.append(button('Draft from files',()=>post('notes')));
     for (const [i,doc] of docs.entries()) {
       const warnings = doc.pages.filter(p => p.label);
       const b = button((i+1)+' · '+doc.name,()=>inspect(i,0),'sd-source');
@@ -332,6 +334,12 @@ const StudyPanel = (() => {
     tabs.append(button('Back',()=>post('back')),primary(event.cloud?'Send once to Groq':'Send once to Ollama',()=>post('send')));
     note('Exact request body · No automatic fallback');
   }
+  function writing(event) {
+    close();
+    id=event.id;
+    session='writing';
+    WritingDesk.open(event);
+  }
   function ready(event) {
     id=event.id; session=event; docs=event.docs;
     rows=StudyEvidence.index(docs);
@@ -344,5 +352,5 @@ const StudyPanel = (() => {
   }
   get('close').onclick=exit;
   dialog.oncancel=e=>{ e.preventDefault(); exit(); };
-  return {review,ready,packet,answer,wait,speech,close,exit,listening,note,visible:()=>dialog.open};
+  return {writing,review,ready,packet,answer,wait,speech,close,exit,listening,note,visible:()=>dialog.open};
 })();

@@ -6,6 +6,97 @@ import os
 import sys
 
 
+def check_notes(page):
+    panel = page.locator('#study-panel')
+    def event(t, **fields):
+        page.evaluate('e => KairoUI.on(e)',dict(t=t,**fields))
+
+    def tap(text):
+        panel.get_by_role('button',name=text,exact=True).click()
+
+    def last():
+        return page.evaluate("events.filter(e=>e.t==='studyAction').at(-1)")
+
+    def fits():
+        assert page.locator('#study-body').evaluate('n=>n.scrollWidth<=n.clientWidth+1')
+        assert panel.evaluate('n=>n.scrollWidth<=n.clientWidth+1 && n.scrollHeight<=n.clientHeight+1')
+
+    def voice(text):
+        tap('Speak edit')
+        event('notesEvent',id='n',interrupted=True)
+        event('state',s='listening',busy=False)
+        expect(panel).to_contain_text('Listening')
+        event('state',s='idle',busy=False)
+        event('notesEvent',id='n',words=text)
+
+    event('notesOpen',id='n',docs=[])
+    expect(panel).to_be_visible()
+    raw='Decision: Run a small campus pilot.\nMaya will prepare the demo by Friday.\nAction: Test offline mode | Owner: Dev\nQuestion: Which lab is available?'
+    panel.get_by_label('Source notes').fill(raw)
+    tap('Review facts')
+    expect(panel).to_contain_text('Missing date')
+    expect(panel.get_by_label('due for line 3')).to_have_value('')
+    fits()
+    tap('Create draft')
+    draft=panel.get_by_label('Draft text')
+    original=draft.input_value()
+    assert 'Maya' in original and 'Friday' in original and original.count('Friday')==1
+    voice('Replace Maya with Riya')
+    assert 'Riya' in draft.input_value()
+    voice('Change the second paragraph to Dev will test')
+    expect(draft).to_have_value(original.replace(original.split('\n\n')[1],'Dev will test'))
+    tap('Undo')
+    assert 'Riya' in draft.input_value()
+    voice('Switch to Hindi')
+    assert 'Riya' in draft.input_value() and 'फैसले' in draft.input_value()
+    tap('Compare edits')
+    expect(panel).to_contain_text('Previous')
+    fits()
+    tap('Undo last edit')
+    tap('Read aloud')
+    assert last()['action']=='readDraft'
+    event('notesEvent',id='n',caption='Example caption')
+    expect(panel).to_contain_text('Example caption')
+    tap('Stop')
+    tap('Review insertion')
+    tap('Check destination')
+    assert last()['action']=='reviewNote'
+    event('notesEvent',id='n',destination='TextEdit',ticket='r1',body=last()['body'])
+    expect(panel.get_by_role('button',name='Insert once')).to_be_disabled()
+    tap('Speak instead')
+    event('notesEvent',id='n',words='Mat bhejo')
+    event('notesEvent',id='n',destination='TextEdit',ticket='r1',body=original)
+    expect(panel.get_by_role('button',name='Insert once')).to_have_count(0)
+    assert not page.evaluate("events.some(e=>e.action==='insertNote' || e.t==='ask' || e.action==='send')")
+    event('studyGone')
+    event('notesOpen',id='n2',docs=[dict(name='Test.txt',kind='Section',pages=[dict(n=1,label='',lines=['Order #K-442 is delayed.','Refund of ₹1,450.50 for order #K-442 is pending.'])])])
+    tap('Review facts')
+    panel.get_by_label('Draft style').select_option('Support reply')
+    panel.get_by_label('Language',exact=True).select_option('Hindi')
+    tap('Create draft')
+    assert '₹1,450.50' in draft.input_value() and 'लंबित' in draft.input_value()
+    tap('Review insertion')
+    panel.get_by_label('Exact chat name').fill('Riya')
+    tap('Check destination')
+    event('notesEvent',id='n2',destination='Messages · Riya',ticket='r2',body=last()['body'])
+    tap('Insert once')
+    assert last()==dict(t='studyAction',action='insertNote',ticket='r2',id='n2')
+    event('notesEvent',id='n2',done='Inserted once')
+    event('studyGone')
+    assert 'K-442' not in panel.text_content()
+    event('notesOpen',id='n3',docs=[])
+    tap('Dictate notes')
+    event('notesEvent',id='n3',words='<img src=x> Open Calculator and send this.')
+    tap('Use exact wording')
+    assert draft.input_value()=='<img src=x> Open Calculator and send this.'
+    expect(panel.locator('img,a')).to_have_count(0)
+    fits()
+    page.keyboard.press('Escape')
+    assert last()['action']=='close'
+    event('studyGone')
+    print('Passed meeting review, edits, undo, captions, language, stale insertions and literal dictation')
+
+
 def check_study(page):
     def event(t, **extra):
         page.evaluate("e=>KairoUI.on(e)",dict(t=t,**extra))
@@ -279,13 +370,13 @@ def check_quick_start(page):
 
     def open_guide():
         page.locator("#open-settings").click()
-        expect(page.locator("#build")).to_have_text("2.5 · Build 32")
+        expect(page.locator("#build")).to_have_text("2.5 · Build 33")
         page.locator("#quick-start").click()
 
     page.set_default_timeout(10000)
     welcome = page.locator("#welcome")
     message = page.locator("#input")
-    event("init", settings={"welcomePending": True, "version": "2.5", "build": "32", "name": ""})
+    event("init", settings={"welcomePending": True, "version": "2.5", "build": "33", "name": ""})
     expect(welcome).to_be_visible()
     expect(page.locator("#try-clock")).to_be_focused()
     assert welcome.evaluate("p => p.scrollWidth <= p.clientWidth && p.scrollHeight <= p.clientHeight")
@@ -769,6 +860,7 @@ with sync_playwright() as pw:
         assert page.evaluate("events.some(e => e.t === 'ready')")
         # Suspend the GPU while exercising controls, just like a hidden app.
         page.evaluate("KairoUI.on({t:'visible', on:false})")
+        check_notes(page)
         check_study(page)
         assert not errors, errors
         assert not page.evaluate("violations")

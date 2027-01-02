@@ -37,9 +37,15 @@ enum Check {
 enum VoiceCheck {
     static func run() -> Never {
         let voice = Voice()
+        let clock = ProcessInfo.processInfo.systemUptime
+        let switching = CommandLine.arguments.contains("--switch-output")
         var completed = 0
         var started = false
         voice.onChunk = { _, duration in
+            if !started && completed == 0 {
+                let ms = Int((ProcessInfo.processInfo.systemUptime - clock) * 1000)
+                print("First speech scheduled after \(ms) ms in the voice check. Audible output requires a listener.")
+            }
             started = true
             print("Reply \(completed + 1) scheduled · \(Int(duration * 1000)) ms of speech")
             fflush(stdout)
@@ -66,7 +72,7 @@ enum VoiceCheck {
         }
         print("Listen for two replies. This check uses only the speaker.")
         fflush(stdout)
-        voice.say("This is the first reply.")
+        voice.say(switching ? "This is the first reply, and now you can disconnect the headphones and check whether you hear the rest of this sentence on your Mac." : "This is the first reply.")
         RunLoop.main.run()
         exit(2)
     }

@@ -679,3 +679,67 @@ final class Hands {
 }
 
 extension String { var flat: String { swap("\\s+", " ").trimmed } }
+
+// Notes only uses literal accessibility attributes. No global paste,
+// simulated keys, button clicks, sending, fallback or automatic retry.
+extension Hands {
+    @MainActor func noteSelection(_ source: NSRunningApplication) async throws -> String {
+        guard ["com.apple.TextEdit","com.apple.Notes"].contains(source.bundleIdentifier ?? ""),
+              Self.target === source, !source.isTerminated else { throw Fail("Select notes in TextEdit or Notes.") }
+        return try await work { [self] in
+            guard let field = focused(app(source)), Self.text(field,kAXRoleAttribute) == "AXTextArea",
+                  Self.text(field,kAXSubroleAttribute) != "AXSecureTextField",
+                  let text = Self.get(field,kAXSelectedTextAttribute) as? String,
+                  !text.trimmed.isEmpty, text.utf8.count <= 50000 else { throw Fail("No text selected.") }
+            return text
+        }
+    }
+
+    @MainActor func noteDestination(_ target: NSRunningApplication, name: String, body: String) async throws -> (String, NoteSession.Insert) {
+        let revision = Self.focusRevision, id = target.bundleIdentifier ?? ""
+        let chat = ["com.apple.MobileSMS","com.apple.iChat","net.whatsapp.WhatsApp","desktop.WhatsApp"].contains(id)
+        guard Self.target === target, !target.isTerminated, Self.allowed,
+              chat ? !RecipientPolicy.key(name).isEmpty : (id == "com.apple.TextEdit" && name.isEmpty),
+              try await front().processIdentifier == target.processIdentifier else { throw Fail("Unsupported target.") }
+        let original = try await windowToken(target)
+        guard let field = try await focus(target), field.editable, !field.secret, !field.terminal,
+              !field.search, field.value.isEmpty, chat || field.role == "AXTextArea" else { throw Fail("Select an empty field.") }
+        var label = (Self.name(target) ?? id) + " · " + id
+        var saved: Recipient?
+        if chat {
+            guard let contact = try await recipient(name, in:target, window:original, field:field),
+                  contact.identity.name.utf8.elementsEqual(name.utf8) else { throw Fail("Check the exact chat name.") }
+            saved = contact
+            label += "\n" + contact.identity.name
+            if let address = contact.identity.visibleAddress { label += " · " + address }
+        }
+        let binding = saved
+        let perform: NoteSession.Insert = { [self] in
+            guard revision == Self.focusRevision, !target.isTerminated, Self.target === target,
+                  target.bundleIdentifier == id else { throw Fail("App changed.") }
+            try await recheck(target,original)
+            guard let now = try await focus(target), CFEqual(now.element,field.element),
+                  now.name == field.name, now.value.isEmpty, now.editable, !now.search, !now.secret, !now.terminal else {
+                throw Fail("Field changed.")
+            }
+            if let binding {
+                guard let current = try await recipient(name,in:target,window:original,field:now),
+                      binding.same(as:current) else { throw Fail("Contact changed.") }
+            }
+            guard revision == Self.focusRevision else { throw Fail("App changed.") }
+            try await work { [self] in
+                let top = app(target)
+                var writable: DarwinBoolean = false
+                guard let w = window(top), CFEqual(w,original),
+                      let active = focused(top), CFEqual(active,field.element),
+                      AXUIElementIsAttributeSettable(active,kAXValueAttribute as CFString,&writable) == .success,
+                      writable.boolValue else { throw Fail("No writable field.") }
+                if let binding { try verifyRecipient(binding) }
+                guard Self.rawValue(active) == "", still(target.processIdentifier), !halted,
+                      AXUIElementSetAttributeValue(active,kAXValueAttribute as CFString,body as CFString) == .success,
+                      Self.rawValue(active) == body else { throw Fail("Check the field.") }
+            }
+        }
+        return (label,perform)
+    }
+}

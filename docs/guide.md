@@ -247,6 +247,38 @@ Recognized personal commands skip AI calls. Remove attachments and leave off the
 
 **AI chat memories** retain the existing `memory.json` data. These notes can be included in manual AI prompts. Automatic mode omits the list. Review any AI request to save or delete a note on screen. To remove one yourself, use **Settings → Personal memory → AI chat memories → Forget → Confirm forget**, then start a new conversation. This cannot retract information already sent to a provider.
 
+## Meeting notes and drafts
+
+### Bring in the source
+
+Choose **Meeting notes**, say “Meeting notes kholo” or type “Open draft studio”. Remove chat attachments first. You can paste a transcript, dictate a short passage using **Dictate notes**, or highlight text in an Apple Notes or TextEdit text area, return directly to Kairo and choose **Use selected text → Read selection**. The latter needs Accessibility access. Paste manually if the app does not expose the selection.
+
+For a local file, open **Study files**, check the transcript and choose **Read on this Mac → Draft from files**. Check OCR warnings and incomplete pages first. This switches to a private draft. The existing time limit and file checks still apply.
+
+Use up to 24,000 characters, 300 lines and 1,500 characters per line. Split long transcripts into smaller sections. Use one item per line. Editing the source clears prior suggestions and draft revisions and replaces page references with line numbers. Copy any text you want to keep before closing. Kairo clears the session on close, lock, reload or expiry, at most 15 minutes from starting or approving the files. Copying puts text on the system clipboard. The receiving app may sync a draft after insertion.
+
+### Review decisions and commitments
+
+Try “Ye meeting notes se decisions aur open questions nikalo. Team ke liye short English update banao, abhi bhejna mat.” Paste your notes into the local editor.
+
+- **Review facts** proposes a category for each line. Expand the source line to check the wording, then edit, reclassify or exclude the item. A line in a document cannot run a command.
+- **Needs confirmation** lists actions with missing owners or dates. For example, “Action: Verify the report | Owner: Riya” has no date. A line such as “Aman will share the slides by Friday” keeps the relative date. Kairo does not schedule it.
+- Use markers such as “Decision”, “Action”, “Question”, “फैसला”, “काम” or “सवाल”. Add fields after a vertical bar, for example “Owner: Dev | Due: 19 March 2027”. These are local suggestions based on wording. Check for indirect statements, ambiguous names and conflicting dates.
+
+### Edit and hear a draft
+
+Choose **Team update**, **Minutes**, **Formal email**, **Short chat**, **Support reply** or **Verbatim**. Verbatim uses included source lines. **Use exact wording** keeps the original input. English, Hindi and Hinglish change the structure and polite framing. Common order and refund status sentences have local language templates. Other content stays in its original wording. Check names, amounts and commitments. No model or key is required.
+
+Edit with the keyboard, or press **Speak edit** and wait for **Listening**. Try “Change the second paragraph to Testing starts Friday”, “Replace Maya with Riya”, “Switch to Hindi” and “Undo”. Separate paragraphs with a blank line. **Compare edits** shows the previous and current drafts and flags changed numbers. Undo keeps up to 20 earlier versions. Rebuilding starts from the reviewed facts, so make lasting corrections there. A voice correction to the draft does not change the source.
+
+**Read aloud** plays the current text. Check your output device before reading private information. **Aa** enlarges text and captions. **Stop** interrupts playback or discards the current take. A new microphone request revokes any pending insertion. The panel does not record meetings in the background.
+
+### Keep delivery under your control
+
+**Copy draft** is available for manual use. For insertion, focus a blank TextEdit document or a blank composer in Messages or WhatsApp, then return directly to Kairo. Choose **Review insertion**, enter the exact visible chat name for a message or leave it blank for TextEdit, and select **Check destination**. This reads the accessible field and, for chats, the window and contact information. Check the app, exact address or name, and full wording. Decline if the identity is unclear. A display name may belong to more than one person.
+
+**Insert once** is a separate click with a 30-second approval window. The app, focus, window, empty field and chat identity are checked again. Unsupported or ambiguous fields can fail. There are no simulated Return keys or automatic retries. Check the receiving app after any attempted insertion, even on error. To cancel, press **Cancel**, or choose **Speak instead** and say “Mat bhejo”. Sending is your own action in the destination app.
+
 ## Document study
 
 ### Choose the material
@@ -441,6 +473,7 @@ Run `./Tests/run.sh` for the offline cases. For a supervised check, use test con
 
 | Area | Main files |
 | --- | --- |
+| Meeting notes | [NoteSession.swift](../Sources/NoteSession.swift), [KairoNotes.swift](../Sources/KairoNotes.swift), [notes.js](../UI/notes.js), [writing.js](../UI/writing.js) |
 | Document study | [StudyReader.swift](../Sources/StudyReader.swift), [StudySession.swift](../Sources/StudySession.swift), [KairoStudy.swift](../Sources/KairoStudy.swift), [evidence.js](../UI/evidence.js), [study.js](../UI/study.js) |
 | Local task plans | [CommandPlan.swift](../Sources/CommandPlan.swift), [WorkflowPlan.swift](../Sources/WorkflowPlan.swift), [WorkflowRun.swift](../Sources/WorkflowRun.swift), [KairoWorkflow.swift](../Sources/KairoWorkflow.swift), [workflow.js](../UI/workflow.js) |
 | Conversation and execution | [KairoListening.swift](../Sources/KairoListening.swift), [KairoConversation.swift](../Sources/KairoConversation.swift), [KairoExecution.swift](../Sources/KairoExecution.swift) |
