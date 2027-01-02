@@ -105,7 +105,7 @@ function reviewOptions(event) {
 // History contains literal display text only. A fresh search can also
 // include opaque row IDs. Never construct a file URL from a displayed name.
 function expireFileButtons() {
-  for (const node of document.querySelectorAll('#log .file-actions, #log .file-hint')) node.remove();
+  for (const node of document.querySelectorAll('#log .file-actions, #log .file-hint, #log .sd-start')) node.remove();
 }
 function fileActions(id, position) {
   const actions = el('div', 'file-actions');
@@ -142,6 +142,13 @@ function showFileMatches(rows, buttons = []) {
   const example = buttons.findIndex(Boolean);
   if (example >= 0) ex.doc.append(el('p', 'file-hint', 'Next, try “Copy path for result ' + (example + 1) + '” within 2 minutes. Review the path before allowing.'));
 
+  const eligible = rows.findIndex((r,i) => buttons[i] && /\.(?:pdf|pptx|md|txt)$/iu.test(r.path));
+  if (eligible >= 0) {
+    const study = el('button','sd-start','Study these files');
+    study.type='button';
+    study.onclick=()=>{ if (study.isConnected && !busy) send({t:'studyAction', action:'open', result:buttons[eligible]}); };
+    ex.doc.append(study);
+  }
   show('dossier');
 }
 
@@ -688,6 +695,7 @@ function updateNavigation() {
   $('#quick-start').disabled = unavailable;
   $('#nav-start').disabled = unavailable;
   $('#nav-library').disabled = unavailable;
+  $('#nav-study').disabled = unavailable;
   $('#compact-library').disabled = unavailable;
   $('#rail').inert = !$('#settings').inert || !!approval;
   $('#tips').inert = unavailable || !['idle', 'speaking'].includes(state);
@@ -699,6 +707,7 @@ $('#nav-home').onclick = () => { show('core'); input.focus(); };
 $('#nav-chat').onclick = () => show('dossier');
 $('#nav-start').onclick = () => displayGuide(true);
 $('#nav-library').onclick = openLibrary;
+$('#nav-study').onclick = () => send({t:'studyAction',action:'pick'});
 $('#library-practice').onclick = () => {
   if (!CommandLibrary.visible) return;
   CommandLibrary.close();
@@ -733,6 +742,9 @@ function notice(e) {
 const H = {
   practice: VoicePractice.on,
   liveCheck: LiveVoice.on,
+  studyReview: StudyPanel.review, studyReady: StudyPanel.ready, studyWait: StudyPanel.wait,
+  studyQuestion: StudyPanel.speech, studyGone: StudyPanel.close, studyPacket: StudyPanel.packet,
+  studyAnswer: StudyPanel.answer, studyWarning(e) { StudyPanel.note(e.text); },
   taskPlan: TaskReview.show,
   taskGone: TaskReview.close,
   deskReview: reviewDesk,
@@ -848,13 +860,15 @@ window.KairoUI = {
     if (!f) return;
     try {
       // A pending approval, new turn or attachment must never sit behind the library.
-      if (['init', 'approve', 'ask', 'cleared', 'deskReview', 'taskPlan', 'line'].includes(e.t)
+      if (['init', 'approve', 'ask', 'cleared', 'deskReview', 'taskPlan', 'studyReview', 'line'].includes(e.t)
         || (e.t === 'files' && e.list.length) || (e.t === 'state' && (e.busy || e.s === 'listening'))) {
         CommandLibrary.close();
         VoicePractice.close();
       }
       if ((e.t === 'visible' && !e.on) || (e.t === 'view' && e.v !== 'focus')) VoicePractice.close();
       if (['init', 'cleared', 'end', 'deskReview'].includes(e.t)) TaskReview.close();
+      if (['init','cleared'].includes(e.t)) StudyPanel.close();
+      if (e.t === 'state') StudyPanel.listening(e.s === 'listening');
       if (e.t === 'state') TaskReview.listening(e.s === 'listening');
       f(e);
     } catch (x) {
@@ -896,6 +910,7 @@ for (const b of document.querySelectorAll('#approve button[data-d]')) {
 }
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return; e.preventDefault();
+  if (StudyPanel.visible()) return StudyPanel.exit();
   if (TaskReview.visible()) return TaskReview.stop();
   if (VoicePractice.visible) return VoicePractice.close();
   if (CommandLibrary.visible) return CommandLibrary.close();

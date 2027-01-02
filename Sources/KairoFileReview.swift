@@ -57,7 +57,7 @@ extension Kairo {
     }
 
     func invalidateFileReview() {
-        if workflow != nil { stop() }
+        if workflow != nil || study != nil { stop() }
         expireFiles()
         fileGeneration = UUID()
         if let card = cards.first, ["file.reveal", "file.copyPath"].contains(card.ask.key) {

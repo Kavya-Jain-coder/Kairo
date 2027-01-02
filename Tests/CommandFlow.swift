@@ -186,6 +186,7 @@ import Foundation
     static func main() async throws {
         checkRouting()
         try WorkflowTests.check()
+        try StudyTests.check()
         try checkFiles()
         await checkCancellation()
         try await checkTurns()

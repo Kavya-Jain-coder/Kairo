@@ -20,7 +20,7 @@ bash -n Benchmarks/profile.sh
 bash Tests/profile.sh
 bash -n Benchmarks/performance.sh
 swiftc -frontend -parse Benchmarks/*.swift
-swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -parse-as-library Sources/{Conversation,CommandPlan,LiveCheck,Performance,RecognitionTurn,VoiceGeneration,SingleUse,ActionScope,LocalSearch,ResultReview,Routine,PermissionReply,Dictation,FileQuery,FinderRequest,SearchIntent,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,WorkflowPlan,WorkflowRun,PracticePreview,AutoRoute,Text,Commands}.swift Tests/CommandFlow.swift Tests/Workflow.swift -o build/tests/flow
+swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -parse-as-library Sources/{StudySession,StudyReader,Conversation,CommandPlan,LiveCheck,Performance,RecognitionTurn,VoiceGeneration,SingleUse,ActionScope,LocalSearch,ResultReview,Routine,PermissionReply,Dictation,FileQuery,FinderRequest,SearchIntent,PersonalMemory,PersonalIntent,WorkspaceIntent,Workspace,WorkflowPlan,WorkflowRun,PracticePreview,AutoRoute,Text,Commands}.swift Tests/CommandFlow.swift Tests/Workflow.swift Tests/Study.swift -o build/tests/flow
 ./build/tests/flow
 swiftc -frontend -parse Sources/*.swift
 swiftc -frontend -parse -D PROBE Sources/*.swift
@@ -31,5 +31,6 @@ swiftc -swift-version 5 -warnings-as-errors -parse-as-library Sources/{PracticeS
 swiftc -swift-version 5 -strict-concurrency=complete -warnings-as-errors -parse-as-library Sources/LiveCheck.swift Tests/LiveCheckTests.swift -o build/tests/live
 ./build/tests/live
 if [[ ${1:-} != --swift-only ]]; then
-  for file in UI/{app,core,doc,library,practice,live,workflow}.js Pilot/pilot.js; do node --check "$file"; done
+  for file in UI/{app,core,doc,library,practice,live,workflow,evidence,study}.js Pilot/pilot.js; do node --check "$file"; done
+  node Tests/study.js
 fi

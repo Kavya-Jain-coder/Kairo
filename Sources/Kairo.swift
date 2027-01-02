@@ -9,6 +9,7 @@ import UserNotifications
     var present: () -> Void = {}, onScreen: () -> Bool = { true }
     let store = Store.shared, voice = Voice(), ears = Ears(), tools = MacTools()
     let practice = PracticeSession()
+    var study: StudySession?
     var workflow: WorkflowRun?
     var workflowExpiry: DispatchWorkItem?
     var workflowVoiceID: String?
@@ -32,6 +33,7 @@ import UserNotifications
         busy && id == turn && replySource == .selected && brain is Brain && !locked && !scope.stopped ? scope : nil
     }
     func cancelWork() {
+        closeStudy()
         clearWorkflow()
         closeDesk()
         scope.stop()
@@ -104,7 +106,7 @@ import UserNotifications
         voice.onQuiet = { [weak self] in self?.ears.speaking(nil); self?.settle() }
         voice.onLevel = { [weak self] l, b in if self?.listening == false { self?.level(l, b) } }
         ears.onLevel = { [weak self] l, b in if self?.listening == true { self?.level(l, b) } }
-        ears.onPartial = { [weak self] s in if self?.listening == true, !s.isEmpty { self?.ui(["t": "partial", "text": s]) } }
+        ears.onPartial = { [weak self] s in if self?.listening == true, self?.study == nil, !s.isEmpty { self?.ui(["t": "partial", "text": s]) } }
         ears.onFinal = { [weak self] s in self?.finished(s) }
         ears.onWake = { [weak self] alone in self?.woken(alone) }
         ears.onTrouble = { [weak self] s in self?.unsubmittedVoice(); self?.listening = false; self?.complain(s); self?.rest() }
@@ -186,6 +188,8 @@ import UserNotifications
             return
         }
         if Speech.isHush(text) { return stop() }
+        if study != nil { return studyWords(text) }
+        if selectedRoutine == nil, StudyIntent.matches(text) { return startStudy(guided:StudyIntent.guided(text)) }
         let reply = Speech.consent(text)
         // A text entry cannot substitute for clicking a specific card. Do
         // not turn a reply to that card into a fresh model request either.

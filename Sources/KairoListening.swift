@@ -20,6 +20,16 @@ extension Kairo {
             guard !locked, !practice.active, generation == talkGeneration else { return }
             pushSettings()
             guard allowed else { return micHelp() }
+            if let study {
+                guard study.state == .ready else { return }
+                voice.stop()
+                voiceSource = nil
+                listening = true
+                ears.speaking(nil)
+                voice.chime(.listen)
+                ears.listen(patience:10, hints:hints, deaf:0.2)
+                return refresh()
+            }
             if let workflow, desk == nil { return listenForWorkflow(workflow) }
             if !cards.isEmpty { spoken = true; voice.stop(); return hearAnswer() }
             cutIn(); followUp = nil; tools.hands.prepare(); listen(patience: 8, chime: true)
@@ -40,7 +50,7 @@ extension Kairo {
         ears.listen(patience: 12, hints: hints, deaf: 0.2)
     }
     /// Waiting for its name. Never behind a locked screen: whoever is in the room then may not be the person.
-    var awaits: Bool { !practice.active && store.settings.wake && !locked && Ears.authorized }
+    var awaits: Bool { study == nil && !practice.active && store.settings.wake && !locked && Ears.authorized }
     func lock(_ on: Bool) { locked = on; if on { liveCheck.clear(); stop(); ears.stop() } else if !busy, !listening { rest() } }
     func unsubmittedVoice() {
         if listening, cards.isEmpty, let voiceSource { liveCheck.empty(voiceSource) }
@@ -52,6 +62,10 @@ extension Kairo {
         let source = voiceSource
         voiceSource = nil
         listening = false
+        if study != nil {
+            refresh()
+            return studyWords(Speech.spokenInput(transcript))
+        }
         if let token = workflowVoiceID {
             workflowVoiceID = nil
             refresh()
@@ -92,7 +106,7 @@ extension Kairo {
             let model = store.settings.automatic && s.has(#"^ask (?:locally|groq)\b"#)
             let question = history.last?.say.trimmed.hasSuffix("?") == true
             switch window.next(s, now: uptime, answeringQuestion: question,
-                               explicit: model || WorkflowPlan.read(s, attached: false) != nil || Routine.invocation(s) != nil || WorkspaceIntent.parse(s) != nil ||
+                               explicit: model || StudyIntent.matches(s) || WorkflowPlan.read(s, attached: false) != nil || Routine.invocation(s) != nil || WorkspaceIntent.parse(s) != nil ||
                                 PersonalIntent.parse(s, saved: Set(personal.snapshot.entries.map(\.label))) != nil) {
             case .stop: return stop()
             case .resume(let remaining):
@@ -106,6 +120,7 @@ extension Kairo {
     }
     func woken(_ alone: Bool) {
         guard !locked, !practice.active else { ears.stop(); return }
+        guard study == nil else { return }
         if alone { voice.chime(.listen); return }
         guard awaits else { ears.stop(); return }
         if let workflow, desk == nil {

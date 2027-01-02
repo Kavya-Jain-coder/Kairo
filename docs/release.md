@@ -17,20 +17,27 @@ From a clean commit, use one of these commands.
 
 Results stay under `build/distribution/` in unique folders. Python 3 and Git are required to package the source kit. The kit includes committed build files, UI, native dependencies, notices and a script-free guide. It excludes local signing data, personal settings, recordings, optional Kokoro data and Git history. The macOS voice handles replies. Once Apple tools are installed the kit can build without downloading Kairo dependencies.
 
-For a download in the current folder, run `shasum -a 256 Kairo-2.5-31-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
+For a download in the current folder, run `shasum -a 256 Kairo-2.5-32-Source.zip` before extraction. Compare with the digest on the trusted release page. A matching hash alone does not identify the publisher. ZIP and DMG checksums differ. Do not distribute a Preview, the developer updater or any signing data.
 
 ## Beta handoff
 
-Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-31-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
+Run `./release.sh beta` from a clean checkout. The result folder contains `Kairo-2.5-32-Beta.zip`, its checksum, `SOURCE.txt` and release notes. This command makes no network requests. The ZIP contains the local build files, the setup guide and a separate, optional HTML form. Neither a signed binary nor a paid membership is required for this path.
 
-- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-31-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
+- Verify the ZIP with `shasum -a 256 -c Kairo-2.5-32-Beta.zip.sha256` in its output folder. Compare the digest with an independently trusted value when receiving a download. Keep the kit, host form and results tied to this revision.
 - Test the extracted copy under a clean Mac account. The first-install command refuses an existing installation. For a prepared Mac, share only the form from this kit and use the installed matching build. See [the pilot guide](../Pilot/README.md).
 - Use the [invitation](../Pilot/Invite.txt) to recruit two people privately. Pause for any unexpected action, failure to stop or privacy concern. Record what changed before broadening the group. Report only real self-reported attempts and include skips and limitations.
 - When ready to stage a release, check the exact main commit, review all CI results and use `./release.sh beta-draft` with an authenticated GitHub CLI. This uploads the kit as a **draft**. Verify the newly generated checksum, download and test the draft artifact before making a separate publication decision. If a release needs to be withdrawn, stop distribution, mark the affected revision and tell testers to quit the app. Review the [uninstall guide](guide.md#uninstall).
 
-## Build 31 preflight
+## Build 32 preflight
 
 Run `./Tests/run.sh` first. The command flow test exercises routing, both clock reply languages, file selection changes, cancellation and live timing. It uses a temporary directory and a simulated clipboard. Run the following checks separately on a Mac to verify speech, permissions and the interface.
+
+### Document study checks
+
+1. Use two disposable syllabi with different dates and a common chapter. Try the [guided comparison](guide.md#document-study). Check both page references against the originals. Miss one question, open its supporting page and retry only the missed question.
+2. Select a scan with OCR off, repeat with it on and verify the page labels. Check a locked PDF and a reordered PowerPoint deck. Verify that a missing or edited file invalidates the selection.
+3. Open Study from recent results. Say “Us doosre PDF ka page 2” using **Speak**. Check the matching source. Try “Open Calculator” inside Study and verify no app opens. Lock the Mac and verify the material is gone on return.
+4. Use sample text only. Preview a model request, check the destination and cited excerpts, then go back. Verify no network request on preview or cancellation. If testing local Ollama with the service offline, check that nothing goes to the cloud.
 
 ### Supervised task plan checks
 

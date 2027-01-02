@@ -76,6 +76,26 @@ struct LocalSearch: Sendable {
         fileprivate let version: Version
         let relative: String
 
+        // A picker or a recent result supplies the identity. The web view
+        // never gets to choose an absolute path.
+        static func studyFile(_ url: URL) -> Self? {
+            let path = url.path
+            guard url.isFileURL, path.utf8.count <= 2048, !path.has(#"[\p{C}\p{Zl}\p{Zp}]"#),
+                  let info = try? FileManager.default.attributesOfItem(atPath: path),
+                  let version = Version(info) else { return nil }
+            let file = Self(absolute: path, version: version, relative: path)
+            return file.studyEligible && file.verifiedURL() != nil ? file : nil
+        }
+
+        var studyEligible: Bool {
+            version.bytes <= 20 * 1024 * 1024 &&
+                ["pdf", "txt", "md", "pptx"].contains(URL(fileURLWithPath: absolute).pathExtension.lowercased())
+        }
+
+        func matchesStudyFile(device: UInt64, inode: UInt64, size: UInt64) -> Bool {
+            studyEligible && version.device == device && version.inode == inode && version.bytes == size
+        }
+
         enum CopyOutcome { case copied, unavailable, clipboardChanged, failed }
 
         // The writer is called only for the path on the approved card. Check

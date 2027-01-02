@@ -247,6 +247,37 @@ Recognized personal commands skip AI calls. Remove attachments and leave off the
 
 **AI chat memories** retain the existing `memory.json` data. These notes can be included in manual AI prompts. Automatic mode omits the list. Review any AI request to save or delete a note on screen. To remove one yourself, use **Settings → Personal memory → AI chat memories → Forget → Confirm forget**, then start a new conversation. This cannot retract information already sent to a provider.
 
+## Document study
+
+### Choose the material
+
+Open **Study files** in the full window for a fresh picker, or say “Study mode”, “Dono files compare karo” or “इन दस्तावेजों की तुलना करो”. These phrases use eligible recent search results when available. You can also choose **Study these files** under those results. Remove chat attachments first.
+
+Select up to four files. The order you check them in sets the citation numbers. Choose **Read on this Mac** to read their contents. Review expires after two minutes or sooner if the search expires. To change sources, close Study and start again.
+
+- **PDF** uses physical page numbers starting at 1. For a scan, opt in to on-device OCR for up to 12 pages per PDF that have no selectable text. Check the original for recognition errors. Pages with any recognized line below 80% confidence are flagged and excluded from the quiz. A locked PDF needs an unlocked copy.
+- **PowerPoint** reads text in standard PPTX slide order. Images, charts stored separately and speaker notes are excluded.
+- **Text and Markdown** must be UTF-8, at most 1 MiB and 3,200 lines. Each section covers 40 source lines.
+- Choose regular files up to 20 MiB each, with up to 80 pages or slides. An excerpt can contain up to 150 lines, 900 characters per line and 12,000 characters in total per page, slide or section. Check warnings for unavailable or shortened text. Layout and reading order can differ from the original, especially in tables or columns.
+
+### Work with the sources
+
+**Compare** groups deadlines, fees, limits, requirements and other matching labels side by side. Choose a page, slide or section reference to inspect its extracted text. **← Back** returns to the same place. A missing match can mean a different phrase or unreadable text. A flagged footnote or differing numbers deserve a check against the original.
+
+For two internship descriptions and a CV, select the CV from the **Compare versions** menu. Kairo checks a fixed list of skill names and shows the source excerpts. A matching word alone cannot establish experience or eligibility.
+
+**Ask** finds relevant passages locally. Try “Fees kitni hain?” or “दूसरे पीडीएफ का पेज ७”. In Study use **Speak** for each spoken question. Wake listening pauses while the panel is open. Speech here stays within the study controls and document search. Close Study to return to regular Mac commands.
+
+**Revision** alternates distinct excerpts across files, up to 60 per file. The shared-material option matches words in chapter headings or falls back to keywords if some files lack headings. **Quiz** hides a word or number in up to five excerpts. Type the missing text, check the cited original, and choose **Retry missed only** at the end. English, Hindi and Hinglish change the feedback language. Quoted evidence stays in the source language.
+
+For a guided comparison, start from chat with “Compare these two syllabi. Show changed deadlines with page numbers, then quiz me on the chapters they share.” Check both deadlines, then choose **Quiz on shared chapters**.
+
+### Optional model help and privacy
+
+The reading session works without a key. Under **Ask**, **Preview Ollama** prepares a request for local `qwen3:1.7b` on port 11434. **Preview Groq** is available with the standard Groq service selected. Check the destination and exact request body before choosing **Send once**. The request includes your question, language instructions and up to six excerpts of up to 360 characters each. File paths and earlier chat are omitted unless included in the text itself. A Groq request uses your saved key for authentication. Excerpts may contain personal information. Choose **Back** to avoid sending them.
+
+There is no automatic model fallback. A model reply must cite a supplied excerpt to appear. Check its interpretation yourself. Neither the documents nor the model can authorize Mac actions in this flow. Closing the panel clears the study view and cancels pending work. A send already in progress cannot be recalled. The session also ends after 15 minutes, when Kairo locks, or when a source change is detected. PowerPoint processing uses a temporary private copy removed after parsing.
+
 ## Local task plans
 
 Give Kairo two or more instructions in order. Use the text box or press **Control + Option + K**, wait for **Listening** and speak. For hands-free wake, start with “Kairo”. Leave attachments out. To explicitly request the local planner in the text box, start with **Plan:**. An unsupported explicit plan stops before any step runs. You can also try a phrase in **Commands → Practice** without performing it.
@@ -410,6 +441,7 @@ Run `./Tests/run.sh` for the offline cases. For a supervised check, use test con
 
 | Area | Main files |
 | --- | --- |
+| Document study | [StudyReader.swift](../Sources/StudyReader.swift), [StudySession.swift](../Sources/StudySession.swift), [KairoStudy.swift](../Sources/KairoStudy.swift), [evidence.js](../UI/evidence.js), [study.js](../UI/study.js) |
 | Local task plans | [CommandPlan.swift](../Sources/CommandPlan.swift), [WorkflowPlan.swift](../Sources/WorkflowPlan.swift), [WorkflowRun.swift](../Sources/WorkflowRun.swift), [KairoWorkflow.swift](../Sources/KairoWorkflow.swift), [workflow.js](../UI/workflow.js) |
 | Conversation and execution | [KairoListening.swift](../Sources/KairoListening.swift), [KairoConversation.swift](../Sources/KairoConversation.swift), [KairoExecution.swift](../Sources/KairoExecution.swift) |
 | Action reviews | [KairoApprovals.swift](../Sources/KairoApprovals.swift), [KairoFileReview.swift](../Sources/KairoFileReview.swift), [KairoWorkspace.swift](../Sources/KairoWorkspace.swift), [KairoPersonal.swift](../Sources/KairoPersonal.swift) |

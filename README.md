@@ -214,6 +214,16 @@ Complete both setups above, leaving **Groq** selected. In **Settings → Mac**, 
 
 The full window shows which route was selected. Routing uses keyword rules and can make mistakes. **Attachments and Deep questions normally go to Groq.** Recognized searches and dictation are checked first, including in manual mode. Type `Local:` before sensitive text or say “Ask locally” to force local chat. Remove attachments first. Use `Groq:` or “Ask Groq” to request the cloud model. [How switching handles data](docs/guide.md#automatic-mode).
 
+## Study files
+
+Say **“Study mode”** or choose **Study files** in the full window. You can also use **Study these files** on recent search results. Check up to four PDF, PowerPoint (.pptx), Markdown or text files in the order you want to compare them, then choose **Read on this Mac**.
+
+> Compare these two syllabi. Show changed deadlines with page numbers, then quiz me on the chapters they share.
+
+Try that request from chat to put deadlines first and get **Quiz on shared chapters**. Open a citation to check the extracted text. In **Ask**, try “Doosre PDF ka page 2 dikhao”. For job applications, select your CV in **Compare** to check which skills from the listings appear in it.
+
+Comparison, passage search, revision and fill-in-the-blank quizzes work locally without a model. Matching uses keywords and can miss changes. Optional model requests require a separate preview and one-time approval. [See file limits, privacy and examples](docs/guide.md#document-study).
+
 ## Run a task across apps
 
 Try **“Open Calculator, then timer 15 min”** without an attachment. Kairo shows the steps first. To test the controls without starting a timer, choose **Skip** beside the timer and then **Resume**. Only Calculator should open.
