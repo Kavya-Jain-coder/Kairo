@@ -76,14 +76,24 @@ struct LocalSearch: Sendable {
         fileprivate let version: Version
         let relative: String
 
+        // macOS Foundation can omit /private from the two system temporary
+        // paths. Only that prefix may differ from realpath, byte for byte.
+        static func sameStudyPath(_ path: String, resolved: String) -> Bool {
+            if resolved.utf8.elementsEqual(path.utf8) { return true }
+            guard path.hasPrefix("/var/") || path.hasPrefix("/tmp/") else { return false }
+            return resolved.utf8.elementsEqual(("/private" + path).utf8)
+        }
+
         // A picker or a recent result supplies the identity. The web view
         // never gets to choose an absolute path.
         static func studyFile(_ url: URL) -> Self? {
             let path = url.path
             guard url.isFileURL, path.utf8.count <= 2048, !path.has(#"[\p{C}\p{Zl}\p{Zp}]"#),
+                  let resolved = LocalSearch.canonical(path), resolved.utf8.count <= 2048,
+                  sameStudyPath(path, resolved: resolved),
                   let info = try? FileManager.default.attributesOfItem(atPath: path),
                   let version = Version(info) else { return nil }
-            let file = Self(absolute: path, version: version, relative: path)
+            let file = Self(absolute: resolved, version: version, relative: path)
             return file.studyEligible && file.verifiedURL() != nil ? file : nil
         }
 
